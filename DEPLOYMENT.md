@@ -52,10 +52,12 @@ utilisée) et [`nginx.conf.example`](deploy/nginx.conf.example) en alternative.
 ### Page légale
 
 [`public/legal.html`](public/legal.html) (mentions légales + politique de
-confidentialité, liée depuis la connexion, l'inscription et le tableau de
-bord) est à jour : hébergement chez Hetzner Online GmbH (application) et
-MongoDB Atlas région Paris/eu-west-3 (base de données) — toutes deux dans
-l'Union européenne.
+confidentialité, liée depuis la connexion et le tableau de bord) est à jour :
+application et base de données MongoDB tournent toutes deux sur le même
+serveur Hetzner Online GmbH (auto-hébergée, pas de MongoDB Atlas), dans
+l'Union européenne. Voir aussi la page équivalente du portail
+[VGAMES](../VGAMES/src/app/mentions-legales/page.tsx), dont RoleMaster fait
+partie via le SSO.
 
 ### Ce qui est déjà en place
 
