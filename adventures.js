@@ -5,8 +5,9 @@ const express = require('express');
 const path = require('path');
 const { requireAuth } = require('./auth');
 const adv = require('./adventuresManager');
-const { uploadMap, uploadMusic, uploadToken, uploadSprite, uploadDocument, UPLOAD_ROOT } = require('./uploadStorage');
+const { uploadMap, uploadMusic, uploadToken, uploadSprite, uploadDocument, libraryDir, UPLOAD_ROOT } = require('./uploadStorage');
 const adventureEngine = require('./adventureEngine');
+const youtube = require('./youtubeService');
 
 const router = express.Router();
 
@@ -179,6 +180,21 @@ router.delete('/:id/media/:mediaId', requireAuth, async (req, res) => {
   const ok = await adv.deleteMedia(req.params.id, req.session.userId, req.params.mediaId);
   if (!ok) return res.status(404).json({ error: 'Introuvable' });
   res.json({ success: true });
+});
+
+// ─── Écoute d'une musique de la bibliothèque du MJ ───
+// Même URL pour le MJ et les joueurs. Fichier : servi par sendFile (Range géré). YouTube : relayé par
+// le serveur via yt-dlp dans un cache temporaire partagé, puis servi comme un fichier (voir youtubeService.js).
+router.get('/:id/music/:trackId/stream', requireAuth, async (req, res) => {
+  const track = await adv.getMusicTrackForListener(req.params.id, req.params.trackId, req.session.userId);
+  if (!track) return res.status(404).json({ error: 'Introuvable' });
+
+  if (track.source === 'youtube') return youtube.serveAudio(req, res, track.youtubeId);
+
+  res.setHeader('Content-Type', track.mimeType);
+  res.sendFile(track.filename, { root: libraryDir(track.owner) }, (err) => {
+    if (err && !res.headersSent) res.status(404).json({ error: 'Fichier introuvable' });
+  });
 });
 
 // ─── Vue MJ : tous les personnages de l'aventure ─────

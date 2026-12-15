@@ -20,6 +20,9 @@ const { connectDB, MONGODB_URI } = require('./db');
 const User = require('./models/User');
 const { router: authRouter, requireAuth, readVgamesProfile } = require('./auth');
 const { router: adventuresRouter } = require('./adventures');
+const { router: musicRouter } = require('./musicRoutes');
+const musicLibrary = require('./musicLibrary');
+const youtube = require('./youtubeService');
 const adv = require('./adventuresManager');
 const adventureEngine = require('./adventureEngine');
 const Roleplay = require('./models/Roleplay');
@@ -60,6 +63,9 @@ app.use(rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Trop de requêtes' },
+  // Une balise <audio> fait plusieurs requêtes Range par piste : on les exclut du quota global
+  // (elles restent protégées par l'authentification et l'appartenance à l'aventure).
+  skip: (req) => /^\/api\/adventures\/[^/]+\/music\/[^/]+\/stream$/.test(req.path),
 }));
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '2mb' }));
@@ -111,6 +117,9 @@ app.use('/api/auth', authRouter);
 
 // ─── API Aventures ───────────────────────────────────
 app.use('/api/adventures', adventuresRouter);
+
+// ─── API Bibliothèque musicale (par utilisateur) ─────
+app.use('/api/music', musicRouter);
 
 // ─── API Roleplays ───────────────────────────────────
 app.get('/api/roleplays', requireAuth, async (req, res) => {
@@ -249,7 +258,7 @@ async function buildAdventureGmState(roleplayId) {
     connectedPlayers: seance ? [...seance.connectedPlayers.values()] : [],
     nowShowing: seance?.nowShowing || null,
     mapVisible: seance?.mapVisible || false,
-    nowPlaying: seance?.nowPlaying || null,
+    music: adventureEngine.musicPublicState(seance),
     tokenPositions,
     fog,
     initiative: seance?.initiative || null,
@@ -260,6 +269,61 @@ async function buildAdventureGmState(roleplayId) {
       return j;
     })
   };
+}
+
+// Instantané d'une piste de la bibliothèque tel qu'envoyé aux clients — l'URL passe toujours par la
+// route d'écoute de l'aventure (qui vérifie l'appartenance), jamais par un chemin de fichier.
+function toPlayableTrack(roleplayId, t) {
+  const playable = { id: t.id, title: t.title, source: t.source, duration: t.duration || 0, url: `/api/adventures/${roleplayId}/music/${t.id}/stream` };
+  // Identifiant serveur seulement (non énumérable, jamais envoyé aux clients) : sert à précharger l'audio
+  if (t.source === 'youtube' && t.youtubeId) Object.defineProperty(playable, 'youtubeId', { value: t.youtubeId, enumerable: false });
+  return playable;
+}
+
+function broadcastMusicState(roleplayId) {
+  const seance = adventureEngine.getSeance(roleplayId);
+  if (!seance) return;
+  io.to(`adv-gm:${roleplayId}`).to(`adv-players:${roleplayId}`).emit('adv:music:state', adventureEngine.musicPublicState(seance));
+}
+
+// À appeler après tout changement de piste (lecture, suivant, précédent, fin de piste...).
+// - Précharge les deux pistes suivantes, pour qu'elles démarrent sans attente.
+// - Si la piste courante (YouTube) n'est pas encore préparée (extraction ~5 s, une seule fois par vidéo), le
+//   dit aux clients ("loading"), la prépare, puis la lance à 0 pour TOUS en même temps : pas de blanc ni
+//   d'erreur, et les participants démarrent ensemble au lieu de se décaler.
+async function settleMusic(roleplayId, gmSocket) {
+  const seance = adventureEngine.getSeance(roleplayId);
+  if (!seance) return;
+  const music = seance.music;
+  const current = music.status === 'stopped' ? null : music.queue[music.index];
+
+  const upcoming = [1, 2].map(n => music.queue[music.index + n] || (music.loop === 'all' ? music.queue[(music.index + n) % music.queue.length] : null));
+  for (const t of upcoming) if (t?.youtubeId && t.id !== current?.id) youtube.warm(t.youtubeId);
+
+  if (!current?.youtubeId || youtube.isReady(current.youtubeId)) {
+    if (current?.youtubeId) youtube.warm(current.youtubeId); // les octets commencent à arriver avant la demande des clients
+    return broadcastMusicState(roleplayId);
+  }
+
+  music.loading = true;
+  broadcastMusicState(roleplayId);
+  const epoch = music.epoch;
+  try {
+    await youtube.prepare(current.youtubeId);
+  } catch (err) {
+    if (seance.music.epoch !== epoch) return; // le MJ a déjà changé de piste : ce nouveau choix prend le relais
+    console.error('[youtube] préparation:', current.youtubeId, err.message);
+    adventureEngine.musicStop(seance);
+    broadcastMusicState(roleplayId);
+    gmSocket?.emit('adv:error', err.code === 'no_ytdlp'
+      ? 'Lecture YouTube indisponible : yt-dlp n\'est pas installé sur le serveur.'
+      : 'Impossible de lire cette vidéo YouTube (voir les logs du serveur).');
+    return;
+  }
+  if (seance.music.epoch !== epoch) return;
+  seance.music.loading = false;
+  adventureEngine.musicSeek(seance, 0); // démarrage commun à 0 pour tout le monde
+  broadcastMusicState(roleplayId);
 }
 
 function notifyAdventureCharacterUpdate(roleplayId, character) {
@@ -721,24 +785,140 @@ io.on('connection', (socket) => {
     io.to(`adv-gm:${roleplayId}`).emit('adv:gm:state', await buildAdventureGmState(roleplayId));
   });
 
-  socket.on('adv:gm:playMusic', async ({ roleplayId, mediaId }) => {
-    if (advRole !== 'gm' || advRoleplayId !== roleplayId) return;
+  // ─── Musique : lecteur piloté par le MJ ──────────────
+  // Le serveur tient l'état (file, boucle, aléatoire, position) et le diffuse via 'adv:music:state' au MJ
+  // et aux joueurs ; chaque client joue ensuite le flux avec son propre <audio>. Seul le MJ de l'aventure
+  // peut piloter. La bibliothèque lue est toujours celle du MJ (jamais un identifiant fourni par le client
+  // sans vérification d'appartenance — voir musicLibrary.js).
+  function musicGuard(roleplayId) {
+    if (advRole !== 'gm' || advRoleplayId !== roleplayId) return null;
+    return adventureEngine.getSeance(roleplayId);
+  }
+
+  // Un client (MJ ou joueur) redemande l'état de lecture à jour — ex : après un blocage d'autoplay du
+  // navigateur, pour se recaler sur la position réelle sans recharger toute la séance.
+  socket.on('adv:music:request', ({ roleplayId }) => {
+    if (!advRole || advRoleplayId !== roleplayId) return;
     const seance = adventureEngine.getSeance(roleplayId);
-    if (!seance) return;
-    seance.nowPlaying = { mediaId, startedAt: Date.now(), paused: false };
-    io.to(`adv-players:${roleplayId}`).emit('adv:player:nowPlaying', {
-      mediaId, url: `/api/adventures/${roleplayId}/media/${mediaId}/file`, startedAt: seance.nowPlaying.startedAt
-    });
-    io.to(`adv-gm:${roleplayId}`).emit('adv:gm:state', await buildAdventureGmState(roleplayId));
+    if (seance) socket.emit('adv:music:state', adventureEngine.musicPublicState(seance));
   });
 
-  socket.on('adv:gm:pauseMusic', async ({ roleplayId }) => {
-    if (advRole !== 'gm' || advRoleplayId !== roleplayId) return;
+  socket.on('adv:gm:music:play', async ({ roleplayId, trackId }) => {
+    const seance = musicGuard(roleplayId);
+    if (!seance) return;
+    const ownerId = getAdvUserId();
+    const track = await musicLibrary.getOwnedTrack(ownerId, trackId);
+    if (!track) return socket.emit('adv:error', 'Musique introuvable.');
+
+    // La file = le dossier de la piste choisie : "suivant"/"précédent" parcourent donc son dossier.
+    const folderId = track.folder ? track.folder.toString() : null;
+    const [tracks, folder] = await Promise.all([
+      musicLibrary.getTracksOfFolder(ownerId, folderId),
+      folderId ? musicLibrary.getOwnedFolder(ownerId, folderId) : null
+    ]);
+    if (!tracks) return;
+    adventureEngine.musicPlayQueue(seance, tracks.map(t => toPlayableTrack(roleplayId, t)), {
+      startTrackId: track.id,
+      source: { folderId, folderName: folder?.name || null }
+    });
+    settleMusic(roleplayId, socket);
+  });
+
+  // Bouton "jouer au hasard" d'un dossier : file mélangée du dossier, qui tourne en boucle pour que
+  // l'ambiance continue (si le MJ n'avait pas déjà choisi de boucler sur une piste).
+  socket.on('adv:gm:music:playFolder', async ({ roleplayId, folderId }) => {
+    const seance = musicGuard(roleplayId);
+    if (!seance) return;
+    const ownerId = getAdvUserId();
+    const scope = folderId ? String(folderId) : null;
+    const [tracks, folder] = await Promise.all([
+      musicLibrary.getTracksOfFolder(ownerId, scope),
+      scope ? musicLibrary.getOwnedFolder(ownerId, scope) : null
+    ]);
+    if (!tracks) return socket.emit('adv:error', 'Dossier introuvable.');
+    if (!tracks.length) return socket.emit('adv:error', 'Ce dossier est vide.');
+    if (seance.music.loop === 'off') adventureEngine.musicSetLoop(seance, 'all');
+    adventureEngine.musicPlayQueue(seance, tracks.map(t => toPlayableTrack(roleplayId, t)), {
+      shuffle: true,
+      source: { folderId: scope, folderName: folder?.name || 'Sans dossier' }
+    });
+    settleMusic(roleplayId, socket);
+  });
+
+  socket.on('adv:gm:music:pause', ({ roleplayId }) => {
+    const seance = musicGuard(roleplayId);
+    if (seance && adventureEngine.musicPause(seance)) broadcastMusicState(roleplayId);
+  });
+
+  socket.on('adv:gm:music:resume', ({ roleplayId }) => {
+    const seance = musicGuard(roleplayId);
+    if (seance && adventureEngine.musicResume(seance)) broadcastMusicState(roleplayId);
+  });
+
+  socket.on('adv:gm:music:stop', ({ roleplayId }) => {
+    const seance = musicGuard(roleplayId);
+    if (!seance) return;
+    adventureEngine.musicStop(seance);
+    broadcastMusicState(roleplayId);
+  });
+
+  socket.on('adv:gm:music:next', ({ roleplayId }) => {
+    const seance = musicGuard(roleplayId);
+    if (seance && adventureEngine.musicNext(seance)) settleMusic(roleplayId, socket);
+  });
+
+  socket.on('adv:gm:music:prev', ({ roleplayId }) => {
+    const seance = musicGuard(roleplayId);
+    if (seance && adventureEngine.musicPrev(seance)) settleMusic(roleplayId, socket);
+  });
+
+  socket.on('adv:gm:music:seek', ({ roleplayId, position }) => {
+    const seance = musicGuard(roleplayId);
+    if (seance && adventureEngine.musicSeek(seance, position)) broadcastMusicState(roleplayId);
+  });
+
+  socket.on('adv:gm:music:setLoop', ({ roleplayId, mode }) => {
+    const seance = musicGuard(roleplayId);
+    if (seance && adventureEngine.musicSetLoop(seance, mode)) broadcastMusicState(roleplayId);
+  });
+
+  socket.on('adv:gm:music:setShuffle', ({ roleplayId, shuffle }) => {
+    const seance = musicGuard(roleplayId);
+    if (seance && adventureEngine.musicSetShuffle(seance, shuffle)) broadcastMusicState(roleplayId);
+  });
+
+  // Le lecteur du MJ signale la fin d'une piste -> enchaînement automatique. `trackId` évite d'agir sur
+  // un signal périmé (piste déjà changée entre-temps, ou second onglet du MJ qui signale aussi).
+  socket.on('adv:gm:music:ended', ({ roleplayId, trackId }) => {
+    const seance = musicGuard(roleplayId);
+    if (!seance || seance.music.status !== 'playing') return;
+    if (seance.music.queue[seance.music.index]?.id !== trackId) return;
+    adventureEngine.musicNext(seance, { auto: true });
+    settleMusic(roleplayId, socket);
+  });
+
+  // Anciennes musiques liées à un chapitre (fichiers de la médiathèque de l'aventure) : lues comme une
+  // file d'une seule piste, pilotées ensuite avec le même lecteur.
+  socket.on('adv:gm:playMusic', async ({ roleplayId, mediaId }) => {
+    const seance = musicGuard(roleplayId);
+    if (!seance || !mediaId) return;
+    const media = await adv.getMediaFile(roleplayId, mediaId, getAdvUserId());
+    if (!media || media.kind !== 'music') return;
+    adventureEngine.musicPlayQueue(seance, [{
+      id: `media:${media._id}`, title: media.originalName, source: 'file', duration: 0,
+      url: `/api/adventures/${roleplayId}/media/${media._id}/file`
+    }], { shuffle: false, source: { folderId: null, folderName: 'Chapitre' } });
+    broadcastMusicState(roleplayId);
+  });
+
+  // Durée découverte par le lecteur du MJ : mémorisée pour la barre de progression des prochaines fois.
+  socket.on('adv:gm:music:duration', async ({ roleplayId, trackId, duration }) => {
+    if (!musicGuard(roleplayId)) return;
+    const updated = await musicLibrary.setTrackDuration(getAdvUserId(), trackId, duration);
+    if (!updated) return;
     const seance = adventureEngine.getSeance(roleplayId);
-    if (!seance || !seance.nowPlaying) return;
-    seance.nowPlaying = null;
-    io.to(`adv-players:${roleplayId}`).emit('adv:player:musicPaused');
-    io.to(`adv-gm:${roleplayId}`).emit('adv:gm:state', await buildAdventureGmState(roleplayId));
+    const queued = seance?.music.queue.find(t => t.id === updated.id);
+    if (queued && !queued.duration) { queued.duration = updated.duration; broadcastMusicState(roleplayId); }
   });
 
   socket.on('adv:gm:updateCharacterStats', async ({ roleplayId, characterId, stats, statModifiers }) => {
@@ -953,7 +1133,7 @@ io.on('connection', (socket) => {
       chapterTitle: chapter?.title || null,
       mapVisible,
       nowShowing,
-      nowPlaying: seance.nowPlaying,
+      music: adventureEngine.musicPublicState(seance),
       tokenPositions,
       partyMembers,
       npcRoster,
@@ -1160,7 +1340,7 @@ io.on('connection', (socket) => {
       characters,
       mapVisible,
       nowShowing: hasMap ? seance.nowShowing : null,
-      nowPlaying: seance.nowPlaying,
+      music: adventureEngine.musicPublicState(seance),
       tokenPositions,
       fog,
       partyMembers,

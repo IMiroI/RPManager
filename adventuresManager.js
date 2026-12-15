@@ -7,6 +7,8 @@ const { randomBytes } = require('crypto');
 const Roleplay = require('./models/Roleplay');
 const Media = require('./models/Media');
 const AdventureCharacter = require('./models/AdventureCharacter');
+const MusicTrack = require('./models/MusicTrack');
+const MusicLibrary = require('./musicLibrary');
 const { UPLOAD_ROOT } = require('./uploadStorage');
 
 function newId() {
@@ -51,6 +53,16 @@ async function resolveByInviteCode(code, userId) {
 
   const rp = doc.toJSON();
   return { id: rp.id, name: rp.name, description: rp.description, themeColor: rp.themeColor, pointBudget: rp.pointBudget, statDefinitions: rp.statDefinitions, statModifiersEnabled: rp.statModifiersEnabled };
+}
+
+// Piste de la bibliothèque du MJ (propriétaire de l'aventure), écoutable par le MJ et par les membres
+// de cette aventure — jamais par quelqu'un d'extérieur, ni pour la piste d'un autre utilisateur.
+async function getMusicTrackForListener(roleplayId, trackId, userId) {
+  if (!MusicLibrary.validId(trackId)) return null;
+  const rp = await Roleplay.findOne({ _id: roleplayId, type: 'aventure' }).select('owner').catch(() => null);
+  if (!rp) return null;
+  if (!(await isOwnerOrMember(roleplayId, userId))) return null;
+  return MusicTrack.findOne({ _id: trackId, owner: rp.owner }).catch(() => null);
 }
 
 // ─── Chapitres ───────────────────────────────────────
@@ -758,6 +770,7 @@ async function syncStatDefinitions(roleplayId, oldDefs, newDefs) {
 module.exports = {
   getOwnedAdventure,
   isOwnerOrMember,
+  getMusicTrackForListener,
   resolveByInviteCode,
   listChapters, createChapter, updateChapter, deleteChapter, setCurrentChapter,
   listNpcs, createNpc, updateNpc, updateNpcStatsById, deleteNpc, convertNpcToCharacter,
