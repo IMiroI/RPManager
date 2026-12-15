@@ -32,7 +32,13 @@ Le format pour les campagnes qui se jouent sur plusieurs séances, avec une vrai
 
 - L'histoire se découpe en **chapitres** (notes, cartes et musiques qui leur sont propres, PNJ associés).
 - Fiches de **PNJ** complètes : statistiques, compétences visibles *et* compétences cachées (réservées au MJ), rôle, disposition, couleur de token.
-- **Médiathèque** : upload de cartes, de musiques et de sprites de décor (objets posés sur la carte, sans contour, réutilisables plusieurs fois).
+- **Médiathèque** : upload de cartes et de sprites de décor (objets posés sur la carte, sans contour, réutilisables plusieurs fois).
+- **Bibliothèque musicale personnelle** (onglet *Musique*), conservée d'une aventure à l'autre :
+  - import de **vidéos et de playlists YouTube** (lues en streaming via yt-dlp, sans stockage sur le serveur) ou de fichiers audio ;
+  - toutes les musiques sont **renommables**, quelle que soit leur origine ;
+  - **dossiers** libres (par ambiance : épique, triste, taverne…), musiques déplaçables par glisser-déposer, recherche ;
+  - bouton 🎲 sur chaque dossier : **lecture aléatoire** dans ce dossier, en boucle pour faire durer l'ambiance ;
+  - **mini-lecteur** : lecture/pause, précédente/suivante, boucle (dossier ou piste), aléatoire, barre de progression, volume.
 - Les statistiques du système de jeu (noms, budget de points) sont définies librement par le MJ pour son aventure.
 
 ### La carte, en direct
@@ -58,7 +64,7 @@ Le format pour les campagnes qui se jouent sur plusieurs séances, avec une vrai
 
 - **Journal de groupe** partagé : messages, jets de dé et de compétence, chacun avec l'avatar de son auteur.
 - **Messages privés** (`/mp`) entre un joueur et le MJ.
-- Musique diffusée par le MJ, synchronisée (de façon approximative) chez tous les participants connectés.
+- Musique diffusée par le MJ, synchronisée (de façon approximative) chez tous les participants connectés. Chaque joueur règle (ou coupe) son propre volume.
 
 ## Tech Stack
 
@@ -68,6 +74,7 @@ Le format pour les campagnes qui se jouent sur plusieurs séances, avec une vrai
 | Framework | Express 4 |
 | Temps réel | Socket.io |
 | Base de données | MongoDB / Mongoose |
+| Musique YouTube | yt-dlp (résolution de l'URL audio) + API YouTube Data v3 (playlists, facultatif) |
 
 ## Intégration VGAMES
 
