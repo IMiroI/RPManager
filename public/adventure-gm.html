@@ -136,7 +136,8 @@
           <button type="button" class="btn btn-secondary btn-sm" id="grid-toggle-btn" onclick="toggleGrid()">🔲 Grille</button>
         </div>
       </div>
-      <audio id="gm-stage-audio" controls style="width:100%;margin-top:12px;display:none;"></audio>
+      <!-- Moteur audio du MJ : sans interface, piloté par le mini-lecteur de l'onglet Musique (js/music-gm.js) -->
+      <audio id="gm-stage-audio" preload="auto" style="display:none;"></audio>
     </div>
 
     <div class="gm-sidebar-scroll" id="gm-sidebar-tabs">
@@ -177,12 +178,40 @@
       </div>
 
       <div class="tab-panel" id="tab-musique">
-        <div class="gm-section-title">🎵 Musiques du chapitre</div>
-        <div style="margin-bottom:8px;">
-          <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('live-chapter-music-input').click()">+ Uploader une musique</button>
-          <input type="file" id="live-chapter-music-input" accept="audio/mpeg,audio/mp3,audio/ogg,audio/wav" style="display:none;" onchange="uploadAndLinkChapterMedia('music', this.files[0])">
+        <div class="gm-section-title">🎵 Ma bibliothèque musicale</div>
+        <div class="music-toolbar">
+          <button type="button" class="btn btn-gold btn-sm" onclick="musicUI.openImport()">+ Piste</button>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="musicUI.createFolder()">+ Dossier</button>
         </div>
-        <div id="chapter-music-list"><p class="text-muted text-sm">Sélectionnez d'abord un chapitre.</p></div>
+        <input type="text" class="form-input" id="music-search" placeholder="Rechercher une musique..." autocomplete="off" style="margin-bottom:8px;">
+        <div id="music-library"><p class="text-muted text-sm">Chargement…</p></div>
+
+        <details class="music-legacy" id="music-legacy" style="display:none;">
+          <summary>Musiques liées aux chapitres (anciennes)</summary>
+          <div id="chapter-music-list"><p class="text-muted text-sm">Sélectionnez d'abord un chapitre.</p></div>
+        </details>
+
+        <div class="music-player idle" id="music-player">
+          <div class="music-player-title" id="mp-title">Aucune musique en cours</div>
+          <div class="music-player-sub text-muted" id="mp-sub"></div>
+          <div class="music-player-progress">
+            <span id="mp-time">0:00</span>
+            <input type="range" id="mp-seek" min="0" max="100" step="1" value="0" aria-label="Position">
+            <span id="mp-duration">--:--</span>
+          </div>
+          <div class="music-player-controls">
+            <button type="button" id="mp-shuffle" title="Lecture aléatoire">🔀</button>
+            <button type="button" id="mp-prev" title="Précédente">⏮</button>
+            <button type="button" id="mp-play" class="main" title="Lecture / pause">▶</button>
+            <button type="button" id="mp-next" title="Suivante">⏭</button>
+            <button type="button" id="mp-loop" title="Boucle">🔁</button>
+          </div>
+          <div class="music-player-volume">
+            <span title="Volume (réglage local, n'affecte pas les joueurs)">🔈</span>
+            <input type="range" id="mp-volume" min="0" max="1" step="0.05" value="0.7" aria-label="Volume">
+            <button type="button" id="mp-stop" title="Arrêter la musique pour tout le monde">⏹</button>
+          </div>
+        </div>
       </div>
 
       <div class="tab-panel" id="tab-pnj">
@@ -327,6 +356,60 @@
     </div>
   </div>
 
+  <div class="modal-overlay" id="music-import-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 class="modal-title">Ajouter une piste</h3>
+        <button class="modal-close" onclick="musicUI.closeImport()">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="tabs" style="margin-bottom:14px;">
+          <button type="button" class="tab-btn active" data-import-tab="youtube">▶ YouTube</button>
+          <button type="button" class="tab-btn" data-import-tab="file">🎧 Fichiers</button>
+        </div>
+
+        <div id="import-pane-youtube">
+          <div class="form-group">
+            <label class="form-label">Lien d'une vidéo ou d'une playlist YouTube</label>
+            <input type="text" class="form-input" id="import-yt-url" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off">
+          </div>
+          <label class="music-check" id="import-yt-both" style="display:none;">
+            <input type="checkbox" id="import-yt-playlist">
+            <span>Ce lien fait partie d'une playlist : importer <strong>toute la playlist</strong> (sinon, seulement cette vidéo)</span>
+          </label>
+          <label class="music-check" id="import-yt-newfolder-row" style="display:none;">
+            <input type="checkbox" id="import-yt-newfolder" checked>
+            <span>Ranger la playlist dans un <strong>nouveau dossier</strong> portant son nom</span>
+          </label>
+          <div class="form-group">
+            <label class="form-label">Dossier de destination</label>
+            <select class="form-input" id="import-yt-folder"></select>
+          </div>
+          <p class="text-muted text-sm" id="import-yt-playlist-hint" style="display:none;">⚠ L'import de playlists n'est pas activé sur ce serveur : seule la vidéo seule peut être importée.</p>
+          <p class="text-muted text-sm" id="import-yt-no-api" style="display:none;">Les playlists nécessitent une clé YouTube configurée par l'administrateur du serveur. Les vidéos seules fonctionnent sans.</p>
+          <p class="text-muted text-sm">Les musiques YouTube sont lues en streaming : rien n'est stocké sur le serveur. Vous pourrez les renommer ensuite.</p>
+          <div style="text-align:right;margin-top:10px;">
+            <button type="button" class="btn btn-gold" id="import-yt-submit">Importer</button>
+          </div>
+        </div>
+
+        <div id="import-pane-file" style="display:none;">
+          <div class="form-group">
+            <label class="form-label">Fichiers audio (mp3, ogg, wav — 30 Mo max chacun)</label>
+            <input type="file" class="form-input" id="import-file-input" accept="audio/mpeg,audio/mp3,audio/ogg,audio/wav" multiple>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Dossier de destination</label>
+            <select class="form-input" id="import-file-folder"></select>
+          </div>
+          <div style="text-align:right;margin-top:10px;">
+            <button type="button" class="btn btn-gold" id="import-file-submit">Importer</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="toast-container" id="toast-container"></div>
 
   <script src="/socket.io/socket.io.js"></script>
@@ -346,6 +429,8 @@
     socket.on('adv:gm:state', (state) => {
       gmState = state;
       renderAll();
+      // Reprend l'état de lecture de la musique (rechargement de page, reconnexion) — voir js/music-gm.js
+      if (window.musicUI) musicUI.onGmState(state);
       // La médiathèque peut avoir changé (upload/suppression) depuis l'éditeur, dans un autre onglet —
       // on la rafraîchit à chaque état pour ne jamais afficher une liste de médias périmée.
       loadMedia();
@@ -725,18 +810,6 @@
       recomputeGrid();
       renderTokens(gmState.tokenPositions || []);
       renderMapVisibleButton();
-
-      const audio = document.getElementById('gm-stage-audio');
-      if (gmState.nowPlaying) {
-        const url = `/api/adventures/${roleplayId}/media/${gmState.nowPlaying.mediaId}/file`;
-        if (!audio.src.endsWith(url)) audio.src = url;
-        audio.style.display = '';
-        const offset = Math.max(0, (Date.now() - gmState.nowPlaying.startedAt) / 1000);
-        if (audio.paused) { audio.currentTime = offset; audio.play().catch(() => {}); }
-      } else {
-        audio.pause();
-        audio.style.display = 'none';
-      }
     }
 
     // ─── Tokens (le MJ peut déplacer n'importe quel token) ────
@@ -1033,6 +1106,8 @@
     let npcSearchFilter = '';
 
     function renderChapterAssets() {
+      // Section "anciennes musiques" : visible seulement si l'aventure en possède encore (voir music-gm.js)
+      document.getElementById('music-legacy').style.display = mediaList.some(m => m.kind === 'music') ? '' : 'none';
       const chapter = (gmState.chapters || []).find(c => c.id === selectedChapterId);
       if (!chapter) {
         const placeholder = '<p class="text-muted text-sm">Sélectionnez d\'abord un chapitre dans l\'onglet Chapitre.</p>';
@@ -1054,11 +1129,12 @@
         </div>
       `).join('') : '<p class="text-muted text-sm">Aucune image liée à ce chapitre.</p>';
 
+      // Anciennes musiques (médiathèque de l'aventure) : lisibles comme avant, mais plus de nouvel upload
+      // ici — la bibliothèque personnelle (ci-dessus) les remplace.
       document.getElementById('chapter-music-list').innerHTML = music.length ? music.map(m => `
         <div class="character-item">
           <div class="character-item-info"><div class="character-item-name">${esc(m.originalName)}</div></div>
-          <button class="btn btn-gold btn-sm" onclick="playMusic('${m.id}')">▶</button>
-          <button class="btn btn-secondary btn-sm" onclick="pauseMusic()">⏸</button>
+          <button class="btn btn-gold btn-sm" onclick="musicUI.playLegacy('${m.id}')">▶</button>
         </div>
       `).join('') : '<p class="text-muted text-sm">Aucune musique liée à ce chapitre.</p>';
 
@@ -1174,8 +1250,6 @@
     }
 
     function showMedia(mediaId) { socket.emit('adv:gm:showMedia', { roleplayId, mediaId }); }
-    function playMusic(mediaId) { socket.emit('adv:gm:playMusic', { roleplayId, mediaId }); }
-    function pauseMusic() { socket.emit('adv:gm:pauseMusic', { roleplayId }); }
 
     // ─── Sprites de décor (posés sur la carte comme des tokens, mais sans contour) ────
     function renderSpriteList(filter) {
@@ -1665,5 +1739,8 @@
 
     loadMedia();
   </script>
+  <!-- Doivent venir APRÈS le script ci-dessus : ils utilisent socket, roleplayId, gmState, esc() et showToast() -->
+  <script src="/js/music-sync.js"></script>
+  <script src="/js/music-gm.js"></script>
 </body>
 </html>

@@ -316,7 +316,15 @@
                 <button type="button" class="btn btn-secondary btn-sm" id="grid-toggle-btn" onclick="toggleGrid()">🔲 Grille</button>
               </div>
             </div>
-            <audio id="live-audio" controls style="width:100%;margin-top:12px;display:none;"></audio>
+            <!-- Musique du MJ : lecture pilotée par le serveur (js/music-sync.js), le joueur ne règle que son volume -->
+            <audio id="live-audio" preload="auto" style="display:none;"></audio>
+            <button type="button" class="music-unlock" id="live-music-unlock" style="display:none;">🔊 Activer la musique de la séance</button>
+            <div class="music-listener" id="live-music-bar" style="display:none;">
+              <span>🎵</span>
+              <span class="music-listener-title" id="live-music-title"></span>
+              <button type="button" id="live-music-mute" title="Couper / remettre le son">🔊</button>
+              <input type="range" id="live-music-volume" min="0" max="1" step="0.05" value="0.7" aria-label="Volume de la musique">
+            </div>
           </div>
 
           <div class="gm-sidebar-scroll" id="live-sidebar-tabs">
@@ -427,6 +435,7 @@
   <div class="toast-container" id="toast-container"></div>
 
   <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/music-sync.js"></script>
   <script>
     let statDefs = [];
 
@@ -784,7 +793,7 @@
         }
         recomputeGrid();
         renderTokens(state.tokenPositions || []);
-        if (state.nowPlaying) applyNowPlaying(state.nowPlaying);
+        if (state.music) liveMusic.apply(state.music);
         renderInitiativeList(state.initiative);
         showScreen('live');
       });
@@ -821,14 +830,10 @@
 
       socket.on('adv:player:nowShowing', applyNowShowing);
       socket.on('adv:player:mapHidden', showMapWaitingPlaceholder);
-      socket.on('adv:player:nowPlaying', applyNowPlaying);
-      socket.on('adv:player:musicPaused', () => {
-        const audio = document.getElementById('live-audio');
-        audio.pause();
-        audio.style.display = 'none';
-      });
+      socket.on('adv:music:state', (state) => liveMusic.apply(state));
 
       socket.on('adv:player:seanceClosed', () => {
+        liveMusic.apply({ status: 'stopped', track: null });
         showToast('Le MJ a fermé la séance.', 'info');
         showCharactersScreen();
       });
@@ -1583,14 +1588,43 @@
       }
     });
 
-    function applyNowPlaying({ url, startedAt }) {
-      const audio = document.getElementById('live-audio');
-      audio.src = url;
-      audio.style.display = '';
-      const offsetSeconds = Math.max(0, (Date.now() - startedAt) / 1000);
-      audio.currentTime = offsetSeconds;
-      audio.play().catch(() => {});
-    }
+    // ─── Musique de la séance (voir js/music-sync.js) ───────────────
+    // Le serveur décide de ce qui joue ; ici on ne gère que l'affichage et le volume local du joueur.
+    const MUSIC_VOLUME_KEY = 'rolemaster.music.volume';
+    const liveAudio = document.getElementById('live-audio');
+    liveAudio.volume = Number(localStorage.getItem(MUSIC_VOLUME_KEY) ?? 0.7);
+    document.getElementById('live-music-volume').value = liveAudio.volume;
+
+    const liveMusic = createMusicSync(liveAudio, {
+      onState: (state) => {
+        const active = state.track && state.status !== 'stopped';
+        document.getElementById('live-music-bar').style.display = active ? '' : 'none';
+        document.getElementById('live-music-title').textContent = active ? `${state.track.title}${state.status === 'paused' ? ' (en pause)' : ''}` : '';
+        if (!active) document.getElementById('live-music-unlock').style.display = 'none';
+      },
+      // Les navigateurs interdisent de lancer du son avant un geste de l'utilisateur : on propose un bouton.
+      onBlocked: () => { document.getElementById('live-music-unlock').style.display = ''; },
+      onError: () => showToast('La musique n\'a pas pu être lue.', 'error')
+    });
+
+    liveAudio.addEventListener('playing', () => { document.getElementById('live-music-unlock').style.display = 'none'; });
+
+    document.getElementById('live-music-unlock').addEventListener('click', () => {
+      document.getElementById('live-music-unlock').style.display = 'none';
+      liveMusic.retry();
+      socket.emit('adv:music:request', { roleplayId: adventure.id }); // se recale sur la position actuelle
+    });
+
+    document.getElementById('live-music-volume').addEventListener('input', (ev) => {
+      liveAudio.volume = Number(ev.target.value);
+      liveAudio.muted = false;
+      document.getElementById('live-music-mute').textContent = liveAudio.volume === 0 ? '🔇' : '🔊';
+      localStorage.setItem(MUSIC_VOLUME_KEY, String(liveAudio.volume));
+    });
+    document.getElementById('live-music-mute').addEventListener('click', (ev) => {
+      liveAudio.muted = !liveAudio.muted;
+      ev.currentTarget.textContent = liveAudio.muted ? '🔇' : '🔊';
+    });
 
 
 

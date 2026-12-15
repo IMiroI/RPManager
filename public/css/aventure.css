@@ -418,3 +418,99 @@
 .fog-cell.gm-preview {
   background: rgba(5, 5, 10, 0.55);
 }
+
+/* ─── Musique : bibliothèque + mini-lecteur (onglet Musique du MJ) ─────────────────── */
+.music-toolbar { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+.music-toolbar .btn { flex: 1; white-space: nowrap; }
+.music-welcome { padding: 14px 4px; text-align: center; }
+.music-empty { padding: 6px 8px; margin: 0; }
+
+.music-folder { margin-bottom: 6px; }
+.music-folder-head {
+  display: flex; align-items: center; gap: 4px;
+  padding: 4px 6px; border-radius: var(--radius-sm);
+  background: var(--card); border: 1px solid var(--border);
+}
+.music-folder-head.drop-target { border-color: var(--gold); background: var(--card-hover); }
+.music-folder-name {
+  flex: 1; min-width: 0; font-weight: 700; font-size: 0.85rem; cursor: pointer;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.music-count { font-size: 0.72rem; color: var(--text-muted); padding: 0 4px; }
+.music-folder-body { padding: 4px 0 2px 10px; }
+
+.music-icon-btn {
+  background: none; border: none; color: var(--text-muted); cursor: pointer;
+  padding: 3px 5px; border-radius: 6px; font-size: 0.85rem; line-height: 1; flex-shrink: 0;
+}
+.music-icon-btn:hover:not(:disabled) { color: var(--text); background: var(--card-hover); }
+.music-icon-btn:disabled { opacity: 0.3; cursor: default; }
+.music-icon-btn.danger:hover:not(:disabled) { color: var(--danger); }
+
+.music-track {
+  display: flex; align-items: center; gap: 4px; padding: 3px 4px; border-radius: var(--radius-sm);
+  border: 1px solid transparent; cursor: default;
+}
+.music-track:hover { background: var(--card); }
+.music-track.playing { border-color: var(--gold); background: var(--card); }
+.music-track-info { flex: 1; min-width: 0; cursor: pointer; }
+.music-track-title { font-size: 0.85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.music-track-meta { font-size: 0.7rem; color: var(--text-muted); }
+.music-track-actions { display: flex; flex-shrink: 0; opacity: 0; transition: opacity var(--transition); }
+.music-track:hover .music-track-actions, .music-track:focus-within .music-track-actions { opacity: 1; }
+@media (hover: none) { .music-track-actions { opacity: 1; } }
+.music-rename-input { padding: 3px 6px; font-size: 0.85rem; margin: 0; width: 100%; }
+.music-move-select { padding: 3px 6px; font-size: 0.8rem; margin: 0; max-width: 160px; }
+
+.music-check { display: flex; gap: 8px; align-items: flex-start; margin: 0 0 12px; font-size: 0.9rem; cursor: pointer; }
+.music-check input { margin-top: 3px; }
+
+.music-legacy { margin-top: 12px; }
+.music-legacy summary { cursor: pointer; font-size: 0.8rem; color: var(--text-muted); margin-bottom: 6px; }
+
+/* Mini-lecteur : collé en bas de l'onglet (le panneau défile, le lecteur reste visible) */
+.music-player {
+  position: sticky; bottom: 0; z-index: 3;
+  margin: 14px -14px 0; padding: 10px 14px 12px;
+  background: var(--card); border-top: 1px solid var(--border);
+  box-shadow: 0 -8px 18px rgba(0, 0, 0, 0.35);
+}
+.music-player-title { font-weight: 700; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.music-player-sub { font-size: 0.72rem; min-height: 1em; margin-bottom: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.music-player-progress { display: flex; align-items: center; gap: 8px; font-size: 0.72rem; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.music-player-progress input[type="range"] { flex: 1; min-width: 0; accent-color: var(--gold); }
+.music-player-controls { display: flex; justify-content: center; align-items: center; gap: 6px; margin: 6px 0; }
+.music-player-controls button, .music-player-volume button {
+  background: var(--surface); border: 1px solid var(--border); color: var(--text);
+  border-radius: 50%; width: 34px; height: 34px; cursor: pointer; font-size: 0.95rem; line-height: 1;
+  transition: background var(--transition), border-color var(--transition);
+}
+.music-player-controls button:hover, .music-player-volume button:hover { background: var(--card-hover); }
+.music-player-controls button.main { width: 42px; height: 42px; font-size: 1.1rem; background: var(--gold); border-color: var(--gold); color: #1a1405; }
+.music-player-controls button.on { border-color: var(--gold); color: var(--gold-light); }
+.music-player-volume { display: flex; align-items: center; gap: 8px; }
+.music-player-volume input[type="range"] { flex: 1; min-width: 0; accent-color: var(--gold); }
+.music-player-volume button { width: 28px; height: 28px; font-size: 0.8rem; }
+.music-player.idle .music-player-progress input,
+.music-player.idle .music-player-controls button:not(#mp-shuffle):not(#mp-loop) { opacity: 0.45; }
+
+/* Côté joueur : bandeau "en cours de lecture" + volume local */
+.music-listener {
+  display: flex; align-items: center; gap: 8px; padding: 6px 10px; margin-top: 8px;
+  background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-sm); font-size: 0.8rem;
+}
+.music-listener-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.music-listener input[type="range"] { width: 90px; accent-color: var(--gold); }
+.music-listener button { background: none; border: none; color: var(--text); cursor: pointer; font-size: 1rem; padding: 2px 4px; }
+.music-unlock {
+  display: block; width: 100%; margin-top: 8px; padding: 8px; cursor: pointer;
+  background: var(--gold); color: #1a1405; border: none; border-radius: var(--radius-sm); font-weight: 700;
+}
+
+/* Le mini-lecteur reste ancré en bas du panneau même quand la liste est courte (et collé en bas quand elle défile).
+   Limité à l'onglet Musique actif pour ne rien changer à la mise en page des autres onglets. */
+.gm-sidebar-scroll:has(#tab-musique.active) { display: flex; flex-direction: column; padding-bottom: 0; }
+.gm-sidebar-scroll:has(#tab-musique.active) > .gm-tabs { flex: none; }
+#tab-musique.active { flex: 1 0 auto; display: flex; flex-direction: column; }
+#tab-musique .music-player { margin-top: auto; }
+#tab-musique #music-library, #tab-musique .music-legacy { margin-bottom: 14px; }
