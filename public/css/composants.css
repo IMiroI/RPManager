@@ -1,0 +1,1224 @@
+/* =====================================================================
+   composants.css — RPManager, direction « Étain »
+   Composants partagés par les 9 pages. Charger APRÈS tokens.css.
+   Toutes les valeurs viennent de tokens.css ; aucune valeur brute ici,
+   sauf les dimensions propres à un composant (documentées dans DESIGN.md).
+
+   Coexistence avec les anciennes feuilles : les règles de base ne
+   s'appliquent que sous body.etain, et aucun nom de classe ne reprend
+   un nom de style.css, cards.css ou aventure.css. Une page qui charge
+   ces deux feuilles sans la classe .etain ne change pas.
+   ===================================================================== */
+
+/* ---------------------------------------------------------------------
+   0. Base (pages migrées : <body class="etain">)
+   --------------------------------------------------------------------- */
+body.etain {
+  margin: 0;
+  background: var(--etain-fond);
+  color: var(--texte);
+  font-family: var(--police-interface);
+  font-size: var(--taille-corps);
+  font-weight: var(--graisse-normale);
+  line-height: var(--interligne);
+  /* Alegreya Sans a des chiffres elzéviriens par défaut : on les veut alignés */
+  font-variant-numeric: lining-nums;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  scrollbar-color: var(--barre-defilement) transparent;
+}
+.etain *,
+.etain *::before,
+.etain *::after { box-sizing: border-box; }
+.etain :where(button, input, select, textarea) {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+.etain :where(h1, h2, h3, h4, p, ol, ul, figure) { margin: 0; }
+.etain :where(ol, ul) { padding: 0; }
+.etain [hidden] { display: none !important; }
+.etain ::selection { background: rgba(236, 234, 228, 0.22); color: var(--texte); }
+.etain :where(h1, h2, h3) { text-wrap: balance; }
+.etain :where(p) { text-wrap: pretty; }
+
+/* Focus visible : un seul anneau clair, partout (audit K7) */
+.etain :focus-visible {
+  outline: var(--focus-epaisseur) solid var(--focus);
+  outline-offset: var(--focus-ecart);
+}
+.etain :focus:not(:focus-visible) { outline: none; }
+
+/* Chiffres en colonne (scores, valeurs, dés, compteurs) */
+.chiffres { font-variant-numeric: lining-nums tabular-nums; }
+
+/* Noms propres et titres : la voix « livre » */
+.nom-propre { font-family: var(--police-noms); font-weight: var(--graisse-forte); letter-spacing: -0.01em; line-height: var(--interligne-serre); }
+
+/* Texte réservé aux lecteurs d'écran */
+.lecteur-seul {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* ---------------------------------------------------------------------
+   1. Icônes (sprite /icones.svg, au trait, currentColor)
+   <svg class="icone" aria-hidden="true"><use href="/icones.svg#i-de"/></svg>
+   --------------------------------------------------------------------- */
+.icone {
+  width: var(--taille-icone);
+  height: var(--taille-icone);
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vertical-align: middle;
+}
+.icone--petite { width: 14px; height: 14px; stroke-width: 1.8; }
+.icone--rail   { width: 20px; height: 20px; }
+
+/* Raccourci clavier affiché */
+.touche {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 var(--espace-serre);
+  border: 1px solid var(--filet-fort);
+  border-radius: var(--rayon-commande);
+  font: var(--graisse-moyenne) var(--taille-legende) / 1 var(--police-interface);
+  color: var(--texte-2);
+}
+
+/* ---------------------------------------------------------------------
+   2. Boutons
+   .bouton                 secondaire (par défaut) : contour discret
+   .bouton--campagne       action principale, UNE par panneau
+   .bouton--danger         action destructrice : texte et contour, jamais d'aplat
+   .bouton--discret        action d'appoint : sans contour
+   .bouton--icone          carré, icône seule (aria-label obligatoire)
+   .bouton--petit          28 px (lignes de tableau)
+   États : :hover, :active, :focus-visible, :disabled / [aria-disabled="true"],
+           [aria-pressed="true"] (bascule), [aria-busy="true"] (en cours)
+   --------------------------------------------------------------------- */
+.bouton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--espace-proche);
+  height: var(--hauteur-commande);
+  padding: 0 var(--espace-interne);
+  border: 1px solid var(--filet-fort);
+  border-radius: var(--rayon-commande);
+  background: transparent;
+  color: var(--texte);
+  font-family: var(--police-interface);
+  font-size: var(--taille-corps);
+  font-weight: var(--graisse-moyenne);
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  user-select: none;
+  transition: background-color var(--duree-reflexe) var(--courbe-sortie),
+              color var(--duree-reflexe) var(--courbe-sortie),
+              transform var(--duree-reflexe) var(--courbe-sortie);
+}
+.bouton:hover { background: var(--voile-survol); }
+.bouton:active { background: var(--voile-appui); transform: scale(0.97); }
+.bouton[aria-pressed="true"] {
+  background: var(--etain-releve);
+  border-color: var(--texte-3);
+  box-shadow: inset 0 0 0 1px var(--texte-3);
+}
+
+.bouton--campagne {
+  background: var(--campagne);
+  border-color: transparent;
+  color: var(--encre-claire);
+  font-weight: var(--graisse-forte);
+}
+.bouton--campagne:hover { background: var(--campagne-survol); }
+.bouton--campagne:active { background: var(--campagne-appui); }
+
+.bouton--danger {
+  color: var(--echec);
+  border-color: color-mix(in srgb, var(--echec) 55%, transparent);
+}
+.bouton--danger:hover { background: color-mix(in srgb, var(--echec) 6%, transparent); border-color: var(--echec); }
+.bouton--danger:active { background: color-mix(in srgb, var(--echec) 8%, transparent); border-color: var(--echec); }
+
+.bouton--discret { border-color: transparent; color: var(--texte-2); }
+.bouton--discret:hover { color: var(--texte); }
+
+.bouton--icone { width: var(--hauteur-commande); padding: 0; }
+.bouton--petit { height: var(--hauteur-commande-petite); padding: 0 var(--espace-proche); }
+.bouton--petit.bouton--icone { width: var(--hauteur-commande-petite); }
+.bouton--large { width: 100%; }
+
+/* Désactivé : la couleur disparaît, la forme reste. aria-disabled garde le focus
+   pour qu'une explication (title, aria-describedby) reste lisible au clavier. */
+.bouton:disabled,
+.bouton[aria-disabled="true"] {
+  background: transparent;
+  border-color: var(--filet);
+  color: var(--texte-inerte);
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+/* En cours (envoi, enregistrement) : le libellé change dans le JS (« Enregistrement… ») */
+.bouton[aria-busy="true"] { cursor: progress; }
+.bouton[aria-busy="true"]::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: var(--rayon-rond);
+  animation: etain-tour 800ms linear infinite;
+}
+
+/* ---------------------------------------------------------------------
+   3. Champs, sélecteur, interrupteur
+   --------------------------------------------------------------------- */
+.libelle {
+  display: block;
+  margin-bottom: var(--espace-serre);
+  color: var(--texte-2);
+  font-size: var(--taille-corps);
+  font-weight: var(--graisse-moyenne);
+}
+.aide { margin-top: var(--espace-serre); color: var(--texte-3); font-size: var(--taille-legende); }
+
+.champ {
+  width: 100%;
+  height: var(--hauteur-commande);
+  padding: 0 var(--espace-proche);
+  border: 1px solid var(--bord-champ);
+  border-radius: var(--rayon-commande);
+  background: var(--etain-creux);
+  color: var(--texte);
+  font-size: var(--taille-corps);
+  transition: border-color var(--duree-reflexe) var(--courbe-sortie);
+}
+textarea.champ { height: auto; min-height: 88px; padding: var(--espace-proche); line-height: var(--interligne); resize: vertical; }
+.champ::placeholder { color: var(--texte-3); opacity: 1; }
+.champ:hover { border-color: var(--texte-3); }
+.champ:focus-visible { border-color: var(--texte-2); }
+.champ--petit { height: var(--hauteur-commande-petite); }
+.champ--nombre { text-align: center; font-variant-numeric: lining-nums tabular-nums; padding: 0 var(--espace-serre); }
+.champ[aria-invalid="true"] { border-color: var(--echec); color: var(--echec); }
+.champ:disabled,
+.champ[readonly] {
+  background: transparent;
+  border-color: var(--filet-fort);
+  color: var(--texte-inerte);
+  cursor: not-allowed;
+}
+.champ[readonly] { color: var(--texte-2); cursor: default; }
+
+.champ-erreur {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-serre);
+  margin-top: var(--espace-serre);
+  color: var(--echec);
+  font-size: var(--taille-legende);
+  font-weight: var(--graisse-moyenne);
+}
+
+/* Sélecteur : <span class="selecteur"><select class="champ">…</select></span>
+   Le <select> natif garde son clavier et sa liste. */
+.selecteur { position: relative; display: block; }
+.selecteur > select.champ { appearance: none; padding-right: 28px; cursor: pointer; }
+.selecteur::after {
+  content: "";
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  border-right: 1.6px solid var(--texte-2);
+  border-bottom: 1.6px solid var(--texte-2);
+  transform: translateY(-70%) rotate(45deg);
+  pointer-events: none;
+}
+.selecteur > select.champ:disabled { cursor: not-allowed; }
+.selecteur:has(select:disabled)::after { border-color: var(--texte-inerte); }
+.selecteur option { background: var(--etain-plateau); color: var(--texte); }
+
+/* Interrupteur : <button class="interrupteur" role="switch" aria-checked="false">
+     <span class="interrupteur__piste" aria-hidden="true"></span>Carte visible des joueurs</button>
+   L'état se lit à la position du curseur, pas à la couleur. */
+.interrupteur {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espace-proche);
+  height: var(--hauteur-commande);
+  padding: 0 var(--espace-proche);
+  border: 1px solid transparent;
+  border-radius: var(--rayon-commande);
+  background: transparent;
+  color: var(--texte);
+  font-weight: var(--graisse-moyenne);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.interrupteur:hover { background: var(--voile-survol); }
+.interrupteur__piste {
+  position: relative;
+  flex-shrink: 0;
+  width: 30px;
+  height: 18px;
+  border: 1px solid var(--bord-champ);
+  border-radius: var(--rayon-rond);
+  background: var(--etain-creux);
+  transition: background-color var(--duree-reflexe) var(--courbe-sortie);
+}
+.interrupteur__piste::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: var(--rayon-rond);
+  background: var(--texte-3);
+  transition: transform var(--duree-reflexe) var(--courbe-sortie);
+}
+.interrupteur[aria-checked="true"] .interrupteur__piste { background: var(--etain-poli); border-color: var(--etain-poli); }
+.interrupteur[aria-checked="true"] .interrupteur__piste::after { transform: translateX(12px); background: var(--encre-claire); }
+.interrupteur:disabled { color: var(--texte-inerte); cursor: not-allowed; background: transparent; }
+.interrupteur:disabled .interrupteur__piste { border-color: var(--filet-fort); background: transparent; }
+.interrupteur:disabled .interrupteur__piste::after { background: var(--texte-inerte); }
+
+/* ---------------------------------------------------------------------
+   4. Onglets (OneShot joueur sous 1024 px seulement ; aucune séance Aventure)
+   --------------------------------------------------------------------- */
+.onglets { display: flex; gap: var(--espace-serre); border-bottom: 1px solid var(--filet); }
+.onglet {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espace-proche);
+  height: 40px;
+  padding: 0 var(--espace-interne);
+  border: 0;
+  background: transparent;
+  color: var(--texte-2);
+  font-weight: var(--graisse-moyenne);
+  cursor: pointer;
+}
+.onglet:hover { color: var(--texte); background: var(--voile-survol); }
+.onglet[aria-selected="true"] { color: var(--texte); }
+.onglet[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  left: var(--espace-proche);
+  right: var(--espace-proche);
+  bottom: -1px;
+  height: 2px;
+  background: var(--texte);
+}
+.compteur {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 var(--espace-serre);
+  border-radius: var(--rayon-rond);
+  background: var(--etain-poli);
+  color: var(--encre-claire);
+  font-size: var(--taille-legende);
+  font-weight: var(--graisse-forte);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+/* ---------------------------------------------------------------------
+   5. Pastilles, étiquettes, hachure
+   --------------------------------------------------------------------- */
+/* Pastille d'un personnage : <span class="pastille" style="--peinture:#cd10da"> */
+.pastille {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  border-radius: var(--rayon-rond);
+  background: var(--peinture, var(--texte-3));
+  box-shadow: 0 0 0 1.5px var(--anneau-clair);
+}
+.pastille--mj { background: transparent; box-shadow: inset 0 0 0 1.5px var(--texte-2); }
+
+/* Point d'état (connecté, séance ouverte) : toujours doublé d'un texte */
+.point {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--rayon-rond);
+  background: var(--en-ligne);
+}
+.point--eteint { background: transparent; box-shadow: inset 0 0 0 1.5px var(--texte-3); }
+.point--alerte { background: var(--echec); }
+
+/* Étiquette en ligne : « Privé », « MJ seul », « Actuel », « KO » */
+.etiquette {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espace-serre);
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--rayon-commande);
+  background: var(--etain-releve);
+  color: var(--texte);
+  font-size: var(--taille-legende);
+  font-weight: var(--graisse-moyenne);
+  line-height: 1;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+/* « MJ seul » : fond plein pour rester lisible sur la hachure */
+.etiquette--mj-seul { background: var(--etain-creux); box-shadow: inset 0 0 0 1px var(--filet-fort); }
+.etiquette--contour { background: transparent; box-shadow: inset 0 0 0 1px var(--filet-fort); color: var(--texte-2); }
+
+/* Hachure : « aucun joueur ne voit ceci ». Rien d'autre. */
+.hachure { background-image: var(--hachure); }
+
+/* ---------------------------------------------------------------------
+   6. G1 : En-tête de séance (44 px)
+   --------------------------------------------------------------------- */
+.entete-seance {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-bloc);
+  height: var(--hauteur-entete);
+  padding: 0 var(--espace-interne);
+  background: var(--etain-plateau);
+  border-bottom: 1px solid var(--filet);
+}
+.entete-seance__lieu { display: flex; align-items: center; gap: var(--espace-proche); min-width: 0; }
+.entete-seance__aventure {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--police-noms);
+  font-size: var(--taille-aventure);
+  font-weight: var(--graisse-forte);
+  letter-spacing: -0.01em;
+  line-height: var(--interligne-serre);
+}
+.entete-seance__chapitre { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--texte-2); }
+.entete-seance__droite { display: flex; align-items: center; gap: var(--espace-proche); margin-left: auto; }
+.entete-seance__danger { margin-left: var(--espace-bloc); }
+
+/* Marque de campagne : carré de 10 px devant le nom de l'aventure */
+.marque-campagne {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--campagne);
+}
+
+/* Badge d'état de séance (corrige D8 : texte au lieu d'un aplat à 2,94:1)
+   <span class="etat-seance" data-etat="ouverte|fermee|perdue|chargement" role="status"> */
+.etat-seance {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espace-proche);
+  height: var(--hauteur-commande);
+  padding: 0 var(--espace-proche);
+  color: var(--texte-2);
+  white-space: nowrap;
+}
+.etat-seance::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: var(--rayon-rond);
+  background: var(--en-ligne);
+}
+.etat-seance[data-etat="fermee"] { color: var(--texte); font-weight: var(--graisse-moyenne); }
+.etat-seance[data-etat="fermee"]::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--texte-2); }
+.etat-seance[data-etat="perdue"] { color: var(--texte); font-weight: var(--graisse-moyenne); }
+.etat-seance[data-etat="perdue"]::before { background: var(--echec); }
+.etat-seance[data-etat="chargement"]::before {
+  width: 10px;
+  height: 10px;
+  background: transparent;
+  border: 2px solid var(--texte-3);
+  border-right-color: transparent;
+  animation: etain-tour 800ms linear infinite;
+}
+
+/* Bandeau fin sous l'en-tête quand la connexion est perdue (G12) */
+.bandeau-connexion {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-proche);
+  min-height: 32px;
+  padding: var(--espace-serre) var(--espace-interne);
+  background: var(--etain-releve);
+  border-bottom: 1px solid color-mix(in srgb, var(--echec) 55%, transparent);
+  color: var(--texte);
+}
+.bandeau-connexion .icone { color: var(--echec); }
+
+/* ---------------------------------------------------------------------
+   7. G10 : Combobox « Ouvrir une fiche » (touche F)
+   --------------------------------------------------------------------- */
+.ouvrir-fiche { position: relative; width: 280px; }
+.ouvrir-fiche__champ { padding-left: 32px; padding-right: 36px; }
+.ouvrir-fiche > .icone {
+  position: absolute;
+  left: 9px;
+  top: 7px;
+  color: var(--texte-3);
+  pointer-events: none;
+}
+.ouvrir-fiche > .touche { position: absolute; right: 6px; top: 6px; pointer-events: none; }
+.ouvrir-fiche__champ:focus-visible ~ .touche { visibility: hidden; }
+
+.ouvrir-fiche__liste {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + var(--espace-serre));
+  left: 0;
+  width: 340px;
+  max-height: 360px;
+  overflow: auto;
+  margin: 0;
+  padding: var(--espace-serre);
+  list-style: none;
+  background: var(--etain-releve);
+  border-radius: var(--rayon-panneau);
+  box-shadow: var(--elevation-flottante);
+  transform-origin: top left;
+  animation: etain-apparition var(--duree-panneau) var(--courbe-sortie);
+}
+.ouvrir-fiche__groupe {
+  padding: var(--espace-proche) var(--espace-proche) var(--espace-serre);
+  color: var(--texte-2);
+  font-size: var(--taille-legende);
+  font-weight: var(--graisse-moyenne);
+}
+.ouvrir-fiche__option {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--espace-proche);
+  min-height: var(--hauteur-ligne);
+  padding: 0 var(--espace-proche);
+  border-radius: var(--rayon-commande);
+  cursor: pointer;
+}
+.ouvrir-fiche__option:hover,
+.ouvrir-fiche__option[aria-selected="true"] { background: var(--etain-saillie); }
+.ouvrir-fiche__option[aria-selected="true"] { box-shadow: inset 0 0 0 1px var(--texte-3); }
+.ouvrir-fiche__nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ouvrir-fiche__nom mark { background: none; color: var(--texte); font-weight: var(--graisse-forte); text-decoration: underline; text-underline-offset: 3px; }
+.ouvrir-fiche__meta { color: var(--texte-2); font-size: var(--taille-legende); white-space: nowrap; }
+.ouvrir-fiche__vide { padding: var(--espace-interne) var(--espace-proche); color: var(--texte-2); }
+
+/* ---------------------------------------------------------------------
+   8. G2 : Coulisses (rail d'outils, 64 px)
+   <button class="coulisses__outil" aria-expanded="false" aria-controls="tiroir-pnj">
+   --------------------------------------------------------------------- */
+.coulisses {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: var(--largeur-coulisses);
+  padding: var(--espace-proche) 6px;
+  background: var(--etain-plateau);
+  border-right: 1px solid var(--filet);
+}
+.coulisses__outil {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--espace-serre);
+  padding: var(--espace-proche) 2px;
+  border: 0;
+  border-radius: var(--rayon-commande);
+  background: transparent;
+  color: var(--texte-2);
+  font-size: var(--taille-legende);
+  font-weight: var(--graisse-moyenne);
+  line-height: var(--interligne-serre);
+  cursor: pointer;
+}
+.coulisses__outil:hover { background: var(--voile-survol); color: var(--texte); }
+.coulisses__outil[aria-expanded="true"] { background: var(--etain-releve); color: var(--texte); }
+/* Repère « ouvert » : un trait de la couleur de campagne */
+.coulisses__outil[aria-expanded="true"]::before {
+  content: "";
+  position: absolute;
+  left: -6px;
+  top: 8px;
+  bottom: 8px;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--campagne);
+}
+/* Indicateur d'état (musique en cours, brouillard actif, peinture) — doublé d'un texte pour lecteur d'écran */
+.coulisses__signal {
+  position: absolute;
+  top: 6px;
+  right: 12px;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--rayon-rond);
+  background: var(--texte);
+  box-shadow: 0 0 0 2px var(--etain-plateau);
+}
+.coulisses__separateur { height: 1px; margin: 6px var(--espace-proche); background: var(--filet); }
+
+/* ---------------------------------------------------------------------
+   9. G3 : Tiroir (300 px, non modal, pousse la carte)
+   --------------------------------------------------------------------- */
+.tiroir {
+  display: flex;
+  flex-direction: column;
+  width: var(--largeur-tiroir);
+  min-height: 0;
+  background: var(--etain-plateau);
+  border-right: 1px solid var(--filet);
+  animation: etain-glisse-gauche var(--duree-panneau) var(--courbe-sortie);
+}
+.tiroir__tete {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--espace-proche);
+  padding: var(--espace-interne) var(--espace-proche) var(--espace-proche) var(--espace-bloc);
+  border-bottom: 1px solid var(--filet);
+}
+.tiroir__titre {
+  font-family: var(--police-noms);
+  font-size: var(--taille-bloc);
+  font-weight: var(--graisse-forte);
+  line-height: var(--interligne-serre);
+}
+.tiroir__titre:focus { outline: none; }
+.tiroir__titre:focus-visible { outline: var(--focus-epaisseur) solid var(--focus); outline-offset: var(--focus-ecart); }
+.tiroir__contexte { color: var(--texte-3); font-size: var(--taille-legende); }
+.tiroir__fermer { margin-left: auto; }
+.tiroir__corps { flex: 1; min-height: 0; overflow: auto; padding: var(--espace-interne) var(--espace-bloc); }
+.tiroir__pied { padding: var(--espace-interne) var(--espace-bloc); border-top: 1px solid var(--filet); }
+
+/* Listes à lignes (tiroirs, accueil, éditeurs) */
+.liste { list-style: none; margin: 0; padding: 0; }
+.liste__groupe {
+  margin: var(--espace-interne) 0 var(--espace-serre);
+  color: var(--texte-3);
+  font-size: var(--taille-legende);
+  font-weight: var(--graisse-moyenne);
+}
+.liste__groupe:first-child { margin-top: 0; }
+.liste__ligne {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-proche);
+  min-height: var(--hauteur-ligne);
+  padding: var(--espace-serre) var(--espace-proche);
+  border-radius: var(--rayon-commande);
+  cursor: pointer;
+}
+.liste__ligne:hover { background: var(--voile-survol); }
+.liste__ligne[aria-current="true"] { background: var(--etain-releve); }
+.liste__texte { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.liste__meta { color: var(--texte-3); font-size: var(--taille-legende); white-space: nowrap; }
+
+/* ---------------------------------------------------------------------
+   10. G5 : Fiche (panneau, pousse la carte)
+   --------------------------------------------------------------------- */
+.fiche {
+  display: flex;
+  flex-direction: column;
+  width: var(--largeur-colonne);
+  min-height: 0;
+  background: var(--etain-releve);
+  border-left: 1px solid var(--filet-fort);
+  animation: etain-glisse-droite var(--duree-panneau) var(--courbe-sortie);
+}
+.fiche__tete {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--espace-interne);
+  padding: var(--espace-bloc) var(--espace-proche) var(--espace-interne) var(--espace-bloc);
+  border-bottom: 1px solid var(--filet);
+}
+.fiche__portrait {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  overflow: hidden;
+  border-radius: var(--rayon-rond);
+  background: var(--peinture, var(--texte-3));
+  box-shadow: 0 0 0 2px var(--anneau-sombre), 0 0 0 3px var(--anneau-clair);
+  color: var(--encre-jeton, var(--encre-claire));
+  font-weight: var(--graisse-forte);
+  font-size: var(--taille-bloc);
+}
+.fiche__portrait img { width: 100%; height: 100%; object-fit: cover; }
+.fiche__identite { flex: 1; min-width: 0; }
+.fiche__nom {
+  font-family: var(--police-noms);
+  font-size: var(--taille-fiche);
+  font-weight: var(--graisse-forte);
+  letter-spacing: -0.01em;
+  line-height: var(--interligne-serre);
+  overflow-wrap: anywhere;
+}
+.fiche__role { color: var(--texte-2); }
+.fiche__corps { flex: 1; min-height: 0; overflow: auto; padding: var(--espace-interne) var(--espace-bloc) var(--espace-bloc); }
+.fiche__section + .fiche__section { margin-top: var(--espace-section); }
+.fiche__titre {
+  margin-bottom: var(--espace-proche);
+  font-family: var(--police-noms);
+  font-size: var(--taille-bloc);
+  font-weight: var(--graisse-forte);
+  line-height: var(--interligne-serre);
+}
+.fiche__bio { color: var(--texte-2); }
+.fiche__pied {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-proche);
+  padding: var(--espace-interne) var(--espace-bloc);
+  border-top: 1px solid var(--filet);
+}
+.fiche__statut { margin-right: auto; color: var(--texte-3); font-size: var(--taille-legende); }
+
+/* Tableau des statistiques */
+.fiche-stats {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 48px 48px 28px;
+  align-items: center;
+  gap: var(--espace-serre) 6px;
+}
+.fiche-stats--sans-modif { grid-template-columns: minmax(0, 1fr) 48px 28px; }
+.fiche-stats__entete { color: var(--texte-3); font-size: var(--taille-legende); text-align: center; }
+.fiche-stats__entete:first-child { text-align: left; }
+.fiche-stats__nom { color: var(--texte-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fiche-stats .champ-erreur { grid-column: 1 / -1; margin-top: 0; }
+
+/* Compétence : nom, dé, description, actions. Cachée → hachure + « MJ seul » */
+.competence {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--espace-proche);
+  padding: var(--espace-proche);
+  border-top: 1px solid var(--filet);
+}
+.competence__nom { font-weight: var(--graisse-forte); overflow-wrap: anywhere; }
+.competence__detail { grid-column: 1; color: var(--texte-2); font-size: var(--taille-legende); }
+.competence__actions { grid-column: 2; grid-row: 1 / span 2; align-self: center; display: flex; gap: var(--espace-serre); }
+.competence--cachee { background-image: var(--hachure); }
+
+/* ---------------------------------------------------------------------
+   11. G4 : Colonne initiative + journal
+   --------------------------------------------------------------------- */
+.colonne-seance {
+  display: flex;
+  flex-direction: column;
+  width: var(--largeur-colonne);
+  min-height: 0;
+  background: var(--etain-plateau);
+  border-left: 1px solid var(--filet);
+}
+.bloc-tete {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-proche);
+  min-height: 40px;
+  padding: var(--espace-proche) var(--espace-proche) var(--espace-serre) var(--espace-bloc);
+}
+.bloc-tete__titre {
+  font-family: var(--police-noms);
+  font-size: var(--taille-bloc);
+  font-weight: var(--graisse-forte);
+  line-height: var(--interligne-serre);
+}
+.bloc-tete__meta { color: var(--texte-3); font-size: var(--taille-legende); }
+.bloc-tete__actions { display: flex; gap: var(--espace-serre); margin-left: auto; }
+
+/* Initiative */
+.initiative__liste { list-style: none; margin: 0; padding: 0 var(--espace-proche); max-height: calc(6 * var(--hauteur-ligne)); overflow: auto; }
+.init-ligne {
+  position: relative;
+  display: grid;
+  grid-template-columns: 28px 12px minmax(0, 1fr) auto 28px;
+  align-items: center;
+  gap: var(--espace-proche);
+  height: var(--hauteur-ligne);
+  padding: 0 2px 0 var(--espace-proche);
+  border-radius: var(--rayon-commande);
+}
+.init-ligne:hover { background: var(--voile-survol); }
+.init-ligne__score { color: var(--texte-3); text-align: right; font-variant-numeric: lining-nums tabular-nums; }
+.init-ligne__score .champ { height: 24px; }
+.init-ligne__nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.init-ligne__type { color: var(--texte-3); font-size: var(--taille-legende); }
+/* Celui qui joue : fond relevé, nom gras, trait de campagne, mot « joue » */
+.init-ligne[aria-current="true"] { background: var(--etain-releve); }
+.init-ligne[aria-current="true"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--campagne);
+}
+.init-ligne[aria-current="true"] .init-ligne__nom { font-weight: var(--graisse-forte); }
+.init-ligne[aria-current="true"] .init-ligne__type { color: var(--texte); font-weight: var(--graisse-moyenne); }
+/* Hors de combat (KO) */
+.init-ligne.est-ko .init-ligne__nom { color: var(--texte-3); text-decoration: line-through; text-decoration-thickness: 1px; }
+.init-ligne.est-ko .pastille { background: transparent; box-shadow: inset 0 0 0 1.5px var(--peinture, var(--texte-3)); }
+.initiative__suivant { padding: var(--espace-proche) var(--espace-bloc) var(--espace-interne); }
+.initiative__vide {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-proche);
+  height: 36px;
+  padding: 0 var(--espace-proche) 0 var(--espace-bloc);
+  color: var(--texte-2);
+}
+.initiative__vide .bouton { margin-left: auto; }
+
+/* Notes du chapitre : <details class="notes-chapitre"><summary>… */
+.notes-chapitre { margin: 0 var(--espace-bloc); border-top: 1px solid var(--filet); border-bottom: 1px solid var(--filet); }
+.notes-chapitre > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-proche);
+  min-height: var(--hauteur-ligne);
+  list-style: none;
+  cursor: pointer;
+  color: var(--texte-2);
+}
+.notes-chapitre > summary::-webkit-details-marker { display: none; }
+.notes-chapitre > summary::before {
+  content: "";
+  flex-shrink: 0;
+  width: 5px;
+  height: 5px;
+  border-right: 1.6px solid currentColor;
+  border-bottom: 1.6px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform var(--duree-reflexe) var(--courbe-sortie);
+}
+.notes-chapitre[open] > summary::before { transform: rotate(45deg); }
+.notes-chapitre__titre { font-weight: var(--graisse-moyenne); color: var(--texte); white-space: nowrap; }
+.notes-chapitre__apercu { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notes-chapitre__vide { color: var(--texte-3); }
+.notes-chapitre__texte { max-height: 40vh; overflow: auto; padding: 0 0 var(--espace-proche); color: var(--texte-2); white-space: pre-wrap; }
+
+/* Journal */
+.journal { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.journal__flux { flex: 1; min-height: 0; overflow: auto; padding: 0 0 var(--espace-proche); }
+.entree {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  gap: 2px var(--espace-proche);
+  padding: var(--espace-proche) var(--espace-bloc);
+  border-bottom: 1px solid var(--filet);
+  animation: etain-apparition var(--duree-panneau) var(--courbe-sortie);
+}
+.entree > .pastille { margin-top: 4px; }
+.entree__auteur { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--espace-proche); font-weight: var(--graisse-forte); }
+.entree__heure { color: var(--texte-3); font-size: var(--taille-legende); font-weight: var(--graisse-normale); font-variant-numeric: lining-nums tabular-nums; }
+.entree__contenu { grid-column: 2; color: var(--texte-2); overflow-wrap: anywhere; }
+.entree__quoi { color: var(--texte); font-weight: var(--graisse-moyenne); }
+/* « MJ seul » (visibility: 'gm') : la hachure. Texte autorisé dessus : --texte, --texte-2, --reussite, --echec. */
+.entree--mj-seul { background-image: var(--hachure); }
+.entree--mj-seul .entree__heure { color: var(--texte-2); }
+/* Événement de séance (nouveau chapitre, joueur arrivé) */
+.entree--evenement { grid-template-columns: minmax(0, 1fr); color: var(--texte-3); font-size: var(--taille-legende); }
+.entree--evenement .entree__contenu { grid-column: 1; color: var(--texte-3); }
+
+/* Résultats de dés : le 1d100 est le chiffre le plus lisible de la ligne */
+.des { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--espace-proche); }
+.des__type { color: var(--texte-2); font-size: var(--taille-legende); font-variant-numeric: lining-nums tabular-nums; }
+.des__valeur {
+  color: var(--texte);
+  font-size: var(--taille-bloc);
+  font-weight: var(--graisse-forte);
+  line-height: 1;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.des__valeur--reussite { color: var(--reussite); }
+.des__valeur--echec { color: var(--echec); }
+/* La mention écrite est obligatoire : la couleur ne porte jamais seule le sens */
+.mention-critique { font-size: var(--taille-legende); font-weight: var(--graisse-forte); }
+.mention-critique--reussite { color: var(--reussite); }
+.mention-critique--echec { color: var(--echec); }
+
+/* Dés libres et saisie */
+.journal__des {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-serre);
+  min-height: 40px;
+  padding: var(--espace-serre) var(--espace-interne);
+  border-top: 1px solid var(--filet);
+  color: var(--texte-2);
+}
+.journal__des .champ { width: 48px; }
+.journal__des .bouton { margin-left: var(--espace-serre); }
+.journal__saisie {
+  position: relative;
+  display: flex;
+  gap: var(--espace-proche);
+  padding: var(--espace-serre) var(--espace-interne) var(--espace-interne);
+}
+/* Autocomplétion /mp : s'ouvre vers le haut */
+.journal__suggestions {
+  position: absolute;
+  left: var(--espace-interne);
+  right: var(--espace-interne);
+  bottom: calc(100% - var(--espace-serre));
+  margin: 0;
+  padding: var(--espace-serre);
+  list-style: none;
+  background: var(--etain-releve);
+  border-radius: var(--rayon-panneau);
+  box-shadow: var(--elevation-flottante);
+}
+
+/* ---------------------------------------------------------------------
+   12. Carte : jetons, barre d'action, bande « À la table », étiquettes
+   --------------------------------------------------------------------- */
+/* Jeton : <div class="jeton" style="--peinture:#24abc6; left:…; top:…">K</div>
+   L'encre (initiale) bascule d'elle-même du blanc au noir selon la clarté de la peinture. */
+.jeton {
+  --encre-jeton: var(--encre-claire);
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: var(--taille-jeton, 32px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: var(--rayon-rond);
+  background: var(--peinture, var(--texte-3));
+  background-size: cover;
+  background-position: center;
+  box-shadow: 0 0 0 2px var(--anneau-sombre), 0 0 0 3px var(--anneau-clair);
+  color: var(--encre-jeton);
+  font: var(--graisse-forte) var(--taille-legende) / 1 var(--police-interface);
+  cursor: grab;
+}
+@supports (color: oklch(from red l c h)) {
+  .jeton, .fiche__portrait {
+    /* Luminance relative WCAG calculée dans sRVB linéaire : blanc sous 0,179, noir au-dessus (≥ 4,58:1 dans tous les cas) */
+    --encre-jeton: color(from var(--peinture, #9a968c) srgb-linear
+      clamp(0, calc((0.179 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) * 1000), 1)
+      clamp(0, calc((0.179 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) * 1000), 1)
+      clamp(0, calc((0.179 - (0.2126 * r + 0.7152 * g + 0.0722 * b)) * 1000), 1));
+  }
+}
+.jeton:focus-visible { outline: var(--focus-epaisseur) solid var(--focus); outline-offset: 5px; }
+.jeton__nom {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 6px;
+  border-radius: var(--rayon-commande);
+  background: rgba(17, 17, 16, 0.86);
+  color: var(--texte);
+  font: var(--graisse-moyenne) var(--taille-legende) / 1.2 var(--police-interface);
+  white-space: nowrap;
+  pointer-events: none;
+}
+/* Sélectionné (par le MJ) : anneau clair plein */
+.jeton.est-selectionne { box-shadow: 0 0 0 2px var(--anneau-sombre), 0 0 0 4px var(--texte), 0 0 0 6px var(--anneau-sombre); }
+/* Actif (c'est son tour) : anneau de sa propre peinture, doublé de clair */
+.jeton.est-actif { box-shadow: 0 0 0 2px var(--anneau-sombre), 0 0 0 5px var(--peinture, var(--texte-3)), 0 0 0 7px rgba(255, 255, 255, 0.85); }
+.jeton.est-actif.est-selectionne { box-shadow: 0 0 0 2px var(--anneau-sombre), 0 0 0 5px var(--peinture, var(--texte-3)), 0 0 0 7px var(--texte), 0 0 0 9px var(--anneau-sombre); }
+/* Caché aux joueurs : halo hachuré (G11) */
+.jeton.est-cache::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+  border-radius: var(--rayon-rond);
+  background-image: var(--hachure-forte);
+  box-shadow: inset 0 0 0 1.5px rgba(236, 234, 228, 0.7);
+  /* seulement l'anneau extérieur : le visage du jeton reste net */
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 7px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 7px));
+  pointer-events: none;
+}
+/* KO : peinture éteinte et croix ; le mot « KO » figure dans l'étiquette */
+.jeton.est-ko { filter: grayscale(1) brightness(0.65); }
+.jeton.est-ko::before {
+  content: "";
+  position: absolute;
+  inset: 22%;
+  background:
+    linear-gradient(45deg, transparent calc(50% - 1.5px), var(--texte) calc(50% - 1.5px) calc(50% + 1.5px), transparent calc(50% + 1.5px)),
+    linear-gradient(-45deg, transparent calc(50% - 1.5px), var(--texte) calc(50% - 1.5px) calc(50% + 1.5px), transparent calc(50% + 1.5px));
+}
+
+/* Étiquette posée sur la carte (« Invisible des joueurs », « Peinture : révéler ») */
+.etiquette-carte {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espace-proche);
+  min-height: 28px;
+  padding: 2px var(--espace-proche);
+  border-radius: var(--rayon-commande);
+  background: rgba(17, 17, 16, 0.88);
+  color: var(--texte);
+  font-size: var(--taille-corps);
+}
+/* Carte en préparation (invisible des joueurs) : cadre hachuré */
+.cadre-invisible { position: relative; }
+.cadre-invisible::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 8px solid transparent;
+  border-image: var(--hachure-forte) 8;
+  pointer-events: none;
+}
+/* Case de brouillard non révélée, vue par le MJ */
+.brouillard-case { background-color: rgba(17, 17, 16, 0.5); background-image: var(--hachure-forte); }
+
+/* Outils de la carte (zoom, cases, grille) posés en haut à droite */
+.outil-carte {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espace-proche);
+  height: 30px;
+  padding: 0 var(--espace-proche);
+  border: 1px solid var(--filet-fort);
+  border-radius: var(--rayon-commande);
+  background: rgba(28, 28, 27, 0.9);
+  color: var(--texte-2);
+}
+.outil-carte b { color: var(--texte); font-weight: var(--graisse-moyenne); }
+
+/* G9 : Barre d'action du jeton sélectionné */
+.barre-jeton {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espace-proche);
+  padding: var(--espace-proche);
+  border-radius: var(--rayon-panneau);
+  background: color-mix(in srgb, var(--etain-plateau) 96%, transparent);
+  box-shadow: var(--elevation-flottante);
+}
+.barre-jeton__qui {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espace-proche);
+  height: var(--hauteur-commande);
+  padding: 0 var(--espace-interne) 0 var(--espace-serre);
+  border: 0;
+  border-right: 1px solid var(--filet-fort);
+  background: transparent;
+  color: var(--texte);
+  cursor: pointer;
+  font-family: var(--police-noms);
+  font-size: var(--taille-bloc);
+  font-weight: var(--graisse-forte);
+}
+.barre-jeton__qui:hover { text-decoration: underline; text-underline-offset: 3px; }
+.barre-jeton__aide { margin-left: auto; color: var(--texte-3); font-size: var(--taille-legende); }
+.bouton--jet { background: var(--etain-releve); }
+.bouton--jet small { color: var(--texte-2); font-size: var(--taille-legende); font-weight: var(--graisse-normale); font-variant-numeric: lining-nums tabular-nums; }
+.bouton--jet.est-cachee { background-color: var(--etain-releve); background-image: var(--hachure); }
+
+/* G8 : Bande « À la table » (40 px) */
+.a-la-table {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-proche);
+  height: var(--hauteur-table);
+  padding: 0 var(--espace-interne);
+  overflow-x: auto;
+  background: var(--etain-plateau);
+  border-top: 1px solid var(--filet);
+}
+.a-la-table__titre { color: var(--texte-3); white-space: nowrap; }
+.a-la-table__fin { display: flex; align-items: center; gap: var(--espace-proche); margin-left: auto; color: var(--texte-2); white-space: nowrap; }
+.puce-joueur {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espace-proche);
+  height: 28px;
+  padding: 0 var(--espace-proche) 0 6px;
+  border: 1px solid var(--filet-fort);
+  border-radius: var(--rayon-rond);
+  background: transparent;
+  color: var(--texte);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.puce-joueur:hover { background: var(--voile-survol); }
+.puce-joueur.est-hors-ligne { color: var(--texte-2); border-style: dashed; }
+
+/* ---------------------------------------------------------------------
+   13. G7 : Avis (toasts) : jamais cliquables, jamais devant un bouton
+   --------------------------------------------------------------------- */
+.avis-pile {
+  position: absolute;
+  z-index: 40;
+  top: var(--espace-interne);
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--espace-proche);
+  width: min(360px, calc(100% - 2 * var(--espace-bloc)));
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.avis {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--espace-proche);
+  width: 100%;
+  padding: var(--espace-proche) var(--espace-interne);
+  border-radius: var(--rayon-panneau);
+  background: var(--etain-releve);
+  box-shadow: var(--elevation-flottante);
+  color: var(--texte);
+  pointer-events: none;
+  animation: etain-descend var(--duree-panneau) var(--courbe-sortie);
+}
+.avis .icone { margin-top: 1px; color: var(--texte-2); }
+.avis--erreur .icone { color: var(--echec); }
+.avis__detail { color: var(--texte-2); }
+
+/* ---------------------------------------------------------------------
+   14. G6 : Modale (garder .modal-overlay + .open pour la garde clavier)
+   <div class="modal-overlay voile open"><div class="modale" role="dialog" aria-modal="true" aria-labelledby="…">
+   --------------------------------------------------------------------- */
+.voile {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: var(--espace-section);
+  background: rgba(10, 10, 9, 0.62);
+}
+.modale {
+  display: flex;
+  flex-direction: column;
+  width: min(480px, 100%);
+  max-height: calc(100vh - 48px);
+  border-radius: var(--rayon-panneau);
+  background: var(--etain-releve);
+  box-shadow: var(--elevation-flottante);
+  animation: etain-apparition var(--duree-panneau) var(--courbe-sortie);
+}
+.modale--large { width: min(720px, 100%); }
+.modale__tete { display: flex; align-items: flex-start; gap: var(--espace-proche); padding: var(--espace-bloc) var(--espace-proche) var(--espace-proche) var(--espace-section); }
+.modale__titre {
+  flex: 1;
+  font-family: var(--police-noms);
+  font-size: var(--taille-aventure);
+  font-weight: var(--graisse-forte);
+  line-height: var(--interligne-serre);
+}
+.modale__corps { flex: 1; min-height: 0; overflow: auto; padding: 0 var(--espace-section) var(--espace-bloc); color: var(--texte-2); }
+.modale__corps strong { color: var(--texte); font-weight: var(--graisse-moyenne); }
+.modale__pied {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--espace-proche);
+  padding: var(--espace-interne) var(--espace-section) var(--espace-bloc);
+  border-top: 1px solid var(--filet);
+}
+
+/* ---------------------------------------------------------------------
+   15. États : vide, chargement, erreur
+   --------------------------------------------------------------------- */
+.etat-vide {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--espace-proche);
+  padding: var(--espace-bloc);
+  color: var(--texte-2);
+}
+.etat-vide__titre { color: var(--texte); font-weight: var(--graisse-moyenne); }
+
+.chargement {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espace-proche);
+  color: var(--texte-2);
+}
+.chargement::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--texte-3);
+  border-right-color: transparent;
+  border-radius: var(--rayon-rond);
+  animation: etain-tour 800ms linear infinite;
+}
+/* Lignes d'attente (journal, listes) : pas de reflet animé, une respiration lente */
+.squelette {
+  display: block;
+  height: 12px;
+  border-radius: var(--rayon-commande);
+  background: var(--etain-releve);
+  animation: etain-respire 1600ms ease-in-out infinite alternate;
+}
+
+.etat-erreur {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--espace-interne);
+  max-width: 520px;
+  padding: var(--espace-section);
+}
+.etat-erreur__titre {
+  font-family: var(--police-noms);
+  font-size: var(--taille-fiche);
+  font-weight: var(--graisse-forte);
+  line-height: var(--interligne-serre);
+}
+.etat-erreur__texte { color: var(--texte-2); }
+.etat-erreur__actions { display: flex; gap: var(--espace-proche); margin-top: var(--espace-serre); }
+.etat-erreur--page { margin: 12vh auto 0; }
+
+/* ---------------------------------------------------------------------
+   16. Mouvement
+   --------------------------------------------------------------------- */
+@keyframes etain-tour { to { transform: rotate(360deg); } }
+@keyframes etain-apparition { from { opacity: 0; transform: scale(0.97); } }
+@keyframes etain-descend { from { opacity: 0; transform: translateY(-6px); } }
+@keyframes etain-glisse-gauche { from { opacity: 0; transform: translateX(-8px); } }
+@keyframes etain-glisse-droite { from { opacity: 0; transform: translateX(8px); } }
+@keyframes etain-respire { from { opacity: 0.55; } to { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .etain *,
+  .etain *::before,
+  .etain *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+  .etain .bouton:active { transform: none; }
+}
