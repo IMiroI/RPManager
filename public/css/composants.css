@@ -509,6 +509,29 @@ textarea.champ { height: auto; min-height: 88px; padding: var(--espace-proche); 
   font-size: var(--taille-legende);
   font-weight: var(--graisse-moyenne);
 }
+/* Couche flottante qui porte la liste et son pied (réglage du raccourci F) :
+   la liste y perd son propre flottement. */
+.ouvrir-fiche__flottant {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + var(--espace-serre));
+  left: 0;
+  width: 340px;
+  background: var(--etain-releve);
+  border-radius: var(--rayon-panneau);
+  box-shadow: var(--elevation-flottante);
+  transform-origin: top left;
+  animation: etain-apparition var(--duree-panneau) var(--courbe-sortie);
+}
+.ouvrir-fiche__flottant > .ouvrir-fiche__liste {
+  position: static;
+  width: auto;
+  background: none;
+  box-shadow: none;
+  border-radius: 0;
+  animation: none;
+}
+.ouvrir-fiche__pied { padding: var(--espace-serre) var(--espace-proche); border-top: 1px solid var(--filet); color: var(--texte-2); font-size: var(--taille-legende); }
 .ouvrir-fiche__option {
   display: grid;
   grid-template-columns: 12px minmax(0, 1fr) auto;
@@ -1203,6 +1226,56 @@ textarea.champ { height: auto; min-height: 88px; padding: var(--espace-proche); 
 .etat-erreur--page { margin: 12vh auto 0; }
 
 /* ---------------------------------------------------------------------
+   15 bis. Plateau : couches de la carte tactique (séance MJ et joueur)
+   La géométrie est celle de l'ancien plateau (aventure.css) : le JS pose la
+   taille de .plateau__contenu (zoom local) et --cell-size ; les positions
+   des jetons sont en %. Aucune marge, bordure ni rembourrage à l'intérieur
+   du conteneur de la carte (audit §7.8).
+   --------------------------------------------------------------------- */
+.plateau__defilement { position: absolute; inset: 0; overflow: auto; cursor: grab; }
+.plateau__defilement.est-deplace { cursor: grabbing; user-select: none; }
+.plateau__contenu { position: relative; --taille-jeton: var(--cell-size, 48px); }
+.plateau__media { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+.plateau__media img { width: 100%; height: 100%; object-fit: contain; }
+/* Grille tactique du jeu (taille de case réglable par le MJ, affichée ou masquée) : une fonction, pas un décor. */
+.plateau__grille {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: /* avoid-ai-design-ignore: L10 */
+    linear-gradient(to right, var(--filet-fort) 1px, transparent 1px), /* avoid-ai-design-ignore: L10 */
+    linear-gradient(to bottom, var(--filet-fort) 1px, transparent 1px); /* avoid-ai-design-ignore: L10 */
+  background-size: var(--cell-size, 40px) var(--cell-size, 40px);
+}
+.plateau__couche { position: absolute; inset: 0; pointer-events: none; }
+.plateau__couche--pings { z-index: 8; }
+/* Case de brouillard : la hachure est calée sur toute la carte (--brouillard-l, --brouillard-h
+   posées sur la couche) pour que les traits se suivent d'une case à l'autre. */
+.plateau__couche .brouillard-case { position: absolute; background-size: var(--brouillard-l, 100%) var(--brouillard-h, 100%); }
+
+/* Jetons posés sur le plateau */
+.plateau__couche .jeton { pointer-events: auto; touch-action: none; user-select: none; }
+.plateau__couche .jeton.est-selectionne,
+.plateau__couche .jeton.est-actif { z-index: 10; }
+.plateau__couche .jeton.est-deplace { z-index: 20; cursor: grabbing; opacity: 0.85; }
+.jeton__image { width: 100%; height: 100%; border-radius: var(--rayon-rond); object-fit: cover; pointer-events: none; }
+/* Décor (kind: 'sprite') : ni anneau ni peinture, l'image s'incruste dans la carte */
+.jeton--decor { border-radius: 0; background: transparent; box-shadow: none; }
+.jeton--decor .jeton__image { border-radius: 0; object-fit: contain; }
+.jeton--decor.est-selectionne { box-shadow: 0 0 0 2px var(--anneau-sombre), 0 0 0 4px var(--texte); }
+
+/* Ping (clic droit, .plateau__ping) : cercle qui s'agrandit puis s'efface. --ping-color est une donnée. */
+.plateau__ping {
+  position: absolute;
+  width: 160px;
+  height: 160px;
+  border: 3px solid var(--ping-color, var(--texte));
+  border-radius: var(--rayon-rond);
+  transform: translate(-50%, -50%) scale(0.06);
+  animation: etain-ping 1s var(--courbe-sortie) forwards;
+}
+
+/* ---------------------------------------------------------------------
    16. Mouvement
    --------------------------------------------------------------------- */
 @keyframes etain-tour { to { transform: rotate(360deg); } }
@@ -1211,6 +1284,7 @@ textarea.champ { height: auto; min-height: 88px; padding: var(--espace-proche); 
 @keyframes etain-glisse-gauche { from { opacity: 0; transform: translateX(-8px); } }
 @keyframes etain-glisse-droite { from { opacity: 0; transform: translateX(8px); } }
 @keyframes etain-respire { from { opacity: 0.55; } to { opacity: 1; } }
+@keyframes etain-ping { to { transform: translate(-50%, -50%) scale(1); opacity: 0; } }
 
 @media (prefers-reduced-motion: reduce) {
   .etain *,
@@ -1221,4 +1295,11 @@ textarea.champ { height: auto; min-height: 88px; padding: var(--espace-proche); 
     transition-duration: 1ms !important;
   }
   .etain .bouton:active { transform: none; }
+  /* Ping : une variante statique reste visible 1,2 s (sinon il disparaîtrait en 1 ms).
+     !important nécessaire pour passer devant la règle de réduction ci-dessus, qui en porte un. */
+  .etain .plateau__ping {
+    transform: translate(-50%, -50%) scale(0.25);
+    animation: etain-ping-statique 1.2s steps(1, end) forwards !important;
+  }
 }
+@keyframes etain-ping-statique { to { opacity: 0; } }

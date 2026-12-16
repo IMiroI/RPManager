@@ -1,0 +1,373 @@
+/* =====================================================================
+   seance-mj.css — séance Aventure côté MJ (public/adventure-gm.html)
+   Mise en page de l'écran et contenus propres au MJ. Les composants
+   (en-tête, coulisses, tiroir, fiche, colonne, jetons, plateau, avis,
+   modale) viennent de composants.css ; ici, aucune valeur brute hors
+   des dimensions propres à l'écran (03-structure.md §3.1).
+   ===================================================================== */
+
+/* ---------- Gabarit : en-tête / [bandeau] / rail | carte | colonne ----------
+   Tiroirs et fiche passent PAR-DESSUS la carte (Q1 révisé, 03-structure.md §10) :
+   le cadre de la carte (#gm-stage-container et ses parents) ne change jamais de
+   taille quand un panneau s'ouvre, donc l'image et les jetons (en %) ne bougent pas.
+   Les panneaux s'arrêtent au-dessus de la bande « À la table », qui reste visible ;
+   les commandes posées sur la carte (outils, barre du jeton, avis, états) se
+   décalent de la largeur du panneau ouvert (--masque-gauche, --masque-droite). */
+html:has(body.seance-mj),
+body.seance-mj { height: 100%; }
+body.seance-mj { overflow: auto; }
+
+.page-seance {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+.page-seance > .entete-seance { flex-shrink: 0; }
+
+.seance {
+  --masque-gauche: 0px;
+  --masque-droite: 0px;
+  --colonne-occupee: var(--largeur-colonne);
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.seance > .coulisses,
+.seance > .colonne-seance { flex-shrink: 0; }
+.seance > .tiroir,
+.seance > .fiche {
+  position: absolute;
+  z-index: 20;
+  top: 0;
+  bottom: var(--hauteur-table);
+  box-shadow: var(--elevation-flottante);
+}
+.seance > .tiroir { left: var(--largeur-coulisses); }
+.seance > .fiche { right: var(--colonne-occupee); }
+.seance[data-tiroir] { --masque-gauche: var(--largeur-tiroir); }
+.seance[data-fiche] { --masque-droite: var(--largeur-colonne); }
+
+/* L'en-tête tient à 1366 px : le lieu et le champ « Ouvrir une fiche » cèdent la place */
+.seance-mj .entete-seance { gap: var(--espace-interne); }
+.seance-mj .entete-seance__lieu { flex: 0 1 auto; min-width: 0; }
+.seance-mj .ouvrir-fiche { flex: 0 1 280px; min-width: 180px; }
+.seance-mj .entete-seance__droite { flex-shrink: 0; }
+.seance-mj .entete-seance__chapitre:empty { display: none; }
+.seance-mj .seulement-etroit { display: none; }
+
+/* Zoom 200 % et plus (moins de 1024 px CSS, WCAG 1.4.10) : l'en-tête passe à la ligne,
+   la colonne initiative + journal devient un tiroir à droite, seule la page défile
+   verticalement. La carte garde son défilement propre (2D essentielle). */
+@media (max-width: 1023.98px) {
+  body.seance-mj { overflow-x: hidden; }
+  .page-seance { height: auto; min-height: 100vh; }
+  .seance { min-height: 420px; --colonne-occupee: 0px; }
+  .seance-mj .entete-seance {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: var(--hauteur-entete);
+    padding-block: var(--espace-serre);
+    row-gap: var(--espace-serre);
+  }
+  .seance-mj .entete-seance__lieu { flex: 1 1 auto; }
+  .seance-mj .ouvrir-fiche { flex: 1 1 200px; }
+  .seance-mj .entete-seance__droite { flex-shrink: 1; flex-wrap: wrap; justify-content: flex-end; }
+  .seance-mj .bouton.seulement-etroit { display: inline-flex; }
+  .seance-mj .tiroir__tete.seulement-etroit { display: flex; }
+  /* Tiroir de colonne : toute la hauteur de la fenêtre, défilement vertical propre ;
+     le journal garde une hauteur lisible même sous une initiative longue. */
+  .seance > .colonne-seance {
+    position: fixed;
+    z-index: 45;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    width: min(var(--largeur-colonne), 100%);
+    overflow-y: auto;
+    box-shadow: var(--elevation-flottante);
+  }
+  .seance > .colonne-seance > .journal { flex: none; height: max(280px, 70vh); }
+  .seance > .colonne-seance > .tiroir__tete { position: sticky; top: 0; z-index: 1; background: var(--etain-plateau); }
+  .seance:not([data-colonne]) > .colonne-seance { display: none; }
+  .seance > .tiroir { width: min(var(--largeur-tiroir), calc(100% - var(--largeur-coulisses))); }
+  .seance > .fiche { width: min(var(--largeur-colonne), calc(100% - var(--largeur-coulisses))); }
+}
+
+/* ---------- Scène : carte + bande « À la table » ---------- */
+.scene {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.scene__carte {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--etain-fond);
+}
+.scene__carte.cadre-invisible::after { z-index: 4; }
+
+/* Commandes posées sur la carte (au-dessus des couches du plateau) */
+.scene__haut {
+  position: absolute;
+  z-index: 6;
+  top: var(--espace-proche);
+  left: calc(var(--espace-proche) + var(--masque-gauche));
+  right: calc(var(--espace-proche) + var(--masque-droite));
+  display: flex;
+  align-items: flex-start;
+  gap: var(--espace-proche);
+  pointer-events: none;
+}
+.scene__haut > * { pointer-events: auto; }
+.scene__etiquettes { display: flex; flex-direction: column; align-items: flex-start; gap: var(--espace-serre); }
+.scene__outils { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--espace-proche); margin-left: auto; }
+.scene__outils .outil-carte input[type="range"] { width: 84px; accent-color: var(--etain-poli); cursor: pointer; }
+.scene__outils .outil-carte { white-space: nowrap; }
+.outil-carte small { color: var(--texte-2); font-size: var(--taille-legende); }
+.outil-carte--bouton { cursor: pointer; font: inherit; }
+.outil-carte--bouton:hover { color: var(--texte); }
+.outil-carte--bouton[aria-pressed="false"] b { color: var(--texte-2); }
+
+/* États de la carte (chargement, séance fermée, aucune carte, image introuvable) */
+.scene__etat {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  padding: var(--espace-section) calc(var(--espace-section) + var(--masque-droite)) var(--espace-section) calc(var(--espace-section) + var(--masque-gauche));
+  pointer-events: none;
+}
+.scene__etat > * { pointer-events: auto; }
+.scene__etat .etat-vide { max-width: 440px; }
+.scene__etat .etat-vide__titre { font-family: var(--police-noms); font-size: var(--taille-aventure); font-weight: var(--graisse-forte); line-height: var(--interligne-serre); }
+
+/* Barre d'action du jeton : bas de la carte, largeur de la carte moins 16 px */
+.scene__carte > .barre-jeton {
+  position: absolute;
+  z-index: 7;
+  left: calc(var(--espace-proche) + var(--masque-gauche));
+  right: calc(var(--espace-proche) + var(--masque-droite));
+  bottom: var(--espace-proche);
+  max-height: calc(2 * var(--hauteur-commande) + 3 * var(--espace-proche));
+  overflow: auto;
+}
+.barre-jeton__aide { white-space: nowrap; }
+
+/* Bande « À la table » : les puces défilent, la fin reste visible */
+.seance-mj .a-la-table { flex-shrink: 0; overflow: hidden; }
+.a-la-table__puces {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-proche);
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.puce-groupe { display: inline-flex; align-items: center; gap: var(--espace-serre); flex-shrink: 0; }
+.puce-joueur__nom { max-width: 14ch; overflow: hidden; text-overflow: ellipsis; }
+.a-la-table__vide { color: var(--texte-2); white-space: nowrap; }
+.a-la-table__musique { display: inline-flex; align-items: center; gap: var(--espace-proche); max-width: 260px; }
+.a-la-table__musique-titre { overflow: hidden; text-overflow: ellipsis; }
+.a-la-table__trait { width: 1px; height: 20px; background: var(--filet); }
+
+/* ---------- Tiroirs : contenus ---------- */
+.ligne-bouton {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+}
+.liste__ligne > .ligne-bouton__principal {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-proche);
+  flex: 1;
+  min-width: 0;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.liste__ligne--double { cursor: default; }
+.tiroir-section + .tiroir-section { margin-top: var(--espace-section); }
+.tiroir-section__titre {
+  margin-bottom: var(--espace-proche);
+  font-family: var(--police-noms);
+  font-size: var(--taille-bloc);
+  font-weight: var(--graisse-forte);
+  line-height: var(--interligne-serre);
+  overflow-wrap: anywhere;
+}
+.tiroir-section__actions { display: flex; flex-direction: column; align-items: stretch; gap: var(--espace-proche); margin-top: var(--espace-interne); }
+.tiroir-section__actions .bouton { justify-content: flex-start; }
+.tiroir__corps .champ + .liste,
+.tiroir__corps .champ + .vignettes { margin-top: var(--espace-interne); }
+.tiroir__pied .bouton { width: 100%; justify-content: flex-start; }
+.tiroir__fermee {
+  display: flex;
+  gap: var(--espace-proche);
+  margin-bottom: var(--espace-interne);
+  padding: var(--espace-proche) var(--espace-interne);
+  border-radius: var(--rayon-commande);
+  background: var(--etain-releve);
+  color: var(--texte);
+}
+.tiroir__fermee .icone { margin-top: 1px; color: var(--texte-2); }
+.texte-aide { color: var(--texte-2); }
+.texte-aide + .texte-aide { margin-top: var(--espace-serre); }
+.notes-completes { color: var(--texte-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.notes-completes--vide { color: var(--texte-3); }
+.lien-discret { color: var(--texte-2); text-decoration: underline; text-underline-offset: 3px; }
+.lien-discret:hover { color: var(--texte); }
+
+/* Vignettes (cartes, décors) */
+.vignettes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--espace-proche); }
+.vignette {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-serre);
+  min-width: 0;
+  padding: var(--espace-serre);
+  border: 1px solid var(--filet);
+  border-radius: var(--rayon-commande);
+  background: transparent;
+  color: var(--texte-2);
+  font: inherit;
+  font-size: var(--taille-legende);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--duree-reflexe) var(--courbe-sortie);
+}
+.vignette:hover { background: var(--voile-survol); color: var(--texte); }
+.vignette[aria-pressed="true"] { background: var(--etain-releve); border-color: var(--texte-3); color: var(--texte); }
+.vignette[aria-disabled="true"] { cursor: not-allowed; color: var(--texte-inerte); }
+.vignette img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--rayon-commande); background: var(--etain-creux); }
+.vignette--decor img { object-fit: contain; }
+.vignette__nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vignette__etat { color: var(--texte); font-weight: var(--graisse-moyenne); }
+
+.apercu-carte { margin-top: var(--espace-bloc); padding-top: var(--espace-bloc); border-top: 1px solid var(--filet); }
+.apercu-carte img { width: 100%; max-height: 220px; object-fit: contain; border-radius: var(--rayon-commande); background: var(--etain-creux); }
+.apercu-carte__nom { margin-top: var(--espace-proche); color: var(--texte); font-weight: var(--graisse-moyenne); overflow-wrap: anywhere; }
+.apercu-carte__etat { color: var(--texte-2); }
+
+.tiroir__corps audio { width: 100%; margin-bottom: var(--espace-interne); }
+.bascules { display: grid; grid-template-columns: 1fr 1fr; gap: var(--espace-proche); }
+.bascules .bouton { padding: 0 var(--espace-proche); }
+.bascules--pile { grid-template-columns: minmax(0, 1fr); }
+.bascules--pile .bouton { justify-content: flex-start; }
+/* Interrupteur inopérant mais focalisable (aria-disabled garde l'explication lisible au clavier) */
+.interrupteur[aria-disabled="true"] { color: var(--texte-inerte); cursor: not-allowed; background: transparent; }
+.interrupteur[aria-disabled="true"] .interrupteur__piste { border-color: var(--filet-fort); background: transparent; }
+.interrupteur[aria-disabled="true"] .interrupteur__piste::after { background: var(--texte-inerte); }
+.vignette[aria-disabled="true"] img { opacity: 0.5; }
+
+/* ---------- Fiche (personnage, PNJ) ---------- */
+.fiche__tete .fiche__nom:focus { outline: none; }
+.fiche__tete .fiche__nom:focus-visible { outline: var(--focus-epaisseur) solid var(--focus); outline-offset: var(--focus-ecart); }
+.fiche__role { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--espace-proche); }
+.fiche__fermee {
+  display: flex;
+  gap: var(--espace-proche);
+  margin-bottom: var(--espace-bloc);
+  padding: var(--espace-proche) var(--espace-interne);
+  border-radius: var(--rayon-commande);
+  background: var(--etain-plateau);
+  color: var(--texte);
+}
+.fiche__fermee .icone { margin-top: 1px; color: var(--texte-2); }
+.fiche__titre-ligne { display: flex; align-items: center; gap: var(--espace-proche); margin-bottom: var(--espace-proche); }
+.fiche__titre-ligne .fiche__titre { margin-bottom: 0; }
+.fiche__titre-ligne .bouton { margin-left: auto; }
+.fiche__actions { display: flex; flex-wrap: wrap; gap: var(--espace-proche); }
+.fiche__ligne { display: flex; align-items: center; gap: var(--espace-proche); }
+.fiche__ligne > .selecteur { flex: 1; min-width: 0; }
+.fiche__vide { color: var(--texte-2); }
+.fiche__champ + .fiche__champ { margin-top: var(--espace-interne); }
+.fiche__statut[data-etat="ok"] { color: var(--texte-2); }
+
+/* Compétence éditable (fiche d'un personnage) */
+.competence-edition {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 52px auto auto;
+  gap: var(--espace-serre);
+  padding: var(--espace-proche) 0;
+  border-top: 1px solid var(--filet);
+}
+.competence-edition > .champ--description { grid-column: 1 / -1; }
+
+/* Documents de l'inventaire */
+.documents { display: flex; flex-wrap: wrap; gap: var(--espace-serre); margin-bottom: var(--espace-proche); }
+.document { display: inline-flex; align-items: center; gap: 2px; }
+.document .etiquette { height: 28px; padding: 0 var(--espace-proche); border: 0; color: var(--texte); font: inherit; font-size: var(--taille-legende); cursor: pointer; }
+.document .etiquette:hover { background: var(--voile-survol); }
+
+/* ---------- Colonne : initiative ---------- */
+.initiative__ajout { display: flex; gap: var(--espace-proche); padding: 0 var(--espace-bloc) var(--espace-proche); }
+.initiative__ajout .selecteur { flex: 1; min-width: 0; }
+.init-ligne__score .champ { width: 100%; padding: 0 2px; }
+.init-ligne__nom.ligne-bouton { min-width: 0; padding: 0; cursor: pointer; }
+.init-ligne__nom.ligne-bouton:hover { text-decoration: underline; text-underline-offset: 3px; }
+.initiative__note { padding: 0 var(--espace-bloc) var(--espace-proche); color: var(--texte-2); font-size: var(--taille-legende); }
+.colonne-seance > .notes-chapitre { flex-shrink: 0; }
+.colonne-seance > .initiative__liste { flex-shrink: 0; }
+
+/* ---------- Colonne : journal ---------- */
+.journal__flux:focus-visible { outline-offset: -2px; }
+.journal__flux > .etat-vide { padding: var(--espace-bloc); }
+.journal__flux > .chargement { padding: var(--espace-bloc); }
+.journal__squelettes { display: flex; flex-direction: column; gap: var(--espace-interne); padding: var(--espace-bloc); }
+.journal__des .bouton { margin-left: var(--espace-proche); }
+.journal__saisie .champ { flex: 1; min-width: 0; }
+.journal__saisie .champ:disabled::placeholder { color: var(--texte-2); }
+.journal__suggestions .ouvrir-fiche__option { cursor: pointer; }
+.entree__document { color: var(--texte-2); }
+
+/* ---------- Modales ---------- */
+.modal-overlay:not(.open) { display: none; }
+.document-texte {
+  margin: 0;
+  color: var(--texte);
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Erreur bloquante ---------- */
+.page-erreur { min-height: 100vh; padding: 0 var(--espace-bloc); background: var(--etain-fond); }
+
+/* ---------- Ajustements vus au rendu ---------- */
+/* Score d'initiative : trois chiffres lisibles (−999 à 999 côté serveur), sans flèches natives */
+.seance-mj .init-ligne { grid-template-columns: 40px 12px minmax(0, 1fr) auto 28px; }
+.init-ligne__score .champ { appearance: textfield; -moz-appearance: textfield; }
+.init-ligne__score .champ::-webkit-inner-spin-button,
+.init-ligne__score .champ::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+/* Titre de fiche focalisé par programme : pas d'anneau (DESIGN.md §9) */
+.fiche__tete .fiche__nom:focus-visible { outline: none; }
+.fiche__corps > .fiche__bio { margin-bottom: var(--espace-section); }
+.tiroir-section__sous-titre { margin-top: var(--espace-section); }
+.scene__etiquettes .etiquette-carte { white-space: nowrap; }
+
+/* Avis : au centre de la partie visible de la carte, sous ses outils (P4) */
+.scene__carte > .avis-pile {
+  top: calc(var(--hauteur-commande) + 2 * var(--espace-proche));
+  left: calc(50% + (var(--masque-gauche) - var(--masque-droite)) / 2);
+  z-index: 30;
+}
+.initiative__chargement { display: flex; align-items: center; height: 36px; padding: 0 var(--espace-bloc); }
+.initiative__chargement .squelette { width: 60%; }
+.bloc-tete__titre:focus { outline: none; }
