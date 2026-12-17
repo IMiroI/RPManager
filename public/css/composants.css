@@ -213,6 +213,11 @@ textarea.champ { height: auto; min-height: 88px; padding: var(--espace-proche); 
 .champ--petit { height: var(--hauteur-commande-petite); }
 .champ--nombre { text-align: center; font-variant-numeric: lining-nums tabular-nums; padding: 0 var(--espace-serre); }
 .champ[aria-invalid="true"] { border-color: var(--echec); color: var(--echec); }
+/* Couleur (peinture d'un personnage) : <input type="color" class="champ champ--couleur"> */
+.champ--couleur { width: 48px; padding: 2px; cursor: pointer; }
+.champ--couleur::-webkit-color-swatch-wrapper { padding: 0; }
+.champ--couleur::-webkit-color-swatch { border: 0; border-radius: 2px; }
+.champ--couleur::-moz-color-swatch { border: 0; border-radius: 2px; }
 .champ:disabled,
 .champ[readonly] {
   background: transparent;
@@ -491,7 +496,7 @@ textarea.champ { height: auto; min-height: 88px; padding: var(--espace-proche); 
   z-index: 30;
   top: calc(100% + var(--espace-serre));
   left: 0;
-  width: 340px;
+  width: min(340px, calc(100vw - 2 * var(--espace-proche)));
   max-height: 360px;
   overflow: auto;
   margin: 0;
@@ -516,7 +521,7 @@ textarea.champ { height: auto; min-height: 88px; padding: var(--espace-proche); 
   z-index: 30;
   top: calc(100% + var(--espace-serre));
   left: 0;
-  width: 340px;
+  width: min(340px, calc(100vw - 2 * var(--espace-proche)));
   background: var(--etain-releve);
   border-radius: var(--rayon-panneau);
   box-shadow: var(--elevation-flottante);
@@ -734,6 +739,8 @@ textarea.champ { height: auto; min-height: 88px; padding: var(--espace-proche); 
 .fiche-stats__entete { color: var(--texte-3); font-size: var(--taille-legende); text-align: center; }
 .fiche-stats__entete:first-child { text-align: left; }
 .fiche-stats__nom { color: var(--texte-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Valeur en lecture seule (fiche du joueur) */
+.fiche-stats__valeur { color: var(--texte); font-weight: var(--graisse-moyenne); text-align: center; font-variant-numeric: lining-nums tabular-nums; }
 .fiche-stats .champ-erreur { grid-column: 1 / -1; margin-top: 0; }
 
 /* Compétence : nom, dé, description, actions. Cachée → hachure + « MJ seul » */
@@ -1275,6 +1282,329 @@ textarea.champ { height: auto; min-height: 88px; padding: var(--espace-proche); 
   animation: etain-ping 1s var(--courbe-sortie) forwards;
 }
 
+/* Case de brouillard vue par un JOUEUR : opaque, sans hachure (il ne voit pas dessous).
+   La hachure reste réservée à l'aperçu du MJ (.brouillard-case). */
+.plateau__couche .brouillard-masque { position: absolute; background: var(--etain-creux); }
+
+/* Repère d'un ping tombé sous un panneau ouvert (N6) : posé au bord du panneau, à la hauteur du ping.
+   <span class="repere-ping" style="--ping-color:#…"><span class="repere-ping__point"></span>Ping sous la fiche</span> */
+.repere-ping {
+  position: absolute;
+  z-index: 25;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espace-proche);
+  min-height: 28px;
+  padding: 2px var(--espace-proche);
+  border-radius: var(--rayon-commande);
+  background: var(--etain-releve);
+  box-shadow: var(--elevation-flottante);
+  color: var(--texte);
+  font-size: var(--taille-legende);
+  font-weight: var(--graisse-moyenne);
+  white-space: nowrap;
+  transform: translateY(-50%);
+  pointer-events: none;
+  animation: etain-apparition var(--duree-panneau) var(--courbe-sortie);
+}
+.repere-ping__point {
+  width: 14px;
+  height: 14px;
+  border: 3px solid var(--ping-color, var(--texte));
+  border-radius: var(--rayon-rond);
+}
+
+/* ---------------------------------------------------------------------
+   15 ter. Gabarit de séance (MJ : adventure-gm.html, joueur : adventure.html)
+   en-tête / [bandeau] / [rail] | carte | colonne. Tiroirs et fiche passent
+   PAR-DESSUS la carte (Q1 révisé, 03-structure.md §10) : le cadre de la carte
+   ne change jamais de taille quand un panneau s'ouvre, l'image et les jetons
+   (en %) ne bougent pas. Les commandes posées sur la carte se décalent de la
+   largeur du panneau ouvert (--masque-gauche, --masque-droite).
+   --------------------------------------------------------------------- */
+html:has(> body > .page-seance:not([hidden])),
+body:has(> .page-seance:not([hidden])) { height: 100%; }
+body:has(> .page-seance:not([hidden])) { overflow: auto; }
+
+.page-seance {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+.page-seance > .entete-seance { flex-shrink: 0; }
+
+.seance {
+  --masque-gauche: 0px;
+  --masque-droite: 0px;
+  --colonne-occupee: var(--largeur-colonne);
+  --bas-panneaux: 0px; /* le MJ y réserve la bande « À la table » */
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.seance > .colonne-seance { flex-shrink: 0; }
+.seance > .tiroir,
+.seance > .fiche {
+  position: absolute;
+  z-index: 20;
+  top: 0;
+  bottom: var(--bas-panneaux);
+  box-shadow: var(--elevation-flottante);
+}
+.seance > .fiche { right: var(--colonne-occupee); }
+.seance[data-fiche] { --masque-droite: var(--largeur-colonne); }
+
+/* En-tête : le lieu cède la place avant les commandes */
+.page-seance .entete-seance { gap: var(--espace-interne); }
+.page-seance .entete-seance__lieu { flex: 0 1 auto; min-width: 0; }
+.page-seance .entete-seance__droite { flex-shrink: 0; }
+.page-seance .entete-seance__chapitre:empty { display: none; }
+.page-seance .seulement-etroit { display: none; }
+
+/* Zoom 200 % et plus (moins de 1024 px CSS, WCAG 1.4.10) : l'en-tête passe à la ligne,
+   la colonne initiative + journal devient un tiroir MODAL à droite (N2 : role="dialog",
+   inert sur le reste, posés par le JS), seule la page défile verticalement.
+   La carte garde son défilement propre (2D essentielle). */
+@media (max-width: 1023.98px) {
+  body:has(> .page-seance:not([hidden])) { overflow-x: hidden; }
+  .page-seance { height: auto; min-height: 100vh; }
+  .seance { min-height: 420px; --colonne-occupee: 0px; }
+  .page-seance .entete-seance {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: var(--hauteur-entete);
+    padding-block: var(--espace-serre);
+    row-gap: var(--espace-serre);
+  }
+  .page-seance .entete-seance__lieu { flex: 1 1 auto; }
+  .page-seance .entete-seance__droite { flex-shrink: 1; flex-wrap: wrap; justify-content: flex-end; }
+  .page-seance .bouton.seulement-etroit { display: inline-flex; }
+  .page-seance .tiroir__tete.seulement-etroit { display: flex; }
+  /* Tiroir de colonne : toute la hauteur de la fenêtre, défilement vertical propre ;
+     le journal garde une hauteur lisible même sous une initiative longue. */
+  .seance > .colonne-seance {
+    position: fixed;
+    z-index: 45;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    width: min(var(--largeur-colonne), 100%);
+    overflow-y: auto;
+    box-shadow: var(--elevation-flottante);
+  }
+  .seance > .colonne-seance > .journal { flex: none; height: max(280px, 70vh); }
+  .seance > .colonne-seance > .tiroir__tete { position: sticky; top: 0; z-index: 1; background: var(--etain-plateau); }
+  .seance:not([data-colonne]) > .colonne-seance { display: none; }
+  .seance > .fiche { width: min(var(--largeur-colonne), 100%); }
+  /* Liste « Ouvrir une fiche » ancrée à droite du champ (N4) */
+  .ouvrir-fiche__flottant,
+  .ouvrir-fiche__liste { left: auto; right: 0; transform-origin: top right; }
+}
+
+/* ---------- Scène : la carte ---------- */
+.scene {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.scene__carte {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--etain-fond);
+}
+
+/* Commandes posées sur la carte (au-dessus des couches du plateau) */
+.scene__haut {
+  position: absolute;
+  z-index: 6;
+  top: var(--espace-proche);
+  left: calc(var(--espace-proche) + var(--masque-gauche));
+  right: calc(var(--espace-proche) + var(--masque-droite));
+  display: flex;
+  align-items: flex-start;
+  gap: var(--espace-proche);
+  pointer-events: none;
+}
+.scene__haut > * { pointer-events: auto; }
+.scene__etiquettes { display: flex; flex-direction: column; align-items: flex-start; gap: var(--espace-serre); }
+.scene__etiquettes .etiquette-carte { white-space: nowrap; }
+.scene__outils { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--espace-proche); margin-left: auto; }
+.scene__outils .outil-carte input[type="range"] { width: 84px; accent-color: var(--etain-poli); cursor: pointer; }
+.scene__outils .outil-carte { white-space: nowrap; }
+.outil-carte small { color: var(--texte-2); font-size: var(--taille-legende); }
+.outil-carte--bouton { cursor: pointer; font: inherit; }
+.outil-carte--bouton:hover { color: var(--texte); }
+.outil-carte--bouton[aria-pressed="false"] b { color: var(--texte-2); }
+
+/* États de la carte (chargement, séance fermée, aucune carte, image introuvable) */
+.scene__etat {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  padding: var(--espace-section) calc(var(--espace-section) + var(--masque-droite)) var(--espace-section) calc(var(--espace-section) + var(--masque-gauche));
+  pointer-events: none;
+}
+.scene__etat > * { pointer-events: auto; }
+.scene__etat .etat-vide { max-width: 440px; }
+.scene__etat .etat-vide__titre { font-family: var(--police-noms); font-size: var(--taille-aventure); font-weight: var(--graisse-forte); line-height: var(--interligne-serre); }
+
+/* Barre d'action du jeton : bas de la carte, largeur de la carte moins 16 px */
+.scene__carte > .barre-jeton {
+  position: absolute;
+  z-index: 7;
+  left: calc(var(--espace-proche) + var(--masque-gauche));
+  right: calc(var(--espace-proche) + var(--masque-droite));
+  bottom: var(--espace-proche);
+  max-height: calc(2 * var(--hauteur-commande) + 3 * var(--espace-proche));
+  overflow: auto;
+}
+.barre-jeton__aide { white-space: nowrap; }
+
+/* Avis : au centre de la partie visible de la carte, sous ses outils (P4) */
+.scene__carte > .avis-pile {
+  top: calc(var(--hauteur-commande) + 2 * var(--espace-proche));
+  left: calc(50% + (var(--masque-gauche) - var(--masque-droite)) / 2);
+  z-index: 30;
+}
+/* Sous 1024 px, la colonne-tiroir (z-index 45) passe sur la carte : les avis restent au-dessus (S4) */
+@media (max-width: 1023.98px) {
+  .scene__carte > .avis-pile { z-index: 46; }
+}
+
+/* ---------- Fiche : contenus communs ---------- */
+.fiche__tete .fiche__nom:focus { outline: none; }
+/* Titre de fiche focalisé par programme : pas d'anneau (DESIGN.md §9) */
+.fiche__tete .fiche__nom:focus-visible { outline: none; }
+.fiche__role { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--espace-proche); }
+.fiche__fermee {
+  display: flex;
+  gap: var(--espace-proche);
+  margin-bottom: var(--espace-bloc);
+  padding: var(--espace-proche) var(--espace-interne);
+  border-radius: var(--rayon-commande);
+  background: var(--etain-plateau);
+  color: var(--texte);
+}
+.fiche__fermee .icone { margin-top: 1px; color: var(--texte-2); }
+.fiche__titre-ligne { display: flex; align-items: center; gap: var(--espace-proche); margin-bottom: var(--espace-proche); }
+.fiche__titre-ligne .fiche__titre { margin-bottom: 0; }
+.fiche__titre-ligne .bouton { margin-left: auto; }
+.fiche__actions { display: flex; flex-wrap: wrap; gap: var(--espace-proche); }
+.fiche__ligne { display: flex; align-items: center; gap: var(--espace-proche); }
+.fiche__ligne > .selecteur { flex: 1; min-width: 0; }
+.fiche__vide { color: var(--texte-2); }
+.fiche__champ + .fiche__champ { margin-top: var(--espace-interne); }
+.fiche__statut[data-etat="ok"] { color: var(--texte-2); }
+.fiche__corps > .fiche__bio { margin-bottom: var(--espace-section); }
+
+/* Compétence éditable (fiche d'un personnage côté MJ, création côté joueur) */
+.competence-edition {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 52px auto auto;
+  gap: var(--espace-serre);
+  padding: var(--espace-proche) 0;
+  border-top: 1px solid var(--filet);
+}
+.competence-edition > .champ--description { grid-column: 1 / -1; }
+
+/* Documents de l'inventaire */
+.documents { display: flex; flex-wrap: wrap; gap: var(--espace-serre); margin-bottom: var(--espace-proche); }
+.document { display: inline-flex; align-items: center; gap: 2px; }
+.document .etiquette { height: 28px; padding: 0 var(--espace-proche); border: 0; color: var(--texte); font: inherit; font-size: var(--taille-legende); cursor: pointer; }
+.document .etiquette:hover { background: var(--voile-survol); }
+
+.texte-aide { color: var(--texte-2); }
+.texte-aide + .texte-aide { margin-top: var(--espace-serre); }
+.notes-completes { color: var(--texte-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.notes-completes--vide { color: var(--texte-3); }
+.lien-discret { color: var(--texte-2); text-decoration: underline; text-underline-offset: 3px; }
+.lien-discret:hover { color: var(--texte); }
+
+/* Interrupteur inopérant mais focalisable (aria-disabled garde l'explication lisible au clavier) */
+.interrupteur[aria-disabled="true"] { color: var(--texte-inerte); cursor: not-allowed; background: transparent; }
+.interrupteur[aria-disabled="true"] .interrupteur__piste { border-color: var(--filet-fort); background: transparent; }
+.interrupteur[aria-disabled="true"] .interrupteur__piste::after { background: var(--texte-inerte); }
+
+/* ---------- Colonne : initiative et journal ---------- */
+.initiative__note { padding: 0 var(--espace-bloc) var(--espace-proche); color: var(--texte-2); font-size: var(--taille-legende); }
+.colonne-seance > .initiative__liste { flex-shrink: 0; }
+.initiative__chargement { display: flex; align-items: center; height: 36px; padding: 0 var(--espace-bloc); }
+.initiative__chargement .squelette { width: 60%; }
+.bloc-tete__titre:focus { outline: none; }
+
+.journal__flux:focus-visible { outline-offset: -2px; }
+.journal__flux > .etat-vide { padding: var(--espace-bloc); }
+.journal__flux > .chargement { padding: var(--espace-bloc); }
+.journal__squelettes { display: flex; flex-direction: column; gap: var(--espace-interne); padding: var(--espace-bloc); }
+.journal__des .bouton { margin-left: var(--espace-proche); }
+.journal__saisie .champ { flex: 1; min-width: 0; }
+.journal__saisie .champ:disabled::placeholder { color: var(--texte-2); }
+.journal__suggestions .ouvrir-fiche__option { cursor: pointer; }
+.entree__document { color: var(--texte-2); }
+
+/* ---------- Modales et erreur bloquante ---------- */
+.modal-overlay:not(.open) { display: none; }
+.document-texte {
+  margin: 0;
+  color: var(--texte);
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.page-erreur { min-height: 100vh; padding: 0 var(--espace-bloc); background: var(--etain-fond); }
+
+/* ---------------------------------------------------------------------
+   15 quater. G13 : En-tête d'application (pages hors séance)
+   <header class="entete-app"><a class="entete-app__marque" href="/">RPManager</a>
+     <div class="entete-app__droite">…pseudo, Déconnexion</div></header>
+   Le contenu de la page vit dans .page-app__contenu (mesure de lecture).
+   --------------------------------------------------------------------- */
+.entete-app {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-bloc);
+  height: var(--hauteur-entete);
+  padding: 0 var(--espace-interne);
+  background: var(--etain-plateau);
+  border-bottom: 1px solid var(--filet);
+}
+.entete-app__marque {
+  font-family: var(--police-noms);
+  font-size: var(--taille-aventure);
+  font-weight: var(--graisse-forte);
+  letter-spacing: -0.01em;
+  line-height: var(--interligne-serre);
+  color: var(--texte);
+  text-decoration: none;
+}
+.entete-app__marque:hover { text-decoration: underline; text-underline-offset: 4px; }
+.entete-app__droite { display: flex; align-items: center; gap: var(--espace-proche); margin-left: auto; min-width: 0; }
+.entete-app__qui { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--texte-2); }
+
+.page-app__contenu {
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: var(--espace-zone) var(--espace-bloc) var(--espace-zone);
+}
+.titre-page {
+  font-family: var(--police-noms);
+  font-size: var(--taille-page);
+  font-weight: var(--graisse-forte);
+  letter-spacing: -0.015em;
+  line-height: var(--interligne-serre);
+  overflow-wrap: anywhere;
+}
+/* Avis des pages sans carte : en haut et au centre de la fenêtre */
+.avis-pile--page { position: fixed; top: calc(var(--hauteur-entete) + var(--espace-interne)); }
+
 /* ---------------------------------------------------------------------
    16. Mouvement
    --------------------------------------------------------------------- */
@@ -1296,9 +1626,13 @@ textarea.champ { height: auto; min-height: 88px; padding: var(--espace-proche); 
   }
   .etain .bouton:active { transform: none; }
   /* Ping : une variante statique reste visible 1,2 s (sinon il disparaîtrait en 1 ms).
+     Taille réelle de 40 px, sans mise à l'échelle : le contour garde ses 3 px (N5).
      !important nécessaire pour passer devant la règle de réduction ci-dessus, qui en porte un. */
   .etain .plateau__ping {
-    transform: translate(-50%, -50%) scale(0.25);
+    width: 40px;
+    height: 40px;
+    border-width: 3px;
+    transform: translate(-50%, -50%);
     animation: etain-ping-statique 1.2s steps(1, end) forwards !important;
   }
 }

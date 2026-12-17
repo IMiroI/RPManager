@@ -178,7 +178,7 @@
               <button type="button" class="outil-carte outil-carte--bouton" id="grid-toggle-btn" aria-pressed="true" onclick="toggleGrid()"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-grille"/></svg>Grille <b id="grid-toggle-label">affichée</b></button>
             </div>
           </div>
-          <div class="plateau__defilement" id="gm-stage-scroll" tabindex="0" aria-label="Carte. Flèches : faire défiler, ou déplacer le jeton sélectionné">
+          <div class="plateau__defilement" id="gm-stage-scroll" tabindex="0" role="region" aria-label="Carte" aria-describedby="consigne-carte">
             <div class="plateau__contenu" id="gm-zoom-content">
               <div class="plateau__media" id="gm-stage-media"></div>
               <div class="plateau__grille" id="gm-grid-overlay" hidden></div>
@@ -193,7 +193,8 @@
           <div class="avis-pile" id="toast-container" role="status" aria-live="polite"></div>
           <div class="lecteur-seul" id="avis-alerte" role="alert"></div>
           <div class="lecteur-seul" id="annonce-carte" role="status" aria-live="polite"></div>
-          <p class="lecteur-seul" id="expl-table">Indisponible : la séance est fermée ou la connexion est perdue. Les jets, le placement et la musique s'appliquent à la séance ouverte.</p>
+          <p class="lecteur-seul" id="expl-table" hidden>Indisponible : la séance est fermée ou la connexion est perdue. Les jets, le placement et la musique s'appliquent à la séance ouverte.</p>
+          <p class="lecteur-seul" id="consigne-carte">Flèches : faire défiler la carte, ou déplacer le jeton sélectionné. Entrée sur un jeton : le sélectionner.</p>
         </div>
 
         <div class="a-la-table" role="region" aria-label="À la table">
@@ -358,7 +359,7 @@
                    data-exige="seance" oninput="updateMpAutocomplete()" onkeydown="onChatKeydown(event)">
             <button type="button" class="bouton bouton--icone" aria-label="Envoyer" data-exige="seance" data-explication="journal-ferme" onclick="sendGroupChat()"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-envoyer"/></svg></button>
           </div>
-          <p class="lecteur-seul" id="journal-ferme">Le journal démarre à l'ouverture de la séance : ouvrez la séance pour écrire ou lancer des dés.</p>
+          <p class="lecteur-seul" id="journal-ferme" hidden>Le journal démarre à l'ouverture de la séance : ouvrez la séance pour écrire ou lancer des dés.</p>
         </section>
       </aside>
     </div>
@@ -397,7 +398,7 @@
         <h2 class="modale__titre" id="document-viewer-title">Document</h2>
         <button type="button" class="bouton bouton--discret bouton--icone" aria-label="Fermer le document" onclick="fermerModale(document.getElementById('document-viewer-modal'))"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-fermer"/></svg></button>
       </div>
-      <div class="modale__corps">
+      <div class="modale__corps" tabindex="0" role="region" aria-labelledby="document-viewer-title">
         <pre id="document-viewer-content" class="document-texte"></pre>
       </div>
     </div>
@@ -709,6 +710,9 @@
       document.getElementById('char-edit-fermee').hidden = !ferme;
       document.getElementById('npc-detail-fermee').hidden = !ferme;
       ['expl-cartes', 'expl-musique', 'expl-pnj'].forEach(id => { document.getElementById(id).hidden = !ferme; });
+      // N7 : ces phrases (lues via aria-describedby même masquées) ne restent pas dans l'arbre en séance ouverte.
+      document.getElementById('expl-table').hidden = ouverte;
+      document.getElementById('journal-ferme').hidden = ouverte;
     }
 
     // Une commande marquée aria-disabled ne déclenche rien (elle reste focalisable pour son explication).
@@ -839,6 +843,7 @@
       scrollEl.scrollTop = fracY * newHeight - scrollEl.clientHeight / 2;
 
       recomputeGrid();
+      setTimeout(planifierJetonsCouverts, 0); // différé : appelé aussi avant la fin du chargement du script (N1)
     }
 
     function onZoomInput(value) {
@@ -893,6 +898,7 @@
     gmStageScrollEl.addEventListener('pointermove', onMapPanPointerMove);
     gmStageScrollEl.addEventListener('pointerup', onMapPanPointerUp);
     gmStageScrollEl.addEventListener('pointercancel', onMapPanPointerUp);
+    gmStageScrollEl.addEventListener('scroll', () => planifierJetonsCouverts(), { passive: true });
 
     // ─── Brouillard de guerre : peinture à la souris (glisser pour révéler/masquer des cases) ────
     let fogPaintMode = null; // null | 'reveal' | 'hide'
@@ -965,6 +971,30 @@
       layer.appendChild(el);
       el.addEventListener('animationend', () => el.remove());
       setTimeout(() => el.remove(), 1200);
+      signalerPingMasque(el, color);
+    }
+
+    // N6 : un ping tombé sous un tiroir ou une fiche ouverts serait perdu pour le MJ. On pose un
+    // repère au bord du panneau, à la hauteur du ping (même durée que le ping), et on l'annonce.
+    function signalerPingMasque(ping, color) {
+      const b = ping.getBoundingClientRect();
+      const panneau = panneauSousPoint(b.left + b.width / 2, b.top + b.height / 2);
+      if (!panneau) return;
+      const carte = document.getElementById('gm-stage-container');
+      const c = carte.getBoundingClientRect();
+      const p = panneau.el.getBoundingClientRect();
+      const nom = panneau.el.classList.contains('fiche') ? 'la fiche' : 'le tiroir';
+      const repere = document.createElement('span');
+      repere.className = 'repere-ping';
+      repere.setAttribute('aria-hidden', 'true');
+      if (couleurValide(color)) repere.style.setProperty('--ping-color', color);
+      repere.innerHTML = `<span class="repere-ping__point"></span>Ping sous ${nom}`;
+      repere.style.top = `${Math.min(c.height - 20, Math.max(20, b.top + b.height / 2 - c.top))}px`;
+      if (panneau.el.classList.contains('fiche')) repere.style.right = `${c.right - p.left + 8}px`;
+      else repere.style.left = `${p.right - c.left + 8}px`;
+      carte.appendChild(repere);
+      setTimeout(() => repere.remove(), 1600);
+      annoncerCarte(`Ping sur la carte, sous ${nom}.`);
     }
 
     gmStageScrollEl.addEventListener('contextmenu', (e) => {
@@ -989,7 +1019,7 @@
         if (previousMediaId !== currentMediaId || !document.getElementById('gm-stage-image')) {
           imageEnErreur = false;
           const nom = (mediaList.find(m => m.id === currentMediaId) || {}).originalName || '';
-          media.innerHTML = `<img id="gm-stage-image" alt="${esc(nom ? 'Carte : ' + nom : 'Carte sur la table')}" src="/api/adventures/${roleplayId}/media/${gmState.nowShowing.mediaId}/file" onload="recomputeGrid(); renderTokens(currentTokenPositions)" onerror="imageEnErreur = true; renderSceneEtat()">`;
+          media.innerHTML = `<img id="gm-stage-image" alt="${esc(nom ? 'Carte : ' + nom : 'Carte sur la table')}" src="/api/adventures/${roleplayId}/media/${gmState.nowShowing.mediaId}/file" onload="recomputeGrid(); renderTokens(currentTokenPositions)" onerror="this.hidden = true; imageEnErreur = true; renderSceneEtat()">`;
         }
       } else {
         currentMediaId = null;
@@ -1115,7 +1145,52 @@
       attachTokenDragHandlers();
       renderTokenBadges();
       if (focusId) document.querySelector(`#gm-token-layer .jeton[data-character-id="${focusId}"]`)?.focus({ preventScroll: true });
+      majJetonsCouverts();
     }
+
+    // ─── N1 : un jeton dont le centre est sous un panneau ouvert (tiroir, fiche) sort de l'ordre
+    // de tabulation ; s'il était sélectionné, la sélection est retirée (les flèches le déplaceraient
+    // sans qu'on le voie). Recalculé à l'ouverture et à la fermeture des panneaux, à chaque rendu
+    // des jetons, au zoom et au défilement de la carte.
+    function panneauxOuverts() {
+      return [...document.querySelectorAll('.seance > .tiroir:not([hidden]), .seance > .fiche:not([hidden])')];
+    }
+    function panneauSousPoint(x, y) {
+      for (const el of panneauxOuverts()) {
+        const r = el.getBoundingClientRect();
+        if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) return { el };
+      }
+      return null;
+    }
+    function majJetonsCouverts() {
+      let selectionCouverte = null;
+      const avecPanneau = panneauxOuverts().length > 0;
+      document.querySelectorAll('#gm-token-layer .jeton').forEach(j => {
+        let couvert = false;
+        if (avecPanneau) {
+          const b = j.getBoundingClientRect();
+          couvert = !!panneauSousPoint(b.left + b.width / 2, b.top + b.height / 2);
+        }
+        j.tabIndex = couvert ? -1 : 0;
+        if (couvert && selectedToken && j.dataset.characterId === selectedToken.characterId) selectionCouverte = j;
+      });
+      if (selectionCouverte && !draggingToken) {
+        const nom = selectedToken.kind === 'sprite' ? 'Le décor' : (findTokenEntity(selectedToken.characterId, selectedToken.kind)?.name || 'Le jeton');
+        const avaitFocus = !!document.activeElement?.closest?.('#gm-token-layer .jeton');
+        selectedToken = null;
+        if (avaitFocus) document.getElementById('gm-stage-scroll').focus({ preventScroll: true });
+        renderTokens(currentTokenPositions);
+        annoncerCarte(`${nom} : sélection retirée, le jeton est sous un panneau.`);
+      }
+    }
+    let majCouvertsPrevue = false;
+    function planifierJetonsCouverts() {
+      if (majCouvertsPrevue) return;
+      majCouvertsPrevue = true;
+      requestAnimationFrame(() => { majCouvertsPrevue = false; majJetonsCouverts(); });
+    }
+    // Les panneaux entrent en glissant (8 px, 200 ms) : on recalcule aussi à la fin de l'animation.
+    document.querySelectorAll('.seance > .tiroir, .seance > .fiche').forEach(el => el.addEventListener('animationend', planifierJetonsCouverts));
 
     function attachTokenDragHandlers() {
       document.querySelectorAll('#gm-token-layer .jeton').forEach(el => {
@@ -1228,14 +1303,22 @@
     }
 
     // ─── Sélection d'un token : barre d'action + contrôle clavier ────
+    function nomJeton(characterId, kind) {
+      return kind === 'sprite' ? 'Le décor' : (findTokenEntity(characterId, kind)?.name || 'Le jeton');
+    }
+
+    // N8 : la sélection est annoncée (au clavier comme à la souris), la désélection aussi.
     function selectToken(characterId, kind) {
       selectedToken = { characterId, kind };
       renderTokens(currentTokenPositions);
+      if (selectedToken) annoncerCarte(`${nomJeton(characterId, kind)} sélectionné. Flèches : déplacer, Ctrl + flèches : pivoter, Suppr : retirer, Échap : désélectionner.`);
     }
 
-    function deselectToken() {
+    function deselectToken(annoncer = true) {
+      const avant = selectedToken;
       selectedToken = null;
       renderTokens(currentTokenPositions);
+      if (avant && annoncer) annoncerCarte(`${nomJeton(avant.characterId, avant.kind)} : sélection retirée.`);
     }
 
     function renderTokenBadges() {
@@ -1286,19 +1369,18 @@
       if (document.querySelector('.modal-overlay.open')) return;
 
       const { characterId, kind } = selectedToken;
-      const nom = selectedToken.kind === 'sprite' ? 'Le décor' : (findTokenEntity(characterId, kind)?.name || 'Le jeton');
+      const nom = nomJeton(characterId, kind);
 
       if (e.key === 'Escape') {
         e.preventDefault();
         deselectToken();
-        annoncerCarte(`${nom} : sélection retirée.`);
         return;
       }
 
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
         socket.emit('adv:token:remove', { roleplayId, characterId, kind });
-        deselectToken();
+        deselectToken(false);
         annoncerCarte(`${nom} retiré de la carte.`);
         return;
       }
@@ -1325,6 +1407,12 @@
         let x = Math.min(100, Math.max(0, current.x + dx * stepX));
         let y = Math.min(100, Math.max(0, current.y + dy * stepY));
         if (gridVisible) ({ x, y } = snapToGrid(x, y));
+        // S3 : une case d'arrivée sous un tiroir ou une fiche ouverts est refusée (rien n'est émis).
+        const zc = document.getElementById('gm-zoom-content').getBoundingClientRect();
+        if (panneauSousPoint(zc.left + (x / 100) * zc.width, zc.top + (y / 100) * zc.height)) {
+          annoncerCarte('Bord de la zone visible : fermez le tiroir ou la fiche pour aller plus loin.');
+          return;
+        }
         current.x = x; current.y = y;
         if (el) { el.style.left = `${x}%`; el.style.top = `${y}%`; }
         socket.emit('adv:token:drop', { roleplayId, characterId, kind, x, y });
@@ -1350,6 +1438,7 @@
       document.querySelector('.seance').dataset.tiroir = nom;
       if (window.innerWidth < LARGEUR_DEUX_PANNEAUX) fermerFiches(false);
       document.getElementById(`titre-tiroir-${nom}`).focus({ preventScroll: true });
+      majJetonsCouverts();
     }
 
     function fermerTiroir(rendreFocus) {
@@ -1361,6 +1450,7 @@
       tiroirOuvert = null;
       delete document.querySelector('.seance').dataset.tiroir;
       if (rendreFocus) bouton.focus();
+      majJetonsCouverts();
     }
 
     function renderRail() {
@@ -1632,6 +1722,7 @@
     function ficheVisible(id) { return !document.getElementById(id).hidden; }
 
     function afficherFiche(id) {
+      if (colonneModale()) fermerColonne(false); // N2 : la fiche ne s'ouvre jamais sous la colonne modale
       const dejaOuverte = ficheVisible('char-edit-modal') || ficheVisible('npc-detail-modal');
       if (!dejaOuverte) ficheRetourFocus = descripteurFocus(document.activeElement);
       const autre = id === 'char-edit-modal' ? 'npc-detail-modal' : 'char-edit-modal';
@@ -1643,6 +1734,7 @@
       document.getElementById(id === 'char-edit-modal' ? 'char-edit-title' : 'npc-detail-title').focus({ preventScroll: true });
       renderChapterNpcList();
       majDisponibilite();
+      majJetonsCouverts();
     }
 
     function majEtatFiche() {
@@ -1669,6 +1761,7 @@
       viewingNpcId = null;
       majEtatFiche();
       if (ouverte && rendreFocus) rendreFocusFiche();
+      majJetonsCouverts();
     }
 
     function ouvrirFicheEntite(kind, id) {
@@ -2595,6 +2688,7 @@
       const a = document.activeElement;
       if (a && (['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName) || a.isContentEditable)) return;
       if (document.querySelector('.modal-overlay.open') || !gmState) return;
+      if (colonneModale()) return; // N2 : le champ est sous la colonne modale
       e.preventDefault();
       ficheFocusPrecedent = a && a !== document.body ? a : null;
       ficheChamp.focus();
@@ -2612,32 +2706,74 @@
       if (a.closest('#char-edit-modal')) { e.preventDefault(); closeCharEditModal(); return; }
       if (a.closest('#npc-detail-modal')) { e.preventDefault(); closeNpcDetailModal(); return; }
       if (a.closest('.tiroir')) { e.preventDefault(); fermerTiroir(true); return; }
-      if (a.closest('#gm-sidebar-tabs') && document.querySelector('.seance').dataset.colonne) { e.preventDefault(); fermerColonne(true); }
+      if (a.closest('#gm-sidebar-tabs') && colonneModale()) { e.preventDefault(); fermerColonne(true); }
     });
 
     // ─── M5 : sous 1024 px CSS (zoom 200 %), la colonne devient un tiroir à droite ────
+    // N2 : ouverte, la colonne est une boîte de dialogue MODALE (role="dialog", inert sur tout le
+    // reste, Tab qui boucle) ; la fiche et le tiroir sont fermés, la touche F est ignorée.
+    function colonneModale() { return !!document.querySelector('.seance').dataset.colonne; }
+    // S4 : tout devient inerte SAUF la colonne et les régions d'annonce (avis, alerte, annonces de la
+    // carte, bandeau de connexion, état de la séance), qui ne contiennent rien de focalisable.
+    const HORS_INERTE = '#gm-sidebar-tabs, #toast-container, #avis-alerte, #annonce-carte, #bandeau-connexion, #seance-badge';
+    function zonesHorsColonne() {
+      const res = [];
+      const visiter = (el) => {
+        for (const c of el.children) {
+          if (c.matches(HORS_INERTE)) continue;
+          if (c.querySelector(HORS_INERTE)) visiter(c); else res.push(c);
+        }
+      };
+      visiter(document.querySelector('.page-seance'));
+      return res;
+    }
     function basculerColonne() {
-      if (document.querySelector('.seance').dataset.colonne) fermerColonne(true); else ouvrirColonne();
+      if (colonneModale()) fermerColonne(true); else ouvrirColonne();
     }
     function ouvrirColonne() {
+      fermerFiches(false);
+      fermerTiroir(false);
+      fermerListeFiches();
+      const colonne = document.getElementById('gm-sidebar-tabs');
       document.querySelector('.seance').dataset.colonne = 'ouverte';
+      colonne.setAttribute('role', 'dialog');
+      colonne.setAttribute('aria-modal', 'true');
+      colonne.setAttribute('aria-labelledby', 'titre-colonne');
+      colonne.removeAttribute('aria-label');
+      zonesHorsColonne().forEach(el => { el.inert = true; });
       document.getElementById('btn-colonne').setAttribute('aria-expanded', 'true');
       document.getElementById('titre-colonne').focus({ preventScroll: true });
       const feed = document.getElementById('journal-feed');
       feed.scrollTop = feed.scrollHeight;
     }
     function fermerColonne(rendreFocus) {
+      const colonne = document.getElementById('gm-sidebar-tabs');
+      zonesHorsColonne().forEach(el => { el.inert = false; });
       delete document.querySelector('.seance').dataset.colonne;
+      colonne.removeAttribute('role');
+      colonne.removeAttribute('aria-modal');
+      colonne.removeAttribute('aria-labelledby');
+      colonne.setAttribute('aria-label', 'Initiative et journal');
       document.getElementById('btn-colonne').setAttribute('aria-expanded', 'false');
       if (rendreFocus) document.getElementById('btn-colonne').focus();
     }
+    document.getElementById('gm-sidebar-tabs').addEventListener('keydown', (e) => {
+      if (e.key !== 'Tab' || !colonneModale()) return;
+      const els = elementsFocalisables(document.getElementById('gm-sidebar-tabs'));
+      if (!els.length) return;
+      const premier = els[0], dernier = els[els.length - 1];
+      const a = document.activeElement;
+      const titre = document.getElementById('titre-colonne'); // cible du focus à l'ouverture (tabindex -1)
+      if (e.shiftKey && (a === premier || a === titre)) { e.preventDefault(); dernier.focus(); }
+      else if (!e.shiftKey && a === dernier) { e.preventDefault(); premier.focus(); }
+    });
     // Revenu au-dessus de 1024 px : la colonne est de nouveau permanente.
     matchMedia('(min-width: 1024px)').addEventListener('change', (m) => { if (m.matches) fermerColonne(false); });
 
     // ─── G6 : modales (piège de focus, Échap, retour du focus) ────
     const modaleRetour = new Map();
     function elementsFocalisables(racine) {
-      return [...racine.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter(el => !el.disabled && !el.closest('[hidden]'));
+      return [...racine.querySelectorAll('button, a[href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])')].filter(el => !el.disabled && !el.closest('[hidden]') && !el.closest('details:not([open]) > :not(summary)') && el.getClientRects().length);
     }
     function ouvrirModale(overlay, focusInitial) {
       modaleRetour.set(overlay, document.activeElement);
@@ -2719,10 +2855,17 @@
       setTimeout(() => { t.remove(); if (erreur && alerte.textContent === msg) alerte.textContent = ''; }, 3260);
     }
 
+    // Région d'annonce de la carte : vidée puis remplie (pour qu'un même texte soit relu),
+    // puis vidée après quelques secondes pour ne jamais garder un état périmé (N8).
+    let annonceMinuterie = null;
     function annoncerCarte(texte) {
       const el = document.getElementById('annonce-carte');
       el.textContent = '';
-      setTimeout(() => { el.textContent = texte; }, 60);
+      clearTimeout(annonceMinuterie);
+      annonceMinuterie = setTimeout(() => {
+        el.textContent = texte;
+        annonceMinuterie = setTimeout(() => { if (el.textContent === texte) el.textContent = ''; }, 5000);
+      }, 60);
     }
 
     majDisponibilite();
