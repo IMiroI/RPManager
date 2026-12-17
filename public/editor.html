@@ -3,321 +3,315 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Éditeur — RPManager</title>
-  <link rel="stylesheet" href="/css/style.css">
-  <style>
-    .editor-layout {
-      display: grid;
-      grid-template-columns: 220px 1fr;
-      gap: 0;
-      min-height: calc(100vh - 65px);
-    }
-    .editor-nav {
-      background: rgba(13, 12, 21, 0.55);
-      border-right: 1px solid var(--border);
-      padding: 20px 12px;
-      position: sticky;
-      top: 65px;
-      height: calc(100vh - 65px);
-      overflow-y: auto;
-    }
-    .editor-nav-item {
-      display: block;
-      padding: 10px 12px;
-      margin-bottom: 4px;
-      color: var(--text-muted);
-      font-size: 0.9rem;
-      font-weight: 600;
-      cursor: pointer;
-      border: none;
-      border-radius: var(--radius-sm);
-      transition: all var(--transition);
-      background: none;
-      width: 100%;
-      text-align: left;
-    }
-    .editor-nav-item:hover { color: var(--text); background: rgba(143,121,224,0.08); }
-    .editor-nav-item.active {
-      color: var(--gold-light);
-      background: linear-gradient(90deg, rgba(217,180,91,0.14), rgba(217,180,91,0.04));
-      box-shadow: inset 2px 0 0 var(--gold);
-    }
-    .editor-main {
-      padding: 32px 40px;
-      overflow-y: auto;
-      background: radial-gradient(ellipse 700px 380px at 80% -120px, rgba(143,121,224,0.08), transparent 65%);
-    }
-    .editor-section { display: none; max-width: 780px; }
-    .editor-section.active { display: block; }
-    .editor-section-title {
-      font-size: 1.4rem;
-      font-weight: 700;
-      margin-bottom: 4px;
-    }
-    .editor-section-subtitle {
-      color: var(--text-muted);
-      font-size: 0.85rem;
-      margin-bottom: 28px;
-    }
-    .save-bar {
-      position: fixed;
-      bottom: 0;
-      right: 0;
-      left: 220px;
-      background: rgba(21, 19, 34, 0.85);
-      backdrop-filter: blur(8px);
-      border-top: 1px solid var(--border);
-      padding: 14px 32px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      z-index: 50;
-    }
-    .save-status { font-size: 0.85rem; color: var(--text-muted); }
-    .save-actions { display: flex; gap: 10px; }
-    .editor-main { padding-bottom: 90px; }
-    .char-color-dot {
-      width: 16px;
-      height: 16px;
-      border-radius: 50%;
-      display: inline-block;
-      vertical-align: middle;
-      border: 2px solid var(--border);
-    }
-    .theme-preview {
-      height: 8px;
-      border-radius: 4px;
-      margin-top: 8px;
-    }
-    @media (max-width: 768px) {
-      .editor-layout { grid-template-columns: 1fr; }
-      .editor-nav { position: static; height: auto; display: flex; overflow-x: auto; padding: 8px; border-right: none; border-bottom: 1px solid var(--border); }
-      .editor-nav-item { white-space: nowrap; width: auto; margin-bottom: 0; padding: 8px 14px; }
-      .editor-nav-item.active { box-shadow: inset 0 -2px 0 var(--gold); }
-      .save-bar { left: 0; }
-    }
-  </style>
+  <title>Préparer le roleplay, RPManager</title>
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/css/composants.css">
+  <link rel="stylesheet" href="/css/editeur.css">
 </head>
-<body>
-  <header class="page-header">
-    <div class="container" style="display:flex;align-items:center;justify-content:space-between;">
-      <a href="/" class="logo">
-        <div class="brand-mono">R</div>
-        <span class="logo-text">RPManager</span>
-      </a>
-      <div style="display:flex;align-items:center;gap:12px;">
-        <span id="page-title" class="text-muted text-sm">Nouveau Roleplay</span>
-        <span id="type-badge" class="badge badge-accent"></span>
-        <a href="/" class="btn btn-ghost btn-sm">← Retour</a>
-        <button class="btn btn-ghost btn-sm" id="logout-btn">Déconnexion</button>
+<body class="etain corps-editeur">
+  <div class="page-editeur" id="page-editeur">
+    <!-- G13 : en-tête d'application -->
+    <header class="entete-app">
+      <a class="entete-app__marque" href="/">RPManager</a>
+      <div class="entete-app__contexte">
+        <span class="marque-campagne" aria-hidden="true"></span>
+        <span class="entete-app__titre" id="page-title">Nouveau roleplay</span>
+        <span id="type-badge" class="etiquette etiquette--contour"></span>
+      </div>
+      <div class="entete-app__droite">
+        <a class="bouton bouton--discret" href="/">Tableau de bord</a>
+        <span class="entete-app__qui" id="user-label"></span>
+        <button type="button" class="bouton bouton--discret" id="logout-btn"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-deconnexion"/></svg>Déconnexion</button>
+      </div>
+    </header>
+
+    <!-- G12 : erreur bloquante (roleplay introuvable) : remplace l'éditeur -->
+    <div class="etat-erreur etat-erreur--page" id="page-erreur" hidden>
+      <h1 class="etat-erreur__titre" id="erreur-titre" tabindex="-1">Ce roleplay n'existe pas ou a été supprimé.</h1>
+      <p class="etat-erreur__texte" id="erreur-texte">Le lien est peut-être ancien. Vos roleplays sont sur le tableau de bord.</p>
+      <div class="etat-erreur__actions">
+        <a class="bouton bouton--campagne" href="/">Tableau de bord</a>
+        <button type="button" class="bouton" id="erreur-reessayer" hidden onclick="window.location.reload()"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-recharger"/></svg>Réessayer</button>
       </div>
     </div>
-  </header>
 
-  <div class="editor-layout">
-    <nav class="editor-nav">
-      <button class="editor-nav-item active" data-section="infos">📝 Informations</button>
-      <button class="editor-nav-item" data-section="personnages">🧙 Personnages <span id="char-count-badge" class="badge badge-accent" style="margin-left:4px;">0</span></button>
-      <button class="editor-nav-item" data-section="scenario">📜 Scénario</button>
-    </nav>
+    <div class="editeur" id="editeur">
+      <nav class="editeur__nav" aria-label="Sections du roleplay">
+        <ul class="editeur-nav">
+          <li><button type="button" class="editor-nav-item" data-section="infos" aria-controls="section-infos" aria-current="true">Informations</button></li>
+          <li><button type="button" class="editor-nav-item" data-section="personnages" aria-controls="section-personnages">Personnages <span class="editeur-nav__compte chiffres" id="char-count-badge">0</span></button></li>
+          <li><button type="button" class="editor-nav-item" data-section="scenario" aria-controls="section-scenario">Scénario <span class="editeur-nav__compte chiffres" id="step-count-badge">0</span></button></li>
+        </ul>
+      </nav>
 
-    <div class="editor-main">
-      <!-- Section: Informations -->
-      <div class="editor-section active" id="section-infos">
-        <h2 class="editor-section-title">Informations du Roleplay</h2>
-        <p class="editor-section-subtitle">Définissez l'identité de votre aventure.</p>
+      <main class="editeur__principal" id="editeur-principal">
+        <p class="chargement editeur__chargement" id="chargement" role="status" hidden>Chargement du roleplay…</p>
 
-        <div class="form-group">
-          <label class="form-label">Nom de l'aventure *</label>
-          <input type="text" class="form-input" id="rp-name" placeholder="Ex: La Quête de Merlin" maxlength="80">
-        </div>
-
-        <div class="form-group">
-          <label class="form-label">Description</label>
-          <textarea class="form-textarea" id="rp-description" placeholder="Décrivez l'univers, l'ambiance et les enjeux de votre aventure..." rows="4"></textarea>
-        </div>
-
-        <div class="form-row">
-          <div class="form-group">
-            <label class="form-label">Couleur du thème</label>
-            <div class="color-input-group">
-              <input type="color" id="rp-color" value="#8B6914">
-              <input type="text" class="form-input" id="rp-color-text" value="#8B6914" placeholder="#rrggbb" style="font-family:monospace;">
+        <!-- ═══ Informations ═══ -->
+        <section class="editor-section" id="section-infos" aria-labelledby="titre-infos">
+          <div class="section-tete">
+            <div>
+              <h1 class="titre-page" id="titre-infos">Informations</h1>
+              <p class="section-tete__aide">L'identité de votre roleplay.</p>
             </div>
-            <div class="theme-preview" id="theme-preview" style="background:#8B6914;"></div>
           </div>
-          <div class="form-group">
-            <label class="form-label">Nombre max de joueurs</label>
-            <input type="number" class="form-input" id="rp-max-players" value="10" min="1" max="20">
+          <div class="champs">
+            <div class="champ-bloc">
+              <label class="libelle" for="rp-name">Nom de l'aventure <span class="obligatoire">(obligatoire)</span></label>
+              <input type="text" class="champ" id="rp-name" placeholder="Ex. : La Quête de Merlin" maxlength="80">
+              <p class="champ-erreur" id="rp-name-erreur" hidden></p>
+            </div>
+            <div class="champ-bloc">
+              <label class="libelle" for="rp-description">Description</label>
+              <textarea class="champ" id="rp-description" placeholder="L'univers, l'ambiance et les enjeux de votre aventure…" rows="4"></textarea>
+            </div>
+            <div class="rangee-champs">
+              <div class="champ-bloc">
+                <label class="libelle" for="rp-color-text">Couleur du thème</label>
+                <div class="couleur-saisie">
+                  <input type="color" class="champ champ--couleur" id="rp-color" value="#8B6914" aria-label="Choisir la couleur du thème">
+                  <input type="text" class="champ chiffres" id="rp-color-text" value="#8B6914" placeholder="#rrggbb" spellcheck="false" autocomplete="off">
+                </div>
+                <p class="champ-erreur" id="rp-color-text-erreur" hidden></p>
+                <p class="apercu-campagne" id="theme-preview"><span class="marque-campagne" aria-hidden="true"></span><span>La marque et les boutons principaux prennent cette couleur, adoucie pour rester lisible.</span></p>
+              </div>
+              <div class="champ-bloc">
+                <label class="libelle" for="rp-max-players">Nombre maximum de joueurs</label>
+                <input type="number" class="champ champ--nombre" id="rp-max-players" value="10" min="1" max="20">
+                <p class="aide" id="rp-max-players-aide" hidden></p>
+              </div>
+            </div>
           </div>
+        </section>
+
+        <!-- ═══ Personnages ═══ -->
+        <section class="editor-section" id="section-personnages" aria-labelledby="titre-personnages" hidden>
+          <div class="section-tete">
+            <div>
+              <h1 class="titre-page" id="titre-personnages">Personnages</h1>
+              <p class="section-tete__aide">Les héros que les joueurs pourront incarner.</p>
+            </div>
+            <button type="button" class="bouton" id="btn-add-char" onclick="openCharModal()"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-ajouter"/></svg>Ajouter un personnage</button>
+          </div>
+          <ul class="liste-editeur" id="characters-list"></ul>
+        </section>
+
+        <!-- ═══ Scénario ═══ -->
+        <section class="editor-section" id="section-scenario" aria-labelledby="titre-scenario" hidden>
+          <div class="section-tete">
+            <div>
+              <h1 class="titre-page" id="titre-scenario">Étapes du scénario</h1>
+              <p class="section-tete__aide">Les grandes phases de votre aventure (facultatif, pour le MJ). Une étape sans titre n'est pas enregistrée.</p>
+            </div>
+            <button type="button" class="bouton" id="btn-add-step" onclick="addStep()"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-ajouter"/></svg>Ajouter une étape</button>
+          </div>
+          <ol class="etapes" id="steps-list"></ol>
+        </section>
+
+        <!-- Un seul enregistrement pour les trois sections : la barre est commune (contrat 3.5) -->
+        <div class="barre-enregistrement">
+          <p class="barre-enregistrement__statut" id="save-status" role="status">Non enregistré</p>
+          <button type="button" class="bouton bouton--campagne" id="btn-save" onclick="saveRoleplay()">Enregistrer le roleplay</button>
         </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- ═══ Modale personnage (G6, sans onglets : un formulaire continu) ═══ -->
+  <div class="modal-overlay voile" id="char-modal">
+    <div class="modale modale--large" role="dialog" aria-modal="true" aria-labelledby="char-modal-title">
+      <div class="modale__tete">
+        <h2 class="modale__titre" id="char-modal-title">Nouveau personnage</h2>
+        <button type="button" class="bouton bouton--discret bouton--icone" aria-label="Fermer sans valider" onclick="closeCharModal()"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-fermer"/></svg></button>
       </div>
-
-      <!-- Section: Personnages -->
-      <div class="editor-section" id="section-personnages">
-        <div class="section-header">
-          <div>
-            <h2 class="editor-section-title">Personnages</h2>
-            <p class="editor-section-subtitle">Les héros que les joueurs pourront incarner.</p>
+      <div class="modale__corps">
+        <section class="modale__section" id="tab-identity" aria-labelledby="char-identite-titre">
+          <h3 class="sous-titre" id="char-identite-titre">Identité</h3>
+          <div class="champs">
+            <div class="rangee-champs">
+              <div class="champ-bloc">
+                <label class="libelle" for="char-name">Nom <span class="obligatoire">(obligatoire)</span></label>
+                <input type="text" class="champ" id="char-name" placeholder="Le Chevalier">
+                <p class="champ-erreur" id="char-name-erreur" hidden></p>
+              </div>
+              <div class="champ-bloc">
+                <label class="libelle" for="char-title">Titre</label>
+                <input type="text" class="champ" id="char-title" placeholder="Gardien de la Lumière">
+              </div>
+            </div>
+            <div class="rangee-champs">
+              <div class="champ-bloc">
+                <label class="libelle" for="char-icon">Icône</label>
+                <input type="text" class="champ champ--nombre" id="char-icon" maxlength="4" aria-describedby="char-icon-aide">
+                <p class="aide" id="char-icon-aide">Un émoji ou un symbole, 4 caractères au plus, montré aux joueurs sur la carte du personnage.</p>
+              </div>
+              <div class="champ-bloc">
+                <label class="libelle" for="char-color-text">Couleur</label>
+                <div class="couleur-saisie">
+                  <input type="color" class="champ champ--couleur" id="char-color" value="#8B4513" aria-label="Choisir la couleur du personnage">
+                  <input type="text" class="champ chiffres" id="char-color-text" value="#8B4513" placeholder="#rrggbb" spellcheck="false" autocomplete="off">
+                </div>
+                <p class="champ-erreur" id="char-color-text-erreur" hidden></p>
+              </div>
+            </div>
+            <div class="champ-bloc">
+              <label class="libelle" for="char-backstory">Histoire du personnage</label>
+              <textarea class="champ" id="char-backstory" rows="4" placeholder="L'origine et la motivation de ce personnage…"></textarea>
+            </div>
+            <div class="champ-bloc">
+              <label class="libelle" for="char-special-note">Note spéciale <span class="obligatoire">(facultatif)</span></label>
+              <input type="text" class="champ" id="char-special-note" placeholder="Ex. : se réveille avant les autres">
+            </div>
           </div>
-          <button class="btn btn-primary" onclick="openCharModal()">+ Ajouter</button>
-        </div>
+        </section>
 
-        <div id="characters-list" style="margin-top:16px;">
-          <p class="text-muted text-sm">Aucun personnage. Cliquez sur "+ Ajouter" pour créer le premier.</p>
-        </div>
+        <section class="modale__section" id="tab-stats" aria-labelledby="char-stats-titre">
+          <h3 class="sous-titre" id="char-stats-titre">Statistiques</h3>
+          <p class="modale__aide">Les statistiques de base du personnage. Une valeur vide ou nulle est remplacée à la validation (10 pour les PV, 5 pour les autres).</p>
+          <div class="fiche-stats fiche-stats--edition">
+            <span class="fiche-stats__entete">Statistique</span><span class="fiche-stats__entete">Valeur</span>
+            <label class="fiche-stats__nom" for="stat-pdv">PV</label><input type="number" class="champ champ--petit champ--nombre" id="stat-pdv" value="10" min="1">
+            <label class="fiche-stats__nom" for="stat-force">Force</label><input type="number" class="champ champ--petit champ--nombre" id="stat-force" value="5" min="1">
+            <label class="fiche-stats__nom" for="stat-persuasion">Persuasion</label><input type="number" class="champ champ--petit champ--nombre" id="stat-persuasion" value="5" min="1">
+            <label class="fiche-stats__nom" for="stat-perception">Perception</label><input type="number" class="champ champ--petit champ--nombre" id="stat-perception" value="5" min="1">
+            <label class="fiche-stats__nom" for="stat-dexterite">Dextérité</label><input type="number" class="champ champ--petit champ--nombre" id="stat-dexterite" value="5" min="1">
+            <label class="fiche-stats__nom" for="stat-intelligence">Intelligence</label><input type="number" class="champ champ--petit champ--nombre" id="stat-intelligence" value="5" min="1">
+            <label class="fiche-stats__nom" for="stat-sagesse">Sagesse</label><input type="number" class="champ champ--petit champ--nombre" id="stat-sagesse" value="5" min="1">
+            <label class="fiche-stats__nom" for="stat-constitution">Constitution</label><input type="number" class="champ champ--petit champ--nombre" id="stat-constitution" value="5" min="1">
+            <label class="fiche-stats__nom" for="stat-charisme">Charisme</label><input type="number" class="champ champ--petit champ--nombre" id="stat-charisme" value="5" min="1">
+          </div>
+        </section>
+
+        <section class="modale__section" id="tab-skills" aria-labelledby="char-competences-titre">
+          <h3 class="sous-titre lecteur-seul" id="char-competences-titre">Compétences</h3>
+          <div class="bloc-competences">
+            <div class="bloc-competences__tete">
+              <h3 class="sous-titre">Compétences visibles</h3>
+              <button type="button" class="bouton bouton--petit" onclick="addSkill('visible')"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-ajouter"/></svg>Ajouter une compétence visible</button>
+            </div>
+            <p class="bloc-competences__aide">Révélées dès que le joueur retourne la carte.</p>
+            <div class="competences-liste" id="visible-skills-list" data-vide="Aucune compétence visible."></div>
+          </div>
+          <div class="bloc-competences bloc-competences--cachees">
+            <div class="bloc-competences__tete">
+              <h3 class="sous-titre">Compétences cachées</h3>
+              <span class="etiquette etiquette--mj-seul"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-cache"/></svg>MJ seul</span>
+              <button type="button" class="bouton bouton--petit" onclick="addSkill('hidden')"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-ajouter"/></svg>Ajouter une compétence cachée</button>
+            </div>
+            <p class="bloc-competences__aide">Aucun joueur ne les voit tant que vous ne les révélez pas pendant la partie.</p>
+            <div class="competences-liste" id="hidden-skills-list" data-vide="Aucune compétence cachée."></div>
+          </div>
+        </section>
       </div>
-
-      <!-- Section: Scénario -->
-      <div class="editor-section" id="section-scenario">
-        <div class="section-header">
-          <div>
-            <h2 class="editor-section-title">Étapes du Scénario</h2>
-            <p class="editor-section-subtitle">Les grandes phases de votre aventure (optionnel, pour le MJ).</p>
-          </div>
-          <button class="btn btn-secondary btn-sm" onclick="addStep()">+ Étape</button>
-        </div>
-        <div id="steps-list" style="margin-top:16px;"></div>
+      <div class="modale__pied">
+        <p class="modale__statut">Le roleplay s'enregistre ensuite avec « Enregistrer le roleplay ».</p>
+        <button type="button" class="bouton bouton--discret" onclick="closeCharModal()">Annuler</button>
+        <button type="button" class="bouton bouton--campagne" onclick="saveCharacter()">Valider le personnage</button>
       </div>
     </div>
   </div>
 
-  <!-- Save bar -->
-  <div class="save-bar">
-    <span class="save-status" id="save-status">Non enregistré</span>
-    <div class="save-actions">
-      <a href="/" class="btn btn-ghost">Annuler</a>
-      <button class="btn btn-primary" onclick="saveRoleplay()">💾 Enregistrer</button>
-    </div>
-  </div>
-
-  <!-- Character Modal -->
-  <div class="modal-overlay" id="char-modal">
-    <div class="modal">
-      <div class="modal-header">
-        <h3 class="modal-title" id="char-modal-title">Nouveau Personnage</h3>
-        <button class="modal-close" onclick="closeCharModal()">✕</button>
+  <!-- ═══ Confirmation de suppression (G6 ; remplace le confirm() natif, même condition) ═══ -->
+  <div class="modal-overlay voile" id="confirm-modal">
+    <div class="modale" role="dialog" aria-modal="true" aria-labelledby="confirm-titre" aria-describedby="confirm-texte">
+      <div class="modale__tete">
+        <h2 class="modale__titre" id="confirm-titre"></h2>
+        <button type="button" class="bouton bouton--discret bouton--icone" aria-label="Fermer" onclick="fermerModale(document.getElementById('confirm-modal'))"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-fermer"/></svg></button>
       </div>
-      <div class="modal-body">
-        <div class="tabs">
-          <button class="tab-btn active" data-tab="identity">Identité</button>
-          <button class="tab-btn" data-tab="stats">Statistiques</button>
-          <button class="tab-btn" data-tab="skills">Compétences</button>
-        </div>
-
-        <!-- Tab: Identité -->
-        <div class="tab-panel active" id="tab-identity">
-          <div class="form-row">
-            <div class="form-group">
-              <label class="form-label">Nom *</label>
-              <input type="text" class="form-input" id="char-name" placeholder="Le Chevalier">
-            </div>
-            <div class="form-group">
-              <label class="form-label">Titre</label>
-              <input type="text" class="form-input" id="char-title" placeholder="Gardien de la Lumière">
-            </div>
-          </div>
-          <div class="form-row">
-            <div class="form-group">
-              <label class="form-label">Icône (emoji)</label>
-              <input type="text" class="form-input" id="char-icon" placeholder="⚔️" maxlength="4" style="font-size:1.5rem;text-align:center;">
-            </div>
-            <div class="form-group">
-              <label class="form-label">Couleur</label>
-              <div class="color-input-group">
-                <input type="color" id="char-color" value="#8B4513">
-                <input type="text" class="form-input" id="char-color-text" value="#8B4513" style="font-family:monospace;">
-              </div>
-            </div>
-          </div>
-          <div class="form-group">
-            <label class="form-label">Histoire du personnage</label>
-            <textarea class="form-textarea" id="char-backstory" rows="4" placeholder="Racontez l'origine et la motivation de ce personnage..."></textarea>
-          </div>
-          <div class="form-group">
-            <label class="form-label">Note spéciale (optionnel)</label>
-            <input type="text" class="form-input" id="char-special-note" placeholder="Ex: Se réveille avant les autres">
-          </div>
-        </div>
-
-        <!-- Tab: Stats -->
-        <div class="tab-panel" id="tab-stats">
-          <p class="text-sm text-muted" style="margin-bottom:16px;">Définissez les statistiques de base du personnage.</p>
-          <div class="stats-grid">
-            <div class="stat-input-group">
-              <label class="stat-label">PV</label>
-              <input type="number" class="stat-input" id="stat-pdv" value="10" min="1">
-            </div>
-            <div class="stat-input-group">
-              <label class="stat-label">Force</label>
-              <input type="number" class="stat-input" id="stat-force" value="5" min="1">
-            </div>
-            <div class="stat-input-group">
-              <label class="stat-label">Persuasion</label>
-              <input type="number" class="stat-input" id="stat-persuasion" value="5" min="1">
-            </div>
-            <div class="stat-input-group">
-              <label class="stat-label">Perception</label>
-              <input type="number" class="stat-input" id="stat-perception" value="5" min="1">
-            </div>
-            <div class="stat-input-group">
-              <label class="stat-label">Dextérité</label>
-              <input type="number" class="stat-input" id="stat-dexterite" value="5" min="1">
-            </div>
-            <div class="stat-input-group">
-              <label class="stat-label">Intelligence</label>
-              <input type="number" class="stat-input" id="stat-intelligence" value="5" min="1">
-            </div>
-            <div class="stat-input-group">
-              <label class="stat-label">Sagesse</label>
-              <input type="number" class="stat-input" id="stat-sagesse" value="5" min="1">
-            </div>
-            <div class="stat-input-group">
-              <label class="stat-label">Constitution</label>
-              <input type="number" class="stat-input" id="stat-constitution" value="5" min="1">
-            </div>
-            <div class="stat-input-group">
-              <label class="stat-label">Charisme</label>
-              <input type="number" class="stat-input" id="stat-charisme" value="5" min="1">
-            </div>
-          </div>
-        </div>
-
-        <!-- Tab: Compétences -->
-        <div class="tab-panel" id="tab-skills">
-          <div style="margin-bottom:24px;">
-            <div class="section-header" style="margin-bottom:10px;">
-              <div>
-                <h4>Compétences visibles</h4>
-                <p class="text-sm text-muted">Révélées dès que le joueur retourne la carte.</p>
-              </div>
-              <button class="btn btn-secondary btn-sm" onclick="addSkill('visible')">+ Ajouter</button>
-            </div>
-            <div id="visible-skills-list"></div>
-          </div>
-          <div>
-            <div class="section-header" style="margin-bottom:10px;">
-              <div>
-                <h4>Compétences cachées</h4>
-                <p class="text-sm text-muted">Révélées au joueur par le MJ pendant la partie.</p>
-              </div>
-              <button class="btn btn-secondary btn-sm" onclick="addSkill('hidden')">+ Ajouter</button>
-            </div>
-            <div id="hidden-skills-list"></div>
-          </div>
-        </div>
-      </div>
-      <div class="modal-footer">
-        <button class="btn btn-ghost" onclick="closeCharModal()">Annuler</button>
-        <button class="btn btn-primary" onclick="saveCharacter()">Enregistrer le personnage</button>
+      <div class="modale__corps"><p id="confirm-texte"></p></div>
+      <div class="modale__pied">
+        <button type="button" class="bouton bouton--discret" id="confirm-annuler" onclick="fermerModale(document.getElementById('confirm-modal'))">Annuler</button>
+        <button type="button" class="bouton bouton--danger" id="confirm-action"></button>
       </div>
     </div>
   </div>
 
-  <div class="toast-container" id="toast-container"></div>
+  <!-- G7 : régions d'annonce permanentes ; le texte y est inséré après coup -->
+  <div class="avis-pile avis-pile--page" id="toast-container" role="status" aria-live="polite"></div>
+  <div class="lecteur-seul" id="avis-alerte" role="alert"></div>
 
   <script>
+    // ─── Utilitaires d'interface ─────────────────────
+    const $ = (id) => document.getElementById(id);
+    const ic = (nom, classe = 'icone') => `<svg class="${classe}" aria-hidden="true"><use href="/icones.svg#i-${nom}"/></svg>`;
+    const COULEUR_VALIDE = /^#[0-9a-f]{6}$/i;
+
+    // --theme n'est posée que si la valeur est un #rrggbb valide (DESIGN.md §3.1)
+    function poserTheme(couleur) {
+      if (COULEUR_VALIDE.test(couleur || '')) document.documentElement.style.setProperty('--theme', couleur);
+      else document.documentElement.style.removeProperty('--theme');
+    }
+    function estVisible(el) {
+      return !!(el && document.contains(el) && !el.hidden && !el.closest('[hidden]') && el.getClientRects().length);
+    }
+    // Focus conservé quand une liste est redessinée : retrouvé par data-focus-id, sinon repli.
+    function cleFocus(el) {
+      return el && el !== document.body ? (el.closest?.('[data-focus-id]')?.dataset.focusId || el.id || null) : null;
+    }
+    function preserverFocus(rendu, repli) {
+      const avant = document.activeElement;
+      const cle = cleFocus(avant);
+      rendu();
+      const apres = document.activeElement;
+      if (!cle || (apres && apres !== document.body && estVisible(apres))) return;
+      let cible = document.querySelector(`[data-focus-id="${CSS.escape(cle)}"]`) || document.getElementById(cle);
+      if (!estVisible(cible) && repli) cible = typeof repli === 'function' ? repli() : repli;
+      if (estVisible(cible)) cible.focus({ preventScroll: true });
+    }
+    // Erreur de saisie : sous le champ, reliée par aria-describedby, jamais seulement en avis.
+    function ajouterDescription(champ, id) {
+      const ids = (champ.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+      if (!ids.includes(id)) champ.setAttribute('aria-describedby', [...ids, id].join(' '));
+    }
+    function retirerDescription(champ, id) {
+      const ids = (champ.getAttribute('aria-describedby') || '').split(/\s+/).filter(x => x && x !== id);
+      if (ids.length) champ.setAttribute('aria-describedby', ids.join(' ')); else champ.removeAttribute('aria-describedby');
+    }
+    function signalerErreur(champ, message) {
+      const p = $(`${champ.id}-erreur`);
+      p.innerHTML = `${ic('attention', 'icone icone--petite')}<span></span>`;
+      p.querySelector('span').textContent = message;
+      p.hidden = false;
+      champ.setAttribute('aria-invalid', 'true');
+      ajouterDescription(champ, p.id);
+    }
+    function effacerErreur(champ) {
+      const p = $(`${champ.id}-erreur`);
+      if (!p || p.hidden) return;
+      p.hidden = true;
+      p.textContent = '';
+      champ.removeAttribute('aria-invalid');
+      retirerDescription(champ, p.id);
+    }
+    // Une valeur vide ou nulle est remplacée à l'enregistrement : on le dit au lieu de le taire (Mo5).
+    function noterRemplacement(champ, valeurParDefaut) {
+      const aide = $(`${champ.id}-aide`);
+      const n = parseInt(champ.value);
+      const remplacee = Number.isNaN(n) || n === 0; // même règle que l'enregistrement : parseInt(valeur) || défaut
+      aide.hidden = !remplacee;
+      aide.textContent = remplacee ? `${Number.isNaN(n) ? 'Champ vide' : 'Valeur nulle'} : ${valeurParDefaut} sera enregistré.` : '';
+      if (remplacee) ajouterDescription(champ, aide.id); else retirerDescription(champ, aide.id);
+    }
+    // Couleur : la saisie hexadécimale suit le sélecteur ; une saisie invalide est signalée sous le champ.
+    function lierCouleur(idSelecteur, idTexte, surChangement) {
+      $(idSelecteur).addEventListener('input', e => {
+        $(idTexte).value = e.target.value;
+        effacerErreur($(idTexte));
+        surChangement?.(e.target.value);
+      });
+      $(idTexte).addEventListener('input', e => {
+        if (/^#[0-9a-fA-F]{6}$/.test(e.target.value)) {
+          $(idSelecteur).value = e.target.value;
+          effacerErreur(e.target);
+          surChangement?.(e.target.value);
+        }
+      });
+      $(idTexte).addEventListener('change', e => {
+        if (/^#[0-9a-fA-F]{6}$/.test(e.target.value)) return;
+        signalerErreur(e.target, `« ${e.target.value} » n'est pas une couleur : écrivez # puis 6 chiffres hexadécimaux (ex. #8b6914). La couleur retenue reste ${$(idSelecteur).value}.`);
+      });
+    }
+
     // ─── Auth ────────────────────────────────────────
     async function checkAuth() {
       const res = await fetch('/api/auth/me');
@@ -325,7 +319,7 @@
       return res.json();
     }
 
-    document.getElementById('logout-btn').addEventListener('click', async () => {
+    $('logout-btn').addEventListener('click', async () => {
       await fetch('/api/auth/logout', { method: 'POST' });
       window.location.href = '/login';
     });
@@ -338,9 +332,9 @@
     let roleplayCreatedAt = null;
     let roleplayType = 'oneshot';
 
-    const TYPE_LABELS = { oneshot: '🎬 OneShot', aventure: '📖 Aventure' };
+    const TYPE_LABELS = { oneshot: 'OneShot', aventure: 'Aventure' };
     function renderTypeBadge() {
-      document.getElementById('type-badge').textContent = TYPE_LABELS[roleplayType] || TYPE_LABELS.oneshot;
+      $('type-badge').textContent = TYPE_LABELS[roleplayType] || TYPE_LABELS.oneshot;
     }
 
     // ─── Init ────────────────────────────────────────
@@ -352,197 +346,241 @@
     (async () => {
       const me = await checkAuth();
       if (!me) return;
+      $('user-label').textContent = me.username || '';
       if (rpIdFromUrl) {
-        document.getElementById('page-title').textContent = 'Modifier le Roleplay';
         loadExisting(rpIdFromUrl);
       } else {
         renderTypeBadge();
+        poserTheme($('rp-color').value);
+        renderCharacters();
+        renderSteps();
       }
     })();
 
+    function majTitre(nom) {
+      $('page-title').textContent = nom || (roleplaysId ? 'Roleplay sans nom' : 'Nouveau roleplay');
+      $('page-title').title = nom || '';
+      document.title = `${nom ? `Préparer ${nom}` : 'Préparer le roleplay'}, RPManager`;
+    }
+
+    function afficherChargement(actif) {
+      $('chargement').hidden = !actif;
+      // Formulaire inerte pendant le chargement ; le message, lui, reste lisible
+      document.querySelectorAll('.editeur__nav, .editor-section, .barre-enregistrement').forEach(el => { el.inert = actif; });
+      $('editeur-principal').setAttribute('aria-busy', actif ? 'true' : 'false');
+    }
+
+    function afficherErreurPage(introuvable) {
+      $('erreur-titre').textContent = introuvable ? 'Ce roleplay n\'existe pas ou a été supprimé.' : 'Impossible de charger ce roleplay.';
+      $('erreur-texte').textContent = introuvable
+        ? 'Le lien est peut-être ancien. Vos roleplays sont sur le tableau de bord.'
+        : 'Le serveur ne répond pas. Vérifiez votre connexion, puis réessayez.';
+      $('erreur-reessayer').hidden = introuvable;
+      $('editeur').hidden = true;
+      $('page-erreur').hidden = false;
+      $('erreur-titre').focus();
+    }
+
     async function loadExisting(id) {
-      const res = await fetch(`/api/roleplays/${id}`);
-      if (!res.ok) { showToast('Roleplay introuvable', 'error'); return; }
+      afficherChargement(true);
+      let res;
+      try {
+        res = await fetch(`/api/roleplays/${id}`);
+      } catch {
+        afficherChargement(false);
+        afficherErreurPage(false);
+        return;
+      }
+      afficherChargement(false);
+      if (!res.ok) { afficherErreurPage(res.status === 404 || res.status === 400); return; }
       const rp = await res.json();
       roleplaysId = rp.id;
       roleplayCreatedAt = rp.createdAt;
       roleplayType = rp.type || 'oneshot';
       renderTypeBadge();
-      document.getElementById('rp-name').value = rp.name || '';
-      document.getElementById('rp-description').value = rp.description || '';
-      document.getElementById('rp-color').value = rp.themeColor || '#8B6914';
-      document.getElementById('rp-color-text').value = rp.themeColor || '#8B6914';
-      document.getElementById('rp-max-players').value = rp.maxPlayers || 10;
-      document.getElementById('theme-preview').style.background = rp.themeColor || '#8B6914';
+      $('rp-name').value = rp.name || '';
+      $('rp-description').value = rp.description || '';
+      $('rp-color').value = rp.themeColor || '#8B6914';
+      $('rp-color-text').value = rp.themeColor || '#8B6914';
+      $('rp-max-players').value = rp.maxPlayers || 10;
+      poserTheme(rp.themeColor || '#8B6914');
       characters = rp.characters || [];
       scenarioSteps = (rp.scenarioSteps || []).map((s, i) =>
         typeof s === 'string' ? { id: 'step_' + i, title: s, details: '' } : { ...s }
       );
+      majTitre(rp.name);
       renderCharacters();
       renderSteps();
-      document.getElementById('save-status').textContent = 'Chargé';
+      majStatut('Chargé', 'ok');
     }
 
-    // ─── Navigation ───────────────────────────────────
-    document.querySelectorAll('.editor-nav-item').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.editor-nav-item').forEach(b => b.classList.remove('active'));
-        document.querySelectorAll('.editor-section').forEach(s => s.classList.remove('active'));
-        btn.classList.add('active');
-        document.getElementById(`section-${btn.dataset.section}`).classList.add('active');
+    // S1 : hauteur réelle de la barre collante (une ou deux lignes), reprise par scroll-padding-bottom
+    new ResizeObserver(([e]) => {
+      document.documentElement.style.setProperty('--hauteur-barre', `${Math.ceil(e.borderBoxSize?.[0]?.blockSize ?? e.target.offsetHeight)}px`);
+    }).observe(document.querySelector('.barre-enregistrement'));
+
+    // ─── Statut de la barre d'enregistrement ─────────
+    function majStatut(texte, etat) {
+      const s = $('save-status');
+      s.dataset.etat = etat || '';
+      s.innerHTML = etat === 'erreur' ? `${ic('attention', 'icone icone--petite')}<span></span>` : (etat === 'ok' && texte.startsWith('Enregistré') ? `${ic('valide', 'icone icone--petite')}<span></span>` : '<span></span>');
+      s.querySelector('span').textContent = texte;
+    }
+    function marquerModifie() {
+      if ($('save-status').dataset.etat !== 'modifie') majStatut('Modifications non enregistrées', 'modifie');
+    }
+    // Toute saisie dans les informations ou le scénario : modifications en attente (pas de garde de sortie ajoutée)
+    ['section-infos', 'section-scenario'].forEach(id => $(id).addEventListener('input', marquerModifie));
+
+    // ─── Navigation entre sections ────────────────────
+    const navItems = [...document.querySelectorAll('.editor-nav-item')];
+    function afficherSection(nom) {
+      navItems.forEach(b => { if (b.dataset.section === nom) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
+      document.querySelectorAll('.editor-section').forEach(s => { s.hidden = s.id !== `section-${nom}`; });
+    }
+    navItems.forEach((btn, i) => {
+      btn.addEventListener('click', () => afficherSection(btn.dataset.section));
+      btn.addEventListener('keydown', (e) => {
+        const pas = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+        if (!pas) return;
+        e.preventDefault();
+        navItems[(i + pas + navItems.length) % navItems.length].focus();
       });
     });
 
-    // ─── Color sync ───────────────────────────────────
-    document.getElementById('rp-color').addEventListener('input', e => {
-      document.getElementById('rp-color-text').value = e.target.value;
-      document.getElementById('theme-preview').style.background = e.target.value;
-    });
-    document.getElementById('rp-color-text').addEventListener('input', e => {
-      if (/^#[0-9a-fA-F]{6}$/.test(e.target.value)) {
-        document.getElementById('rp-color').value = e.target.value;
-        document.getElementById('theme-preview').style.background = e.target.value;
-      }
-    });
-    document.getElementById('char-color').addEventListener('input', e => {
-      document.getElementById('char-color-text').value = e.target.value;
-    });
-    document.getElementById('char-color-text').addEventListener('input', e => {
-      if (/^#[0-9a-fA-F]{6}$/.test(e.target.value)) {
-        document.getElementById('char-color').value = e.target.value;
-      }
-    });
-
-    // ─── Tabs ────────────────────────────────────────
-    document.querySelectorAll('.tab-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-        document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
-        btn.classList.add('active');
-        document.getElementById(`tab-${btn.dataset.tab}`).classList.add('active');
-      });
-    });
+    // ─── Couleurs ─────────────────────────────────────
+    lierCouleur('rp-color', 'rp-color-text', poserTheme);
+    lierCouleur('char-color', 'char-color-text');
+    $('rp-max-players').addEventListener('change', e => noterRemplacement(e.target, 10));
+    $('rp-name').addEventListener('input', e => { if (e.target.value.trim()) effacerErreur(e.target); });
+    $('char-name').addEventListener('input', e => { if (e.target.value.trim()) effacerErreur(e.target); });
 
     // ─── Characters ───────────────────────────────────
+    function pluriel(n, un, plusieurs) { return `${n} ${n > 1 ? plusieurs : un}`; }
+
     function renderCharacters() {
-      const list = document.getElementById('characters-list');
-      document.getElementById('char-count-badge').textContent = characters.length;
-
-      if (characters.length === 0) {
-        list.innerHTML = '<p class="text-muted text-sm">Aucun personnage. Cliquez sur "+ Ajouter" pour créer le premier.</p>';
-        return;
-      }
-
-      list.innerHTML = characters.map((c, i) => `
-        <div class="character-item" onclick="editChar(${i})">
-          <div class="character-item-icon">${c.icon || '❓'}</div>
-          <div class="character-item-info">
-            <div class="character-item-name">
-              <span class="char-color-dot" style="background:${c.color || '#888'}"></span>
-              ${esc(c.name)}
-            </div>
-            <div class="character-item-title">${esc(c.title || '')} · ${(c.visibleSkills?.length||0) + (c.hiddenSkills?.length||0)} compétences</div>
-          </div>
-          <div class="character-item-actions" onclick="event.stopPropagation()">
-            <button class="btn btn-ghost btn-sm" onclick="editChar(${i})">✏</button>
-            <button class="btn btn-danger btn-sm" onclick="deleteChar(${i})">🗑</button>
-          </div>
-        </div>
-      `).join('');
+      const list = $('characters-list');
+      $('char-count-badge').textContent = characters.length;
+      preserverFocus(() => {
+        if (characters.length === 0) {
+          list.innerHTML = '<li class="liste-vide">Aucun personnage. Créez le premier avec « Ajouter un personnage ».</li>';
+          return;
+        }
+        list.innerHTML = characters.map((c, i) => {
+          // Icône choisie par le MJ (donnée) ; « ❓ » est le remplissage par défaut : on montre l'initiale à la place.
+          const icone = c.icon && c.icon !== '❓' ? c.icon : (c.name || '?').trim().charAt(0).toUpperCase();
+          const peinture = COULEUR_VALIDE.test(c.color || '') ? ` style="--peinture:${c.color}"` : '';
+          const nbCompetences = (c.visibleSkills?.length || 0) + (c.hiddenSkills?.length || 0);
+          return `
+          <li class="ligne-editeur" data-cliquable onclick="editChar(${i})">
+            <span class="ligne-editeur__visuel" aria-hidden="true"${peinture}>${esc(icone)}</span>
+            <span class="ligne-editeur__texte">
+              <span class="ligne-editeur__nom" title="${esc(c.name)}">${esc(c.name)}</span>
+              <span class="ligne-editeur__meta"><span>${c.title ? `${esc(c.title)}, ` : ''}${pluriel(nbCompetences, 'compétence', 'compétences')}</span></span>
+            </span>
+            <span class="ligne-editeur__actions" onclick="event.stopPropagation()">
+              <button type="button" class="bouton bouton--petit" data-focus-id="perso-modifier-${i}" aria-label="Modifier ${esc(c.name)}" onclick="editChar(${i})">${ic('modifier')}Modifier</button>
+              <button type="button" class="bouton bouton--danger bouton--petit" data-focus-id="perso-supprimer-${i}" aria-label="Supprimer ${esc(c.name)}…" onclick="deleteChar(${i})">${ic('supprimer')}Supprimer…</button>
+            </span>
+          </li>`;
+        }).join('');
+      }, () => $('btn-add-char'));
     }
 
     function openCharModal() {
       editingCharIndex = -1;
-      document.getElementById('char-modal-title').textContent = 'Nouveau Personnage';
+      $('char-modal-title').textContent = 'Nouveau personnage';
       resetCharForm();
-      document.getElementById('char-modal').classList.add('open');
-      // Show identity tab
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
-      document.querySelector('[data-tab="identity"]').classList.add('active');
-      document.getElementById('tab-identity').classList.add('active');
+      ouvrirModale($('char-modal'), $('char-name'));
     }
 
     function editChar(index) {
       editingCharIndex = index;
       const c = characters[index];
-      document.getElementById('char-modal-title').textContent = `Modifier — ${c.name}`;
+      $('char-modal-title').textContent = `Modifier ${c.name}`;
+      effacerErreur($('char-name'));
+      effacerErreur($('char-color-text'));
 
-      document.getElementById('char-name').value = c.name || '';
-      document.getElementById('char-title').value = c.title || '';
-      document.getElementById('char-icon').value = c.icon || '';
-      document.getElementById('char-color').value = c.color || '#888888';
-      document.getElementById('char-color-text').value = c.color || '#888888';
-      document.getElementById('char-backstory').value = c.backstory || '';
-      document.getElementById('char-special-note').value = c.specialNote || '';
+      $('char-name').value = c.name || '';
+      $('char-title').value = c.title || '';
+      $('char-icon').value = c.icon || '';
+      $('char-color').value = c.color || '#888888';
+      $('char-color-text').value = c.color || '#888888';
+      $('char-backstory').value = c.backstory || '';
+      $('char-special-note').value = c.specialNote || '';
 
       const s = c.stats || {};
-      document.getElementById('stat-pdv').value = s.pointsDeVie || 10;
-      document.getElementById('stat-force').value = s.force || 5;
-      document.getElementById('stat-persuasion').value = s.persuasion || 5;
-      document.getElementById('stat-perception').value = s.perception || 5;
-      document.getElementById('stat-dexterite').value = s.dexterite || 5;
-      document.getElementById('stat-intelligence').value = s.intelligence || 5;
-      document.getElementById('stat-sagesse').value = s.sagesse || 5;
-      document.getElementById('stat-constitution').value = s.constitution || 5;
-      document.getElementById('stat-charisme').value = s.charisme || 5;
+      $('stat-pdv').value = s.pointsDeVie || 10;
+      $('stat-force').value = s.force || 5;
+      $('stat-persuasion').value = s.persuasion || 5;
+      $('stat-perception').value = s.perception || 5;
+      $('stat-dexterite').value = s.dexterite || 5;
+      $('stat-intelligence').value = s.intelligence || 5;
+      $('stat-sagesse').value = s.sagesse || 5;
+      $('stat-constitution').value = s.constitution || 5;
+      $('stat-charisme').value = s.charisme || 5;
 
       renderSkillsList('visible', c.visibleSkills || []);
       renderSkillsList('hidden', c.hiddenSkills || []);
 
-      document.getElementById('char-modal').classList.add('open');
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
-      document.querySelector('[data-tab="identity"]').classList.add('active');
-      document.getElementById('tab-identity').classList.add('active');
+      ouvrirModale($('char-modal'), $('char-name'));
     }
 
     function closeCharModal() {
-      document.getElementById('char-modal').classList.remove('open');
+      fermerModale($('char-modal'));
     }
 
     function resetCharForm() {
-      document.getElementById('char-name').value = '';
-      document.getElementById('char-title').value = '';
-      document.getElementById('char-icon').value = '';
-      document.getElementById('char-color').value = '#8B4513';
-      document.getElementById('char-color-text').value = '#8B4513';
-      document.getElementById('char-backstory').value = '';
-      document.getElementById('char-special-note').value = '';
+      effacerErreur($('char-name'));
+      effacerErreur($('char-color-text'));
+      $('char-name').value = '';
+      $('char-title').value = '';
+      $('char-icon').value = '';
+      $('char-color').value = '#8B4513';
+      $('char-color-text').value = '#8B4513';
+      $('char-backstory').value = '';
+      $('char-special-note').value = '';
       ['pdv','force','persuasion','perception','dexterite','intelligence','sagesse','constitution','charisme'].forEach(s => {
-        document.getElementById(`stat-${s}`).value = s === 'pdv' ? 10 : 5;
+        $(`stat-${s}`).value = s === 'pdv' ? 10 : 5;
       });
       renderSkillsList('visible', []);
       renderSkillsList('hidden', []);
     }
 
     function saveCharacter() {
-      const name = document.getElementById('char-name').value.trim();
-      if (!name) { showToast('Le nom est requis', 'error'); return; }
+      const champNom = $('char-name');
+      const name = champNom.value.trim();
+      if (!name) {
+        signalerErreur(champNom, 'Le nom du personnage est obligatoire.');
+        champNom.focus();
+        return;
+      }
+      effacerErreur(champNom);
 
       const character = {
         id: editingCharIndex >= 0 ? characters[editingCharIndex].id : slugify(name),
         name,
-        title: document.getElementById('char-title').value.trim(),
-        icon: document.getElementById('char-icon').value.trim() || '❓',
-        color: document.getElementById('char-color').value,
-        backstory: document.getElementById('char-backstory').value.trim(),
-        specialNote: document.getElementById('char-special-note').value.trim() || undefined,
+        title: $('char-title').value.trim(),
+        icon: $('char-icon').value.trim() || '❓',
+        color: $('char-color').value,
+        backstory: $('char-backstory').value.trim(),
+        specialNote: $('char-special-note').value.trim() || undefined,
         stats: {
-          pointsDeVie: parseInt(document.getElementById('stat-pdv').value) || 10,
-          force: parseInt(document.getElementById('stat-force').value) || 5,
-          persuasion: parseInt(document.getElementById('stat-persuasion').value) || 5,
-          perception: parseInt(document.getElementById('stat-perception').value) || 5,
-          dexterite: parseInt(document.getElementById('stat-dexterite').value) || 5,
-          intelligence: parseInt(document.getElementById('stat-intelligence').value) || 5,
-          sagesse: parseInt(document.getElementById('stat-sagesse').value) || 5,
-          constitution: parseInt(document.getElementById('stat-constitution').value) || 5,
-          charisme: parseInt(document.getElementById('stat-charisme').value) || 5
+          pointsDeVie: parseInt($('stat-pdv').value) || 10,
+          force: parseInt($('stat-force').value) || 5,
+          persuasion: parseInt($('stat-persuasion').value) || 5,
+          perception: parseInt($('stat-perception').value) || 5,
+          dexterite: parseInt($('stat-dexterite').value) || 5,
+          intelligence: parseInt($('stat-intelligence').value) || 5,
+          sagesse: parseInt($('stat-sagesse').value) || 5,
+          constitution: parseInt($('stat-constitution').value) || 5,
+          charisme: parseInt($('stat-charisme').value) || 5
         },
         visibleSkills: collectSkills('visible'),
         hiddenSkills: collectSkills('hidden')
       };
 
+      const nouveau = editingCharIndex < 0;
       if (editingCharIndex >= 0) {
         characters[editingCharIndex] = character;
       } else {
@@ -551,62 +589,84 @@
 
       closeCharModal();
       renderCharacters();
-      document.getElementById('save-status').textContent = 'Modifications non enregistrées';
+      // Un nouveau personnage : le focus va sur sa ligne (le bouton d'ajout reste juste au-dessus)
+      if (nouveau) document.querySelector(`[data-focus-id="perso-modifier-${characters.length - 1}"]`)?.focus();
+      majStatut('Modifications non enregistrées', 'modifie');
     }
 
     function deleteChar(index) {
-      if (!confirm(`Supprimer "${characters[index].name}" ?`)) return;
-      characters.splice(index, 1);
-      renderCharacters();
-      document.getElementById('save-status').textContent = 'Modifications non enregistrées';
+      const nom = characters[index].name;
+      demanderConfirmation({
+        titre: `Supprimer « ${nom} » ?`,
+        texte: 'Le personnage est retiré de la liste. La suppression devient définitive quand vous enregistrez le roleplay.',
+        action: 'Supprimer le personnage',
+        surConfirmation: () => {
+          characters.splice(index, 1);
+          renderCharacters();
+          const voisin = document.querySelector(`[data-focus-id="perso-supprimer-${Math.min(index, characters.length - 1)}"]`);
+          (voisin || $('btn-add-char')).focus();
+          majStatut('Modifications non enregistrées', 'modifie');
+        }
+      });
     }
 
     // ─── Skills ──────────────────────────────────────
+    function ligneCompetence(type, i, s) {
+      const nom = s?.name || '';
+      return `
+        <div class="competence-edition competence-edition--sans-de" id="${type}-skill-${i}">
+          <input type="text" class="champ champ--petit" placeholder="Nom de la compétence" value="${esc(nom)}" data-type="${type}" data-field="name" data-index="${i}" aria-label="Nom de la compétence">
+          <button type="button" class="bouton bouton--discret bouton--petit bouton--icone skill-remove" aria-label="Retirer ${esc(nom) || 'cette compétence'}" onclick="removeSkill('${type}', ${i})">${ic('retirer')}</button>
+          <input type="text" class="champ champ--petit champ--description" placeholder="Description de la compétence" value="${esc(s?.description || '')}" data-type="${type}" data-field="desc" data-index="${i}" aria-label="Description de la compétence">
+        </div>`;
+    }
+
+    function majVideCompetences(container) {
+      if (container.querySelector('.bloc-competences__vide')) return;
+      const vide = document.createElement('p');
+      vide.className = 'bloc-competences__vide';
+      vide.textContent = container.dataset.vide;
+      container.prepend(vide);
+    }
+
     function renderSkillsList(type, skills) {
-      const container = document.getElementById(`${type}-skills-list`);
-      container.innerHTML = skills.map((s, i) => `
-        <div class="skill-item" id="${type}-skill-${i}">
-          <div class="skill-item-inputs">
-            <input type="text" class="form-input" placeholder="Nom de la compétence" value="${esc(s.name || '')}" data-type="${type}" data-field="name" data-index="${i}">
-            <input type="text" class="form-input" placeholder="Description de la compétence" value="${esc(s.description || '')}" data-type="${type}" data-field="desc" data-index="${i}">
-          </div>
-          <button class="skill-remove" onclick="removeSkill('${type}', ${i})">✕</button>
-        </div>
-      `).join('');
+      const container = $(`${type}-skills-list`);
+      container.innerHTML = skills.map((s, i) => ligneCompetence(type, i, s)).join('');
+      majVideCompetences(container);
     }
 
     function addSkill(type) {
-      const container = document.getElementById(`${type}-skills-list`);
-      const items = container.querySelectorAll('.skill-item');
-      const index = items.length;
-      const div = document.createElement('div');
-      div.className = 'skill-item';
-      div.id = `${type}-skill-${index}`;
-      div.innerHTML = `
-        <div class="skill-item-inputs">
-          <input type="text" class="form-input" placeholder="Nom de la compétence" data-type="${type}" data-field="name" data-index="${index}">
-          <input type="text" class="form-input" placeholder="Description de la compétence" data-type="${type}" data-field="desc" data-index="${index}">
-        </div>
-        <button class="skill-remove" onclick="removeSkill('${type}', ${index})">✕</button>
-      `;
-      container.appendChild(div);
+      const container = $(`${type}-skills-list`);
+      const index = container.querySelectorAll('.competence-edition').length;
+      container.insertAdjacentHTML('beforeend', ligneCompetence(type, index, null));
+      container.lastElementChild.querySelector('[data-field="name"]').focus();
     }
 
     function removeSkill(type, index) {
-      document.getElementById(`${type}-skill-${index}`)?.remove();
+      $(`${type}-skill-${index}`)?.remove();
       // Re-index
-      const container = document.getElementById(`${type}-skills-list`);
-      container.querySelectorAll('.skill-item').forEach((item, i) => {
+      const container = $(`${type}-skills-list`);
+      container.querySelectorAll('.competence-edition').forEach((item, i) => {
         item.id = `${type}-skill-${i}`;
         item.querySelectorAll('[data-index]').forEach(el => el.dataset.index = i);
         item.querySelector('.skill-remove').setAttribute('onclick', `removeSkill('${type}', ${i})`);
       });
+      // Focus : la compétence suivante, sinon la précédente, sinon le bouton d'ajout
+      const restantes = container.querySelectorAll('.competence-edition');
+      const cible = restantes[Math.min(index, restantes.length - 1)];
+      (cible ? cible.querySelector('[data-field="name"]') : container.closest('.bloc-competences').querySelector('.bloc-competences__tete .bouton'))?.focus();
     }
 
+    // Le bouton « Retirer » suit le nom saisi
+    document.querySelectorAll('.competences-liste').forEach(c => c.addEventListener('input', (e) => {
+      if (e.target.dataset.field !== 'name') return;
+      e.target.parentElement.querySelector('.skill-remove')?.setAttribute('aria-label', `Retirer ${e.target.value.trim() || 'cette compétence'}`);
+    }));
+
     function collectSkills(type) {
-      const container = document.getElementById(`${type}-skills-list`);
+      const container = $(`${type}-skills-list`);
       const skills = [];
-      container.querySelectorAll('.skill-item').forEach((item, i) => {
+      container.querySelectorAll('.competence-edition').forEach((item, i) => {
         const name = item.querySelector('[data-field="name"]')?.value?.trim();
         const desc = item.querySelector('[data-field="desc"]')?.value?.trim();
         if (name) {
@@ -618,50 +678,62 @@
 
     // ─── Steps ───────────────────────────────────────
     function renderSteps() {
-      const list = document.getElementById('steps-list');
-      if (scenarioSteps.length === 0) {
-        list.innerHTML = '<p class="text-muted text-sm">Aucune étape définie.</p>';
-        return;
-      }
-      list.innerHTML = scenarioSteps.map((step, i) => `
-        <div class="step-item" id="step-${i}" style="flex-direction:column;align-items:stretch;gap:8px;">
-          <div style="display:flex;align-items:center;gap:8px;">
-            <div class="step-number">${i + 1}</div>
-            <input type="text" class="form-input" value="${esc(step.title)}" placeholder="Titre de l'étape"
-                   oninput="scenarioSteps[${i}].title = this.value" style="flex:1;">
-            <button class="step-remove" onclick="removeStep(${i})">✕</button>
-          </div>
-          <textarea class="form-textarea" rows="2" placeholder="Détails, notes pour le MJ (optionnel)..."
-                    style="margin-left:44px;font-size:0.85rem;resize:vertical;"
-                    oninput="scenarioSteps[${i}].details = this.value">${esc(step.details || '')}</textarea>
-        </div>
-      `).join('');
+      const list = $('steps-list');
+      $('step-count-badge').textContent = scenarioSteps.length;
+      preserverFocus(() => {
+        if (scenarioSteps.length === 0) {
+          list.innerHTML = '<li class="liste-vide">Aucune étape définie.</li>';
+          return;
+        }
+        list.innerHTML = scenarioSteps.map((step, i) => `
+          <li class="etape" id="step-${i}">
+            <span class="etape__numero chiffres" aria-hidden="true">${i + 1}</span>
+            <div class="etape__champs">
+              <input type="text" class="champ" value="${esc(step.title)}" placeholder="Titre de l'étape" aria-label="Titre de l'étape ${i + 1}" data-focus-id="etape-titre-${i}"
+                     oninput="scenarioSteps[${i}].title = this.value">
+              <textarea class="champ" rows="2" placeholder="Détails, notes pour le MJ (facultatif)…" aria-label="Détails de l'étape ${i + 1}" data-focus-id="etape-details-${i}"
+                        oninput="scenarioSteps[${i}].details = this.value">${esc(step.details || '')}</textarea>
+            </div>
+            <button type="button" class="bouton bouton--discret bouton--icone step-remove" aria-label="Retirer l'étape ${i + 1}" data-focus-id="etape-retirer-${i}" onclick="removeStep(${i})">${ic('retirer')}</button>
+          </li>
+        `).join('');
+      }, () => $('btn-add-step'));
     }
 
     function addStep() {
       scenarioSteps.push({ id: 'step_' + Date.now(), title: '', details: '' });
       renderSteps();
-      const inputs = document.querySelectorAll('.step-item input[type="text"]');
+      const inputs = document.querySelectorAll('.etape input[type="text"]');
       inputs[inputs.length - 1]?.focus();
+      marquerModifie();
     }
 
     function removeStep(index) {
       scenarioSteps.splice(index, 1);
       renderSteps();
+      // Le focus passe à l'étape qui prend sa place (ou à la précédente, ou au bouton d'ajout)
+      const voisin = document.querySelector(`[data-focus-id="etape-titre-${Math.min(index, scenarioSteps.length - 1)}"]`);
+      (voisin || $('btn-add-step')).focus();
+      marquerModifie();
     }
 
     // ─── Save ────────────────────────────────────────
+    let enregistrement = false;
     async function saveRoleplay() {
-      const name = document.getElementById('rp-name').value.trim();
+      if (enregistrement) return;
+      const champNom = $('rp-name');
+      const name = champNom.value.trim();
       if (!name) {
-        showToast('Le nom de l\'aventure est requis', 'error');
-        document.querySelector('[data-section="infos"]').click();
-        document.getElementById('rp-name').focus();
+        afficherSection('infos');
+        signalerErreur(champNom, 'Le nom de l\'aventure est obligatoire.');
+        majStatut('Non enregistré : le nom de l\'aventure est obligatoire (section Informations).', 'erreur');
+        champNom.focus();
         return;
       }
+      effacerErreur(champNom);
 
       const stepsFromDom = scenarioSteps.map((step, i) => {
-        const item = document.getElementById(`step-${i}`);
+        const item = $(`step-${i}`);
         const title = item?.querySelector('input[type="text"]')?.value.trim() || step.title || '';
         const details = item?.querySelector('textarea')?.value.trim() || step.details || '';
         return { id: step.id || 'step_' + i, title, details };
@@ -670,13 +742,18 @@
       const roleplay = {
         type: roleplayType,
         name,
-        description: document.getElementById('rp-description').value.trim(),
-        themeColor: document.getElementById('rp-color').value,
-        maxPlayers: parseInt(document.getElementById('rp-max-players').value) || 10,
+        description: $('rp-description').value.trim(),
+        themeColor: $('rp-color').value,
+        maxPlayers: parseInt($('rp-max-players').value) || 10,
         characters,
         scenarioSteps: stepsFromDom
       };
 
+      const bouton = $('btn-save');
+      enregistrement = true;
+      bouton.setAttribute('aria-busy', 'true');
+      bouton.textContent = 'Enregistrement…';
+      majStatut('Enregistrement…', '');
       try {
         const res = roleplaysId
           ? await fetch(`/api/roleplays/${roleplaysId}`, {
@@ -694,6 +771,7 @@
 
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
+          majStatut(`Échec de l'enregistrement : ${err.error || 'erreur du serveur'}. Réessayez.`, 'erreur');
           showToast(err.error || 'Erreur lors de l\'enregistrement', 'error');
           return;
         }
@@ -702,12 +780,74 @@
         roleplaysId = saved.id;
         roleplayCreatedAt = saved.createdAt;
         history.replaceState(null, '', `/editor/${roleplaysId}`);
-        document.getElementById('save-status').textContent = `Enregistré à ${new Date().toLocaleTimeString()}`;
-        showToast('Roleplay enregistré !', 'success');
+        majTitre(name);
+        majStatut(`Enregistré à ${new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`, 'ok');
+        showToast('Roleplay enregistré.', 'success');
       } catch {
+        majStatut('Échec de l\'enregistrement : le serveur ne répond pas. Réessayez.', 'erreur');
         showToast('Impossible de contacter le serveur.', 'error');
+      } finally {
+        enregistrement = false;
+        bouton.removeAttribute('aria-busy');
+        bouton.textContent = 'Enregistrer le roleplay';
       }
     }
+
+    // ─── G6 : modales (piège de focus, Échap, retour du focus) ────
+    const modaleRetour = new Map();
+    function elementsFocalisables(racine) {
+      return [...racine.querySelectorAll('button, a[href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])')].filter(el => !el.disabled && !el.closest('[hidden]') && !el.closest('details:not([open]) > :not(summary)') && el.getClientRects().length);
+    }
+    function ouvrirModale(overlay, focusInitial) {
+      if (!overlay.classList.contains('open')) modaleRetour.set(overlay, document.activeElement);
+      overlay.classList.add('open');
+      overlay.querySelector('.modale__corps').scrollTop = 0;
+      (focusInitial || elementsFocalisables(overlay)[0])?.focus();
+    }
+    function fermerModale(overlay) {
+      overlay.classList.remove('open');
+      const retour = modaleRetour.get(overlay);
+      modaleRetour.delete(overlay);
+      if (retour && estVisible(retour)) { retour.focus(); return; }
+      const cle = cleFocus(retour);
+      const cible = cle && (document.querySelector(`[data-focus-id="${CSS.escape(cle)}"]`) || document.getElementById(cle));
+      if (estVisible(cible)) cible.focus();
+    }
+    document.querySelectorAll('.modal-overlay').forEach(overlay => {
+      overlay.addEventListener('keydown', (e) => {
+        if (e.key !== 'Tab') return;
+        const els = elementsFocalisables(overlay);
+        if (!els.length) return;
+        const premier = els[0], dernier = els[els.length - 1];
+        if (e.shiftKey && document.activeElement === premier) { e.preventDefault(); dernier.focus(); }
+        else if (!e.shiftKey && document.activeElement === dernier) { e.preventDefault(); premier.focus(); }
+      });
+    });
+    // Un clic sur le voile ferme seulement la confirmation (un formulaire ne se perd pas d'un clic à côté)
+    $('confirm-modal').addEventListener('click', (e) => { if (e.target === e.currentTarget) fermerModale(e.currentTarget); });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      const modales = [...document.querySelectorAll('.modal-overlay.open')];
+      const haut = modales[modales.length - 1];
+      if (!haut) return;
+      e.preventDefault();
+      fermerModale(haut);
+    });
+
+    let confirmationEnCours = null;
+    function demanderConfirmation({ titre, texte, action, surConfirmation }) {
+      $('confirm-titre').textContent = titre;
+      $('confirm-texte').textContent = texte;
+      $('confirm-action').textContent = action;
+      confirmationEnCours = surConfirmation;
+      ouvrirModale($('confirm-modal'), $('confirm-annuler'));
+    }
+    $('confirm-action').addEventListener('click', () => {
+      const action = confirmationEnCours;
+      confirmationEnCours = null;
+      fermerModale($('confirm-modal'));
+      if (action) action();
+    });
 
     // ─── Utils ───────────────────────────────────────
     function slugify(str) {
@@ -718,15 +858,23 @@
       return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     }
 
+    // G7 : avis jamais cliquables. Régions permanentes : #toast-container (information),
+    // #avis-alerte (erreurs) ; l'avis visible d'une erreur est masqué aux lecteurs d'écran.
     function showToast(msg, type = 'info') {
-      const c = document.getElementById('toast-container');
+      const c = $('toast-container');
       const t = document.createElement('div');
-      t.className = `toast ${type}`;
-      t.textContent = msg;
+      const erreur = type === 'error';
+      t.className = `avis${erreur ? ' avis--erreur' : ''}`;
+      if (erreur) t.setAttribute('aria-hidden', 'true');
+      t.innerHTML = `${ic(erreur ? 'attention' : (type === 'success' ? 'valide' : 'info'))}<span></span>`;
       c.appendChild(t);
-      setTimeout(() => t.remove(), 3200);
+      const alerte = $('avis-alerte');
+      setTimeout(() => {
+        t.querySelector('span').textContent = msg;
+        if (erreur) alerte.textContent = msg;
+      }, 60);
+      setTimeout(() => { t.remove(); if (erreur && alerte.textContent === msg) alerte.textContent = ''; }, 3260);
     }
-
   </script>
 </body>
 </html>

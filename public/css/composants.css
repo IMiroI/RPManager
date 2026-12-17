@@ -302,6 +302,29 @@ textarea.champ { height: auto; min-height: 88px; padding: var(--espace-proche); 
 .interrupteur:disabled .interrupteur__piste { border-color: var(--filet-fort); background: transparent; }
 .interrupteur:disabled .interrupteur__piste::after { background: var(--texte-inerte); }
 
+/* Case à cocher : réglage enregistré plus tard avec le formulaire (l'interrupteur, lui, agit tout de suite).
+   <label class="case"><input type="checkbox"><span>Libellé</span></label>
+   La case native garde son clavier ; elle prend l'étain poli une fois cochée. */
+.case {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--espace-proche);
+  min-height: var(--hauteur-commande-petite);
+  padding: var(--espace-serre) 0;
+  color: var(--texte);
+  cursor: pointer;
+}
+.case > input[type="checkbox"] {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  accent-color: var(--etain-poli);
+  cursor: pointer;
+}
+.case > span { min-width: 0; overflow-wrap: anywhere; }
+.case:has(input:disabled) { color: var(--texte-inerte); cursor: not-allowed; }
+
 /* ---------------------------------------------------------------------
    4. Onglets (OneShot joueur sous 1024 px seulement ; aucune séance Aventure)
    --------------------------------------------------------------------- */
@@ -1566,12 +1589,15 @@ body:has(> .page-seance:not([hidden])) { overflow: auto; }
      <div class="entete-app__droite">…pseudo, Déconnexion</div></header>
    Le contenu de la page vit dans .page-app__contenu (mesure de lecture).
    --------------------------------------------------------------------- */
+/* Une ligne de 44 px tant qu'elle tient ; à 400 % ou dans un éditeur chargé, elle passe
+   à la ligne au lieu de déborder (Mo2, WCAG 1.4.10). */
 .entete-app {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--espace-bloc);
-  height: var(--hauteur-entete);
-  padding: 0 var(--espace-interne);
+  gap: var(--espace-serre) var(--espace-bloc);
+  min-height: var(--hauteur-entete);
+  padding: var(--espace-serre) var(--espace-interne);
   background: var(--etain-plateau);
   border-bottom: 1px solid var(--filet);
 }
@@ -1585,7 +1611,7 @@ body:has(> .page-seance:not([hidden])) { overflow: auto; }
   text-decoration: none;
 }
 .entete-app__marque:hover { text-decoration: underline; text-underline-offset: 4px; }
-.entete-app__droite { display: flex; align-items: center; gap: var(--espace-proche); margin-left: auto; min-width: 0; }
+.entete-app__droite { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--espace-serre) var(--espace-proche); margin-left: auto; min-width: 0; }
 .entete-app__qui { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--texte-2); }
 
 .page-app__contenu {
