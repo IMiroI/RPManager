@@ -1,7 +1,8 @@
 // ============================================
-// music-gm.js — Onglet Musique du MJ : bibliothèque (dossiers, renommage, imports) + mini-lecteur.
-// Dépend des globales de adventure-gm.html : socket, roleplayId, gmState, esc(), showToast()
-// et de music-sync.js (createMusicSync).
+// music-gm.js — Tiroir Musique du MJ : bibliothèque (dossiers, renommage, imports) + mini-lecteur.
+// Dépend des globales de adventure-gm.html : socket, roleplayId, gmState, esc(), ic(), showToast(),
+// ouvrirModale(), fermerModale(), demanderConfirmation(), majDisponibilite(), onMusiqueChange()
+// et de music-sync.js (createMusicSync). Style : public/css/musique.css (système « Étain », DESIGN.md).
 // ============================================
 (function () {
   const $ = (id) => document.getElementById(id);
@@ -10,11 +11,13 @@
   const MAX_CONSECUTIVE_ERRORS = 3;
 
   let library = { folders: [], tracks: [], limits: {}, youtube: { playlistImport: false } };
+  let libraryError = null;
   let musicState = null;
   let consecutiveErrors = 0;
   let openFolders = new Set(JSON.parse(localStorage.getItem(OPEN_FOLDERS_KEY) || '[]'));
   let dragTrackId = null;
   let seeking = false;
+  let importTab = 'youtube';
 
   const audio = $('gm-stage-audio');
   audio.volume = Number(localStorage.getItem(VOLUME_KEY) ?? 0.7);
@@ -35,81 +38,107 @@
     return data;
   }
 
-  const sourceLabel = (t) => (t.source === 'youtube' ? '▶ YouTube' : '🎧 Fichier');
+  const sourceLabel = (t) => (t.source === 'youtube' ? 'YouTube' : 'Fichier');
+  const pluriel = (n, mot) => `${n} ${mot}${n > 1 ? 's' : ''}`;
+  const isActive = (s) => !!(s && s.track && s.status !== 'stopped');
+
+  // Change l'icône d'un bouton du lecteur (sprite /icones.svg)
+  function setIcon(button, name) {
+    const use = button.querySelector('use');
+    if (use) use.setAttribute('href', `/icones.svg#i-${name}`);
+  }
 
   // ─── Chargement de la bibliothèque ─────────────────
   async function loadLibrary() {
     try {
       library = await api('GET', '/api/music/library');
-      render();
-      updateYoutubeHint();
+      libraryError = null;
     } catch (e) {
-      $('music-library').innerHTML = `<p class="text-muted text-sm">Impossible de charger la bibliothèque (${esc(e.message)}).</p>`;
+      libraryError = e.message;
     }
+    render();
+    updateYoutubeHint();
   }
 
   // ─── Rendu de la bibliothèque ──────────────────────
   function trackHtml(t) {
-    const playing = musicState && musicState.track && musicState.track.id === t.id && musicState.status !== 'stopped';
+    const current = isActive(musicState) && musicState.track.id === t.id;
+    const meta = `${sourceLabel(t)}${t.duration ? `, ${fmt(t.duration)}` : ''}${current ? (musicState.status === 'paused' ? ', en pause' : ', en cours') : ''}`;
     return `
-      <div class="music-track${playing ? ' playing' : ''}" draggable="true" data-track="${t.id}">
-        <button class="music-icon-btn" data-act="play" title="Lire">${playing && musicState.status === 'playing' ? '🔊' : '▶'}</button>
-        <div class="music-track-info" data-act="play">
-          <div class="music-track-title" title="${esc(t.title)}">${esc(t.title)}</div>
-          <div class="music-track-meta">${sourceLabel(t)}${t.duration ? ` · ${fmt(t.duration)}` : ''}</div>
-        </div>
-        <div class="music-track-actions">
-          <button class="music-icon-btn" data-act="rename-track" title="Renommer">✏</button>
-          <button class="music-icon-btn" data-act="move-track" title="Déplacer dans un dossier">📁</button>
-          <button class="music-icon-btn danger" data-act="delete-track" title="Supprimer">🗑</button>
-        </div>
-      </div>`;
+      <li class="musique-piste" draggable="true" data-track="${t.id}"${current ? ' aria-current="true"' : ''}>
+        <button type="button" class="musique-piste__lancer" data-act="play" data-focus-id="piste-${t.id}" data-exige="seance" data-explication="expl-musique" aria-label="Lancer « ${esc(t.title)} » pour tous, ${esc(meta)}">
+          ${ic(current && musicState.status === 'playing' ? 'volume' : 'lecture', 'icone--petite')}
+          <span class="musique-piste__texte">
+            <span class="musique-piste__titre" title="${esc(t.title)}">${esc(t.title)}</span>
+            <span class="musique-piste__meta" aria-hidden="true">${esc(meta)}</span>
+          </span>
+        </button>
+        <span class="musique-piste__actions">
+          <button type="button" class="bouton bouton--discret bouton--icone bouton--petit" data-act="rename-track" data-focus-id="renommer-${t.id}" aria-label="Renommer « ${esc(t.title)} »">${ic('modifier', 'icone--petite')}</button>
+          <button type="button" class="bouton bouton--discret bouton--icone bouton--petit" data-act="move-track" data-focus-id="deplacer-${t.id}" aria-label="Ranger « ${esc(t.title)} » dans un dossier">${ic('dossier', 'icone--petite')}</button>
+          <button type="button" class="bouton bouton--discret bouton--icone bouton--petit" data-act="delete-track" data-focus-id="supprimer-${t.id}" aria-label="Supprimer « ${esc(t.title)} »…">${ic('supprimer', 'icone--petite')}</button>
+        </span>
+      </li>`;
   }
 
   function folderHtml({ id, name, tracks, isRoot, forceOpen }) {
     const open = forceOpen || isRoot || openFolders.has(id);
-    const dropAttr = `data-drop="${isRoot ? '' : id}"`;
+    const label = isRoot ? 'Sans dossier' : name;
+    const bodyId = `musique-dossier-${isRoot ? 'racine' : id}`;
+    const toggle = isRoot
+      ? `<span class="musique-dossier__bascule musique-dossier__bascule--racine"><span class="musique-dossier__nom">Sans dossier</span><span class="musique-dossier__compte chiffres">${tracks.length}</span></span>`
+      : `<button type="button" class="musique-dossier__bascule" data-act="toggle-folder" data-focus-id="dossier-${id}" aria-expanded="${open}" aria-controls="${bodyId}">
+          ${ic('chevron', 'icone--petite')}<span class="musique-dossier__nom" title="${esc(name)}">${esc(name)}</span><span class="musique-dossier__compte chiffres"><span class="lecteur-seul">, </span>${pluriel(tracks.length, 'musique')}</span>
+        </button>`;
     return `
-      <div class="music-folder" data-folder="${isRoot ? '' : id}">
-        <div class="music-folder-head" ${dropAttr}>
-          ${isRoot ? '' : `<button class="music-icon-btn" data-act="toggle-folder" title="${open ? 'Replier' : 'Déplier'}">${open ? '▾' : '▸'}</button>`}
-          <span class="music-folder-name" ${isRoot ? '' : 'data-act="toggle-folder"'}>${isRoot ? 'Sans dossier' : esc(name)}</span>
-          <span class="music-count">${tracks.length}</span>
-          <button class="music-icon-btn" data-act="random-folder" title="Jouer au hasard dans ce dossier"${tracks.length ? '' : ' disabled'}>🎲</button>
-          ${isRoot ? '' : `<button class="music-icon-btn" data-act="rename-folder" title="Renommer le dossier">✏</button>
-          <button class="music-icon-btn danger" data-act="delete-folder" title="Supprimer le dossier">🗑</button>`}
+      <div class="musique-dossier" data-folder="${isRoot ? '' : id}">
+        <div class="musique-dossier__tete" data-drop="${isRoot ? '' : id}">
+          ${toggle}
+          <span class="musique-dossier__actions">
+            <button type="button" class="bouton bouton--discret bouton--icone bouton--petit" data-act="random-folder" data-focus-id="hasard-${isRoot ? 'racine' : id}" data-exige="seance" data-explication="expl-musique" aria-label="Jouer « ${esc(label)} » au hasard pour tous"${tracks.length ? '' : ' disabled'}>${ic('aleatoire', 'icone--petite')}</button>
+            ${isRoot ? '' : `
+            <button type="button" class="bouton bouton--discret bouton--icone bouton--petit" data-act="rename-folder" data-focus-id="renommer-dossier-${id}" aria-label="Renommer le dossier « ${esc(name)} »">${ic('modifier', 'icone--petite')}</button>
+            <button type="button" class="bouton bouton--discret bouton--icone bouton--petit" data-act="delete-folder" data-focus-id="supprimer-dossier-${id}" aria-label="Supprimer le dossier « ${esc(name)} »…">${ic('supprimer', 'icone--petite')}</button>`}
+          </span>
         </div>
-        ${open ? `<div class="music-folder-body">${tracks.length ? tracks.map(trackHtml).join('') : '<p class="text-muted text-sm music-empty">Vide — glissez des musiques ici.</p>'}</div>` : ''}
+        ${open ? `<ul class="liste musique-dossier__corps" id="${bodyId}">${tracks.length ? tracks.map(trackHtml).join('') : '<li class="musique-dossier__vide">Vide : glissez des musiques sur le nom du dossier.</li>'}</ul>` : ''}
       </div>`;
   }
 
   function render() {
     const root = $('music-library');
+    if (libraryError) {
+      root.innerHTML = `<div class="etat-vide"><span class="etat-vide__titre">Bibliothèque indisponible.</span><span>${esc(libraryError)}</span><button type="button" class="bouton bouton--petit" data-act="reload">${ic('recharger', 'icone--petite')}Réessayer</button></div>`;
+      return;
+    }
     const q = ($('music-search').value || '').trim().toLowerCase();
     const matches = (t) => !q || t.title.toLowerCase().includes(q);
 
-    const groups = library.folders.map(f => ({ id: f.id, name: f.name, tracks: library.tracks.filter(t => t.folder === f.id && matches(t)) }));
-    const rootTracks = library.tracks.filter(t => !t.folder && matches(t));
-
     if (!library.tracks.length && !library.folders.length) {
-      root.innerHTML = `<div class="music-welcome">
-        <p>Votre bibliothèque est vide.</p>
-        <p class="text-muted text-sm">Ajoutez des pistes depuis YouTube (vidéo ou playlist) ou depuis vos fichiers avec « + Piste », puis rangez-les dans des dossiers par ambiance : <em>épique</em>, <em>triste</em>, <em>taverne</em>…<br>Elle est conservée pour toutes vos aventures.</p>
+      root.innerHTML = `<div class="etat-vide">
+        <span class="etat-vide__titre">Votre bibliothèque est vide.</span>
+        <span>Ajoutez des pistes depuis YouTube (vidéo ou playlist) ou depuis vos fichiers, puis rangez-les dans des dossiers par ambiance : épique, triste, taverne… Elle vous suit dans toutes vos aventures.</span>
       </div>`;
       return;
     }
 
+    const groups = library.folders.map(f => ({ id: f.id, name: f.name, tracks: library.tracks.filter(t => t.folder === f.id && matches(t)) }));
+    const rootTracks = library.tracks.filter(t => !t.folder && matches(t));
     const parts = groups
       .filter(g => !q || g.tracks.length)
       .map(g => folderHtml({ ...g, forceOpen: !!q }));
     if (rootTracks.length || !q) parts.push(folderHtml({ id: '', name: '', tracks: rootTracks, isRoot: true }));
-    root.innerHTML = parts.join('') || '<p class="text-muted text-sm">Aucune musique ne correspond.</p>';
+    root.innerHTML = parts.join('') || `<div class="etat-vide"><span>Aucune musique ne correspond à « ${esc(q)} ».</span></div>`;
+    majDisponibilite();
   }
+
+  // Redessine sans perdre le focus clavier (preserverFocus suit les data-focus-id)
+  function rerender() { preserverFocus(render); }
 
   // ─── Actions (délégation d'événements) ─────────────
   function requireLive() {
     if (gmState && gmState.isLive) return true;
-    showToast('Ouvrez la séance pour lancer une musique.', 'info');
+    showToast('Ouvrez la séance pour lancer une musique.', 'info', 'musique');
     return false;
   }
 
@@ -117,14 +146,15 @@
     localStorage.setItem(OPEN_FOLDERS_KEY, JSON.stringify([...openFolders]));
   }
 
-  function startInlineRename(container, selector, currentValue, onSave) {
+  function startInlineRename(container, selector, currentValue, label, onSave) {
     const el = container.querySelector(selector);
     if (!el) return;
     const input = document.createElement('input');
     input.type = 'text';
-    input.className = 'form-input music-rename-input';
+    input.className = 'champ champ--petit musique-renommer';
     input.value = currentValue;
     input.maxLength = 120;
+    input.setAttribute('aria-label', label);
     el.replaceWith(input);
     input.focus();
     input.select();
@@ -134,32 +164,38 @@
       done = true;
       const value = input.value.trim();
       if (save && value && value !== currentValue) {
-        try { await onSave(value); } catch (e) { showToast(e.message, 'error'); }
+        try { await onSave(value); showToast('Renommé.', 'success'); } catch (e) { showToast(e.message, 'error'); }
       }
       await loadLibrary();
     };
     input.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Enter') finish(true);
-      if (ev.key === 'Escape') finish(false);
+      if (ev.key === 'Enter') { ev.preventDefault(); finish(true); }
+      // Échap annule le renommage sans fermer le tiroir
+      if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); finish(false); }
     });
     input.addEventListener('blur', () => finish(true));
     input.addEventListener('click', (ev) => ev.stopPropagation());
   }
 
   function showMoveSelect(trackEl, track) {
+    const wrap = document.createElement('span');
+    wrap.className = 'selecteur musique-deplacer';
     const select = document.createElement('select');
-    select.className = 'form-input music-move-select';
-    select.innerHTML = `<option value="">Sans dossier</option>` + library.folders.map(f => `<option value="${f.id}">${esc(f.name)}</option>`).join('');
+    select.className = 'champ champ--petit';
+    select.setAttribute('aria-label', `Dossier de « ${track.title} »`);
+    select.innerHTML = '<option value="">Sans dossier</option>' + library.folders.map(f => `<option value="${f.id}">${esc(f.name)}</option>`).join('');
     select.value = track.folder || '';
-    const actions = trackEl.querySelector('.music-track-actions');
-    actions.replaceChildren(select);
+    wrap.appendChild(select);
+    trackEl.querySelector('.musique-piste__actions').replaceChildren(wrap);
     select.focus();
     select.addEventListener('change', async () => {
       try { await api('PUT', `/api/music/tracks/${track.id}`, { folder: select.value || null }); }
       catch (e) { showToast(e.message, 'error'); }
+      if (select.value) { openFolders.add(select.value); persistOpenFolders(); }
       await loadLibrary();
     });
-    select.addEventListener('blur', () => setTimeout(render, 150));
+    select.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); rerender(); } });
+    select.addEventListener('blur', () => setTimeout(rerender, 150));
   }
 
   $('music-library').addEventListener('click', async (ev) => {
@@ -172,36 +208,56 @@
     const folderId = folderEl ? folderEl.dataset.folder : '';
     const folder = folderId ? library.folders.find(f => f.id === folderId) : null;
 
-    if (act === 'play' && track) {
+    if (act === 'reload') {
+      loadLibrary();
+    } else if (act === 'play' && track) {
       if (!requireLive()) return;
       consecutiveErrors = 0;
       socket.emit('adv:gm:music:play', { roleplayId, trackId: track.id });
     } else if (act === 'toggle-folder' && folder) {
       if (openFolders.has(folder.id)) openFolders.delete(folder.id); else openFolders.add(folder.id);
       persistOpenFolders();
-      render();
+      rerender();
     } else if (act === 'random-folder') {
       if (!requireLive()) return;
       consecutiveErrors = 0;
       socket.emit('adv:gm:music:playFolder', { roleplayId, folderId: folderId || null });
     } else if (act === 'rename-track' && track) {
-      startInlineRename(trackEl, '.music-track-title', track.title, (title) => api('PUT', `/api/music/tracks/${track.id}`, { title }));
+      startInlineRename(trackEl, '.musique-piste__lancer', track.title, `Nouveau nom de « ${track.title} »`,
+        (title) => api('PUT', `/api/music/tracks/${track.id}`, { title }));
     } else if (act === 'rename-folder' && folder) {
-      startInlineRename(folderEl, '.music-folder-name', folder.name, (name) => api('PUT', `/api/music/folders/${folder.id}`, { name }));
+      startInlineRename(folderEl, '.musique-dossier__bascule', folder.name, `Nouveau nom du dossier « ${folder.name} »`,
+        (name) => api('PUT', `/api/music/folders/${folder.id}`, { name }));
     } else if (act === 'move-track' && track) {
       showMoveSelect(trackEl, track);
     } else if (act === 'delete-track' && track) {
-      if (!confirm(`Supprimer « ${track.title} » de votre bibliothèque ?`)) return;
-      try { await api('DELETE', `/api/music/tracks/${track.id}`); } catch (e) { showToast(e.message, 'error'); }
-      await loadLibrary();
+      demanderConfirmation({
+        titre: `Supprimer « ${track.title} » ?`,
+        texte: 'La musique est retirée de votre bibliothèque, pour toutes vos aventures. Si elle joue en ce moment, elle va jusqu\'au bout.',
+        action: 'Supprimer la musique',
+        danger: true,
+        surConfirmation: async () => {
+          try { await api('DELETE', `/api/music/tracks/${track.id}`); showToast('Musique supprimée.', 'success'); } catch (e) { showToast(e.message, 'error'); }
+          await loadLibrary();
+        }
+      });
     } else if (act === 'delete-folder' && folder) {
       // Supprimer un dossier ne supprime jamais ses musiques : elles retournent dans « Sans dossier ».
       const count = library.tracks.filter(t => t.folder === folder.id).length;
-      const detail = count ? `\nSes ${count} musique${count > 1 ? 's' : ''} ser${count > 1 ? 'ont' : 'a'} conservée${count > 1 ? 's' : ''} dans « Sans dossier ».` : '';
-      if (!confirm(`Supprimer le dossier « ${folder.name} » ?${detail}`)) return;
-      try { await api('DELETE', `/api/music/folders/${folder.id}`); } catch (e) { showToast(e.message, 'error'); }
-      openFolders.delete(folder.id);
-      await loadLibrary();
+      demanderConfirmation({
+        titre: `Supprimer le dossier « ${folder.name} » ?`,
+        texte: count
+          ? `Ses ${pluriel(count, 'musique')} ${count > 1 ? 'sont conservées' : 'est conservée'} dans « Sans dossier ».`
+          : 'Le dossier est vide.',
+        action: 'Supprimer le dossier',
+        danger: true,
+        surConfirmation: async () => {
+          try { await api('DELETE', `/api/music/folders/${folder.id}`); } catch (e) { showToast(e.message, 'error'); }
+          openFolders.delete(folder.id);
+          persistOpenFolders();
+          await loadLibrary();
+        }
+      });
     }
   });
 
@@ -215,17 +271,17 @@
   });
   $('music-library').addEventListener('dragend', () => {
     dragTrackId = null;
-    document.querySelectorAll('.music-folder-head.drop-target').forEach(el => el.classList.remove('drop-target'));
+    document.querySelectorAll('.musique-dossier__tete.est-cible').forEach(el => el.classList.remove('est-cible'));
   });
   $('music-library').addEventListener('dragover', (ev) => {
     const head = ev.target.closest && ev.target.closest('[data-drop]');
     if (!head || !dragTrackId) return;
     ev.preventDefault();
-    head.classList.add('drop-target');
+    head.classList.add('est-cible');
   });
   $('music-library').addEventListener('dragleave', (ev) => {
     const head = ev.target.closest && ev.target.closest('[data-drop]');
-    if (head) head.classList.remove('drop-target');
+    if (head && !head.contains(ev.relatedTarget)) head.classList.remove('est-cible');
   });
   $('music-library').addEventListener('drop', async (ev) => {
     const head = ev.target.closest && ev.target.closest('[data-drop]');
@@ -241,21 +297,35 @@
 
   $('music-search').addEventListener('input', render);
 
-  // ─── Création de dossier ───────────────────────────
-  async function createFolder() {
-    const name = prompt('Nom du dossier (ex : Épique, Triste, Taverne…)');
-    if (!name || !name.trim()) return;
+  // ─── Création de dossier (modale) ──────────────────
+  function createFolder() {
+    $('music-folder-name').value = '';
+    ouvrirModale($('music-folder-modal'), $('music-folder-name'));
+  }
+
+  $('music-folder-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const name = $('music-folder-name').value.trim();
+    if (!name) return;
+    const submit = ev.submitter || $('music-folder-form').querySelector('[type="submit"]');
+    submit.setAttribute('aria-busy', 'true');
     try {
       const folder = await api('POST', '/api/music/folders', { name });
       openFolders.add(folder.id);
       persistOpenFolders();
+      fermerModale($('music-folder-modal'));
+      showToast(`Dossier « ${name} » créé.`, 'success');
       await loadLibrary();
-    } catch (e) { showToast(e.message, 'error'); }
-  }
+    } catch (e) {
+      showToast(e.message, 'error');
+    } finally {
+      submit.removeAttribute('aria-busy');
+    }
+  });
 
   // ─── Modale d'import ───────────────────────────────
   function folderOptions(selected) {
-    return `<option value="">Sans dossier</option>` + library.folders.map(f => `<option value="${f.id}"${f.id === selected ? ' selected' : ''}>${esc(f.name)}</option>`).join('');
+    return '<option value="">Sans dossier</option>' + library.folders.map(f => `<option value="${f.id}"${f.id === selected ? ' selected' : ''}>${esc(f.name)}</option>`).join('');
   }
 
   function openImport(tab) {
@@ -267,21 +337,23 @@
     $('import-file-input').value = '';
     setImportTab(tab || 'youtube');
     onYoutubeUrlInput();
-    $('music-import-modal').classList.add('open');
-    if ((tab || 'youtube') === 'youtube') $('import-yt-url').focus();
+    ouvrirModale($('music-import-modal'), importTab === 'youtube' ? $('import-yt-url') : $('import-file-input'));
   }
 
   function setImportTab(tab) {
-    document.querySelectorAll('#music-import-modal [data-import-tab]').forEach(b => b.classList.toggle('active', b.dataset.importTab === tab));
-    $('import-pane-youtube').style.display = tab === 'youtube' ? '' : 'none';
-    $('import-pane-file').style.display = tab === 'file' ? '' : 'none';
+    importTab = tab;
+    document.querySelectorAll('#music-import-modal [data-import-tab]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.importTab === tab)));
+    $('import-pane-youtube').hidden = tab !== 'youtube';
+    $('import-pane-file').hidden = tab !== 'file';
+    $('import-yt-submit').hidden = tab !== 'youtube';
+    $('import-file-submit').hidden = tab !== 'file';
   }
 
-  function closeImport() { $('music-import-modal').classList.remove('open'); }
+  function closeImport() { fermerModale($('music-import-modal')); }
 
   function updateYoutubeHint() {
     const hint = $('import-yt-no-api');
-    if (hint) hint.style.display = library.youtube.playlistImport ? 'none' : '';
+    if (hint) hint.hidden = !!library.youtube.playlistImport;
   }
 
   // Détecte ce que contient le lien collé, pour n'afficher que les options utiles
@@ -293,16 +365,17 @@
       hasList = !!u.searchParams.get('list');
       hasVideo = !!u.searchParams.get('v') || /(^|\.)youtu\.be$/.test(u.hostname) || /^\/(shorts|embed|live)\//.test(u.pathname);
     } catch { /* lien en cours de saisie */ }
-    $('import-yt-both').style.display = hasVideo && hasList ? '' : 'none';
-    $('import-yt-newfolder-row').style.display = hasList && (!hasVideo || $('import-yt-playlist').checked) ? '' : 'none';
-    $('import-yt-playlist-hint').style.display = hasList && !library.youtube.playlistImport ? '' : 'none';
+    $('import-yt-both').hidden = !(hasVideo && hasList);
+    $('import-yt-newfolder-row').hidden = !(hasList && (!hasVideo || $('import-yt-playlist').checked));
+    $('import-yt-playlist-hint').hidden = !(hasList && !library.youtube.playlistImport);
   }
 
   async function submitYoutube() {
     const url = $('import-yt-url').value.trim();
-    if (!url) return showToast('Collez un lien YouTube.', 'error');
+    if (!url) { showToast('Collez un lien YouTube.', 'error'); $('import-yt-url').focus(); return; }
     const submit = $('import-yt-submit');
-    submit.disabled = true;
+    if (submit.getAttribute('aria-busy') === 'true') return;
+    submit.setAttribute('aria-busy', 'true');
     submit.textContent = 'Import en cours…';
     try {
       const result = await api('POST', '/api/music/import/youtube', {
@@ -312,43 +385,44 @@
         newFolder: $('import-yt-newfolder').checked
       });
       const n = result.added.length;
-      let msg = n ? `${n} musique${n > 1 ? 's' : ''} ajoutée${n > 1 ? 's' : ''}` : 'Rien de nouveau à ajouter';
+      let msg = n ? `${pluriel(n, 'musique')} ajoutée${n > 1 ? 's' : ''}` : 'Rien de nouveau à ajouter';
       if (result.skipped) msg += ` (${result.skipped} déjà présente${result.skipped > 1 ? 's' : ''})`;
-      if (result.truncated) msg += ' — playlist tronquée aux 200 premières vidéos';
-      showToast(msg, n ? 'success' : 'info');
+      if (result.truncated) msg += ', playlist limitée aux 200 premières vidéos';
+      showToast(`${msg}.`, n ? 'success' : 'info');
       if (result.folder) { openFolders.add(result.folder.id); persistOpenFolders(); }
       closeImport();
       await loadLibrary();
     } catch (e) {
       showToast(e.message, 'error');
     } finally {
-      submit.disabled = false;
+      submit.removeAttribute('aria-busy');
       submit.textContent = 'Importer';
     }
   }
 
   async function submitFiles() {
     const files = [...$('import-file-input').files];
-    if (!files.length) return showToast('Choisissez au moins un fichier.', 'error');
+    if (!files.length) { showToast('Choisissez au moins un fichier.', 'error'); $('import-file-input').focus(); return; }
     const folderId = $('import-file-folder').value;
     const submit = $('import-file-submit');
-    submit.disabled = true;
+    if (submit.getAttribute('aria-busy') === 'true') return;
+    submit.setAttribute('aria-busy', 'true');
     let ok = 0;
     for (let i = 0; i < files.length; i++) {
-      submit.textContent = `Envoi ${i + 1}/${files.length}…`;
+      submit.textContent = `Envoi ${i + 1} sur ${files.length}…`;
       const form = new FormData();
       if (folderId) form.append('folderId', folderId);
       form.append('file', files[i]);
       try {
         const res = await fetch('/api/music/import/file', { method: 'POST', body: form });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(`${files[i].name} : ${data.error || 'échec'}`);
+        if (!res.ok) throw new Error(`${files[i].name} : ${data.error || 'échec de l\'envoi'}`);
         ok++;
       } catch (e) { showToast(e.message, 'error'); }
     }
-    submit.disabled = false;
+    submit.removeAttribute('aria-busy');
     submit.textContent = 'Importer';
-    if (ok) showToast(`${ok} fichier${ok > 1 ? 's' : ''} ajouté${ok > 1 ? 's' : ''}`, 'success');
+    if (ok) showToast(`${pluriel(ok, 'fichier')} ajouté${ok > 1 ? 's' : ''}.`, 'success');
     closeImport();
     await loadLibrary();
   }
@@ -358,11 +432,13 @@
     onState: (state) => {
       // Le serveur renvoie l'état de lecture à chaque événement de la séance : on ne redessine la liste
       // que si la piste ou le statut a changé, et jamais pendant qu'on saisit un nom (ça le détruirait).
-      const changed = !musicState || musicState.status !== state.status || musicState.track?.id !== state.track?.id;
+      const changed = !musicState || musicState.status !== state.status || musicState.track?.id !== state.track?.id || musicState.loading !== state.loading;
       musicState = state;
       renderPlayer();
-      const editing = document.activeElement && document.activeElement.closest && document.activeElement.closest('#music-library');
-      if (changed && !editing) render();
+      if (!changed) return;
+      const editing = document.activeElement && document.activeElement.closest && document.activeElement.closest('#music-library input, #music-library select');
+      if (!editing) rerender();
+      if (typeof window.onMusiqueChange === 'function') window.onMusiqueChange(state);
     },
     onMetadata: (duration, trackId) => {
       // Durée découverte à la lecture (fichiers uploadés, vidéos importées une à une) : on la mémorise.
@@ -373,8 +449,8 @@
       }
       consecutiveErrors = 0;
     },
-    onBlocked: () => showToast('Le navigateur bloque le son : cliquez sur ▶ dans le lecteur.', 'info'),
-    onError: (err, trackId) => {
+    onBlocked: () => showToast('Le navigateur bloque le son : appuyez sur Lecture dans le tiroir Musique.', 'info', 'musique'),
+    onError: () => {
       consecutiveErrors++;
       showToast('Cette musique n\'a pas pu être lue.', 'error');
       // Une piste morte au milieu d'un dossier ne doit pas figer l'ambiance : on passe à la suivante,
@@ -397,35 +473,40 @@
     const seek = $('mp-seek');
     seek.max = duration || 100;
     seek.value = audio.currentTime;
+    seek.setAttribute('aria-valuetext', `${fmt(audio.currentTime)} sur ${duration ? fmt(duration) : 'durée inconnue'}`);
   });
 
   // ─── Mini-lecteur ──────────────────────────────────
   function renderPlayer() {
     const s = musicState;
-    const active = s && s.track && s.status !== 'stopped';
+    const active = isActive(s);
     $('mp-title').textContent = active ? s.track.title : 'Aucune musique en cours';
+    $('mp-title').title = active ? s.track.title : '';
     $('mp-sub').textContent = active && s.loading
-      ? '⏳ Préparation de la vidéo… (quelques secondes la première fois)'
+      ? 'Préparation de la vidéo… (quelques secondes la première fois)'
       : active
-      ? `${s.source?.folderName ? `${s.source.folderName} · ` : ''}${s.index + 1}/${s.queueLength}${s.shuffle ? ' · aléatoire' : ''}`
-      : 'Choisissez une musique ou 🎲 un dossier';
-    $('mp-play').textContent = s && s.status === 'playing' ? '⏸' : '▶';
-    $('mp-shuffle').classList.toggle('on', !!(s && s.shuffle));
+      ? `${s.source?.folderName ? `${s.source.folderName}, ` : ''}${s.index + 1} sur ${s.queueLength}${s.shuffle ? ', aléatoire' : ''}${s.status === 'paused' ? ', en pause' : ''}`
+      : 'Choisissez une musique, ou un dossier au hasard.';
+    const playing = !!(s && s.status === 'playing');
+    setIcon($('mp-play'), playing ? 'pause' : 'lecture');
+    $('mp-play').setAttribute('aria-label', playing ? 'Pause' : 'Lecture');
+    $('mp-shuffle').setAttribute('aria-pressed', String(!!(s && s.shuffle)));
     const loop = s ? s.loop : 'off';
-    $('mp-loop').textContent = loop === 'one' ? '🔂' : '🔁';
-    $('mp-loop').classList.toggle('on', loop !== 'off');
-    $('mp-loop').title = { off: 'Boucle : désactivée', all: 'Boucle : tout le dossier', one: 'Boucle : cette musique' }[loop];
-    $('music-player').classList.toggle('idle', !active);
+    setIcon($('mp-loop'), loop === 'one' ? 'boucle-une' : 'boucle');
+    $('mp-loop').setAttribute('aria-pressed', String(loop !== 'off'));
+    $('mp-loop').setAttribute('aria-label', { off: 'Boucle : désactivée', all: 'Boucle : tout le dossier', one: 'Boucle : cette musique' }[loop]);
+    $('music-player').classList.toggle('est-inactif', !active);
     if (!active) {
       $('mp-time').textContent = '0:00';
       $('mp-duration').textContent = '--:--';
       $('mp-seek').value = 0;
+      $('mp-seek').removeAttribute('aria-valuetext');
     }
   }
 
   $('mp-play').addEventListener('click', () => {
     const s = musicState;
-    if (!s || s.status === 'stopped') return showToast('Choisissez d\'abord une musique dans la liste.', 'info');
+    if (!isActive(s)) return showToast('Choisissez d\'abord une musique dans la bibliothèque.', 'info', 'musique');
     if (!requireLive()) return;
     // Un clic ici est aussi le geste qui débloque l'autoplay du navigateur.
     if (s.status === 'playing') socket.emit('adv:gm:music:pause', { roleplayId });
@@ -457,17 +538,17 @@
   // ─── Intégration avec la page ──────────────────────
   socket.on('adv:music:state', (state) => sync.apply(state));
 
-  $('music-import-modal').addEventListener('click', (ev) => { if (ev.target.id === 'music-import-modal') closeImport(); });
   document.querySelectorAll('#music-import-modal [data-import-tab]').forEach(b => b.addEventListener('click', () => setImportTab(b.dataset.importTab)));
   $('import-yt-url').addEventListener('input', onYoutubeUrlInput);
   $('import-yt-playlist').addEventListener('change', onYoutubeUrlInput);
-  $('import-yt-url').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') submitYoutube(); });
+  $('import-yt-url').addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); submitYoutube(); } });
   $('import-yt-submit').addEventListener('click', submitYoutube);
   $('import-file-submit').addEventListener('click', submitFiles);
 
   // Exposé pour les attributs onclick du HTML et pour adventure-gm.html
   window.musicUI = {
     openImport, closeImport, createFolder,
+    getState: () => musicState,
     // appelé à chaque 'adv:gm:state' : état de lecture initial (reconnexion, rechargement de page)
     onGmState: (state) => { if (state && state.music) sync.apply(state.music); },
     playLegacy: (mediaId) => { if (requireLive()) socket.emit('adv:gm:playMusic', { roleplayId, mediaId }); }

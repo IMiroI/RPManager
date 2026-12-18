@@ -1,0 +1,146 @@
+/* =====================================================================
+   seance-mj.css — séance Aventure côté MJ (public/adventure-gm.html)
+   Seulement ce qui est propre au MJ : rail et tiroirs, bande « À la table »,
+   contenus des tiroirs, initiative pilotable. Le gabarit de séance (en-tête,
+   carte, fiche, colonne, zoom 200 %) est commun avec la séance joueur et vit
+   dans composants.css (§ 15 ter). Aucune valeur brute hors des dimensions
+   propres à l'écran (03-structure.md §3.1).
+   ===================================================================== */
+
+/* ---------- Gabarit : rail, tiroirs, bande « À la table » ---------- */
+.seance-mj .seance { --bas-panneaux: var(--hauteur-table); }
+.seance > .coulisses { flex-shrink: 0; }
+.seance > .tiroir { left: var(--largeur-coulisses); }
+.seance[data-tiroir] { --masque-gauche: var(--largeur-tiroir); }
+
+/* L'en-tête tient à 1366 px : le champ « Ouvrir une fiche » cède la place */
+.seance-mj .ouvrir-fiche { flex: 0 1 280px; min-width: 180px; }
+
+@media (max-width: 1023.98px) {
+  .seance-mj .ouvrir-fiche { flex: 1 1 200px; }
+  .seance > .tiroir { width: min(var(--largeur-tiroir), calc(100% - var(--largeur-coulisses))); }
+  .seance-mj .seance > .fiche { width: min(var(--largeur-colonne), calc(100% - var(--largeur-coulisses))); }
+}
+
+.scene__carte.cadre-invisible::after { z-index: 4; }
+
+/* Bande « À la table » : les puces défilent, la fin reste visible */
+.seance-mj .a-la-table { flex-shrink: 0; overflow: hidden; }
+.a-la-table__puces {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-proche);
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.puce-groupe { display: inline-flex; align-items: center; gap: var(--espace-serre); flex-shrink: 0; }
+.puce-joueur__nom { max-width: 14ch; overflow: hidden; text-overflow: ellipsis; }
+.a-la-table__vide { color: var(--texte-2); white-space: nowrap; }
+.a-la-table__musique { display: inline-flex; align-items: center; gap: var(--espace-proche); max-width: 260px; }
+.a-la-table__musique-titre { overflow: hidden; text-overflow: ellipsis; }
+.a-la-table__trait { width: 1px; height: 20px; background: var(--filet); }
+
+/* ---------- Tiroirs : contenus ---------- */
+.ligne-bouton {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  font: inherit;
+}
+.liste__ligne > .ligne-bouton__principal {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-proche);
+  flex: 1;
+  min-width: 0;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.liste__ligne--double { cursor: default; }
+.tiroir-section + .tiroir-section { margin-top: var(--espace-section); }
+.tiroir-section__titre {
+  margin-bottom: var(--espace-proche);
+  font-family: var(--police-noms);
+  font-size: var(--taille-bloc);
+  font-weight: var(--graisse-forte);
+  line-height: var(--interligne-serre);
+  overflow-wrap: anywhere;
+}
+.tiroir-section__sous-titre { margin-top: var(--espace-section); }
+.tiroir-section__actions { display: flex; flex-direction: column; align-items: stretch; gap: var(--espace-proche); margin-top: var(--espace-interne); }
+.tiroir-section__actions .bouton { justify-content: flex-start; }
+.tiroir__corps .champ + .liste,
+.tiroir__corps .champ + .vignettes { margin-top: var(--espace-interne); }
+.tiroir__pied .bouton { width: 100%; justify-content: flex-start; }
+.tiroir__fermee {
+  display: flex;
+  gap: var(--espace-proche);
+  margin-bottom: var(--espace-interne);
+  padding: var(--espace-proche) var(--espace-interne);
+  border-radius: var(--rayon-commande);
+  background: var(--etain-releve);
+  color: var(--texte);
+}
+.tiroir__fermee .icone { margin-top: 1px; color: var(--texte-2); }
+
+/* Vignettes (cartes, décors) */
+.vignettes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--espace-proche); }
+.vignette {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-serre);
+  min-width: 0;
+  padding: var(--espace-serre);
+  border: 1px solid var(--filet);
+  border-radius: var(--rayon-commande);
+  background: transparent;
+  color: var(--texte-2);
+  font: inherit;
+  font-size: var(--taille-legende);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--duree-reflexe) var(--courbe-sortie);
+}
+.vignette:hover { background: var(--voile-survol); color: var(--texte); }
+.vignette[aria-pressed="true"] { background: var(--etain-releve); border-color: var(--texte-3); color: var(--texte); }
+.vignette[aria-disabled="true"] { cursor: not-allowed; color: var(--texte-inerte); }
+.vignette[aria-disabled="true"] img { opacity: 0.5; }
+.vignette img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--rayon-commande); background: var(--etain-creux); }
+.vignette--decor img { object-fit: contain; }
+.vignette__nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vignette__etat { color: var(--texte); font-weight: var(--graisse-moyenne); }
+
+.apercu-carte { margin-top: var(--espace-bloc); padding-top: var(--espace-bloc); border-top: 1px solid var(--filet); }
+.apercu-carte img { width: 100%; max-height: 220px; object-fit: contain; border-radius: var(--rayon-commande); background: var(--etain-creux); }
+.apercu-carte__nom { margin-top: var(--espace-proche); color: var(--texte); font-weight: var(--graisse-moyenne); overflow-wrap: anywhere; }
+.apercu-carte__etat { color: var(--texte-2); }
+
+.tiroir__corps audio { width: 100%; margin-bottom: var(--espace-interne); }
+.bascules { display: grid; grid-template-columns: 1fr 1fr; gap: var(--espace-proche); }
+.bascules .bouton { padding: 0 var(--espace-proche); }
+.bascules--pile { grid-template-columns: minmax(0, 1fr); }
+.bascules--pile .bouton { justify-content: flex-start; }
+
+/* ---------- Colonne : initiative pilotable et notes du chapitre ---------- */
+.initiative__ajout { display: flex; gap: var(--espace-proche); padding: 0 var(--espace-bloc) var(--espace-proche); }
+.initiative__ajout .selecteur { flex: 1; min-width: 0; }
+.init-ligne__score .champ { width: 100%; padding: 0 2px; }
+.init-ligne__nom.ligne-bouton { min-width: 0; padding: 0; cursor: pointer; }
+.init-ligne__nom.ligne-bouton:hover { text-decoration: underline; text-underline-offset: 3px; }
+.colonne-seance > .notes-chapitre { flex-shrink: 0; }
+/* Score d'initiative : trois chiffres lisibles (−999 à 999 côté serveur), sans flèches natives */
+.seance-mj .init-ligne { grid-template-columns: 40px 12px minmax(0, 1fr) auto 28px; }
+.init-ligne__score .champ { appearance: textfield; -moz-appearance: textfield; }
+.init-ligne__score .champ::-webkit-inner-spin-button,
+.init-ligne__score .champ::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }

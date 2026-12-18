@@ -3,184 +3,166 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Joueur — RPManager</title>
-  <link rel="stylesheet" href="/css/style.css">
-  <link rel="stylesheet" href="/css/cards.css">
-  <style>
-    .tabs-player {
-      display: flex;
-      border-bottom: 1px solid var(--border);
-      margin-bottom: 20px;
-    }
-    .tab-player {
-      padding: 10px 20px;
-      background: none;
-      border: none;
-      border-bottom: 2px solid transparent;
-      color: var(--text-muted);
-      font-weight: 600;
-      cursor: pointer;
-      font-size: 0.9rem;
-      margin-bottom: -1px;
-      transition: all var(--transition);
-    }
-    .tab-player.active { color: var(--theme, var(--gold)); border-bottom-color: var(--theme, var(--gold)); }
-    .tab-player-panel { display: none; }
-    .tab-player-panel.active { display: block; }
-    .msg-badge {
-      display: inline-flex;
-      width: 18px;
-      height: 18px;
-      background: var(--danger);
-      color: white;
-      border-radius: 50%;
-      font-size: 0.65rem;
-      font-weight: 800;
-      align-items: center;
-      justify-content: center;
-      margin-left: 6px;
-    }
-  </style>
+  <title>Partie OneShot — RPManager</title>
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/css/composants.css">
+  <link rel="stylesheet" href="/css/oneshot.css">
 </head>
-<body class="game-body">
-
-  <!-- Header -->
-  <div class="session-header" id="top-header" style="display:none;">
-    <span class="session-title" id="header-roleplay-name"></span>
-    <div style="display:flex;align-items:center;gap:12px;">
-      <span class="session-phase" id="header-phase">Lobby</span>
-    </div>
-  </div>
-
-  <!-- SCREEN: Join -->
-  <div class="join-screen screen active" id="screen-join">
-    <div class="join-card">
-      <div class="join-card-icon">🎭</div>
-      <h2 id="join-roleplay-name">Rejoindre la partie</h2>
-      <p id="join-roleplay-desc">Chargement...</p>
-      <div class="join-code-display" id="join-code-display">------</div>
-      <div class="form-group" style="text-align:left;">
-        <label class="form-label">Votre nom de joueur</label>
-        <input type="text" class="form-input" id="player-name-input" placeholder="Entrez votre nom..." maxlength="30" autocomplete="off">
+<body class="etain corps-oneshot">
+  <div class="page-oneshot" id="page">
+    <!-- G1 : en-tête de partie (après avoir rejoint) -->
+    <header class="entete-seance" id="top-header" hidden>
+      <div class="entete-seance__lieu">
+        <span class="marque-campagne" aria-hidden="true"></span>
+        <h1 class="entete-seance__aventure" id="header-roleplay-name"></h1>
       </div>
-      <button class="btn btn-gold btn-lg w-full" onclick="joinGame()" id="join-btn">Rejoindre</button>
-      <div id="join-error" class="text-sm" style="color:var(--danger);margin-top:12px;display:none;"></div>
-    </div>
-  </div>
-
-  <!-- SCREEN: Lobby -->
-  <div class="screen" id="screen-lobby">
-    <div class="lobby-screen">
-      <div style="font-size:3rem;margin-bottom:16px;">⏳</div>
-      <h2 id="lobby-name"></h2>
-      <p class="text-muted" style="margin-top:8px;">Vous avez rejoint la session avec succès.</p>
-      <div class="waiting-indicator">
-        <div class="pulse-dot"></div>
-        <span>En attente que le MJ distribue les cartes...</span>
+      <div class="entete-seance__droite">
+        <span class="etape-partie" id="header-phase"></span>
+        <span class="entete-joueur" id="header-joueur"></span>
+        <span class="etat-seance" id="etat-connexion" data-etat="ouverte" role="status">Connecté</span>
       </div>
-    </div>
-  </div>
+    </header>
 
-  <!-- SCREEN: Card Selection -->
-  <div class="screen" id="screen-selection">
-    <div class="game-content">
-      <div class="cards-area">
-        <div class="cards-area-title">
-          🃏 Vos cartes
-          <span class="text-muted text-sm" style="font-weight:400;">Retournez une carte pour découvrir votre personnage</span>
+    <div class="bandeau-connexion" id="bandeau-connexion" role="alert" hidden>
+      <svg class="icone" aria-hidden="true"><use href="/icones.svg#i-attention"/></svg>
+      <span id="bandeau-connexion-texte">Connexion perdue, reconnexion… Vos actions sont désactivées jusqu'au retour de la connexion ; vous retrouverez votre place sous le même nom.</span>
+    </div>
+
+    <main class="oneshot-ecrans">
+      <!-- SCREEN: Join -->
+      <section class="screen flux flux--etroit" id="screen-join" aria-labelledby="join-roleplay-name">
+        <div class="rejoindre">
+          <h1 class="titre-page" id="join-roleplay-name">Rejoindre la partie</h1>
+          <p class="rejoindre__desc" id="join-roleplay-desc">Chargement…</p>
+          <div class="rejoindre__code">
+            <span class="code-session__libelle" id="join-code-libelle">Code de la partie</span>
+            <span class="rejoindre__code-valeur chiffres" id="join-code-display" aria-describedby="join-code-libelle">------</span>
+          </div>
+          <form class="rejoindre__formulaire" id="join-form" novalidate>
+            <label class="libelle" for="player-name-input">Votre nom de joueur</label>
+            <input type="text" class="champ" id="player-name-input" maxlength="30" autocomplete="off" aria-describedby="join-aide">
+            <p class="aide" id="join-aide">Le MJ le verra à côté de votre personnage. Si la connexion coupe, revenez avec le même nom.</p>
+            <p class="champ-erreur" id="join-error" hidden><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-attention"/></svg><span id="join-error-texte"></span></p>
+            <button type="submit" class="bouton bouton--campagne bouton--large" id="join-btn">Rejoindre</button>
+          </form>
         </div>
-        <div class="cards-grid" id="player-cards-grid"></div>
-      </div>
+      </section>
 
-      <div id="pool-area" style="display:none;">
-        <div class="cards-area">
-          <div class="cards-area-title">Pool commun — Échangez votre personnage</div>
-          <div class="pool-cards" id="pool-cards-grid"></div>
+      <!-- SCREEN: Lobby -->
+      <section class="screen flux flux--etroit" id="screen-lobby" aria-labelledby="lobby-name" hidden>
+        <h2 class="titre-page" id="lobby-name" tabindex="-1"></h2>
+        <p class="flux__texte">Vous avez rejoint la partie.</p>
+        <p class="chargement" role="status">En attente que le MJ distribue les cartes…</p>
+      </section>
+
+      <!-- SCREEN: Card Selection -->
+      <section class="screen flux" id="screen-selection" aria-labelledby="titre-cartes" hidden>
+        <div class="flux__tete">
+          <h2 class="titre-page" id="titre-cartes" tabindex="-1">Vos cartes</h2>
+          <p class="flux__texte">Retournez une carte pour découvrir un personnage, puis choisissez celui que vous jouerez.</p>
         </div>
-      </div>
+        <ul class="cartes" id="player-cards-grid"></ul>
 
-      <div class="action-bar">
-        <div id="selection-status" class="text-sm text-muted"></div>
-        <button class="btn btn-gold" id="btn-validate" onclick="validateSelection()" style="display:none;">
-          ✓ Valider mon personnage
-        </button>
-      </div>
-    </div>
-  </div>
+        <div class="pool-joueur" id="pool-area" hidden>
+          <h3 class="bloc-oneshot__titre" id="titre-pool">Pool commun : échangez votre personnage</h3>
+          <p class="flux__texte">Cartes rendues par les autres joueurs. Prendre une carte rend la vôtre au pool.</p>
+          <ul class="cartes" id="pool-cards-grid"></ul>
+        </div>
 
-  <!-- SCREEN: Playing -->
-  <div class="screen" id="screen-playing">
-    <div class="game-content">
-      <div class="tabs-player">
-        <button class="tab-player active" data-ptab="character">Personnage<span class="msg-badge" id="char-badge" style="display:none;">0</span></button>
-        <button class="tab-player" data-ptab="skills">Compétences<span class="msg-badge" id="skills-badge" style="display:none;">0</span></button>
-        <button class="tab-player" data-ptab="inventory">Inventaire<span class="msg-badge" id="inv-badge" style="display:none;">0</span></button>
-        <button class="tab-player" data-ptab="messages">Messages<span class="msg-badge" id="msg-badge" style="display:none;">0</span></button>
-        <button class="tab-player" data-ptab="dice">🎲 Dés</button>
-      </div>
+        <div class="barre-choix">
+          <p class="barre-choix__statut" id="selection-status" role="status"></p>
+          <button type="button" class="bouton bouton--campagne" id="btn-validate" onclick="validateSelection()" hidden>Valider mon personnage</button>
+        </div>
+      </section>
 
-      <!-- Character tab -->
-      <div class="tab-player-panel active" id="ptab-character">
-        <div class="character-sheet" id="character-sheet">
-          <div class="character-sheet-header" id="char-header"></div>
-          <div class="character-sheet-body">
-            <div style="margin-bottom:20px;">
-              <div class="skills-title" style="margin-bottom:12px;">Statistiques</div>
-              <div class="stats-display" id="stats-display"></div>
-            </div>
-            <div>
-              <div class="skills-title" style="margin-bottom:8px;">Histoire</div>
-              <p class="text-sm text-muted" id="char-backstory-text"></p>
-            </div>
+      <!-- SCREEN: Playing -->
+      <section class="screen table-joueur" id="screen-playing" aria-labelledby="titre-partie-jeu" hidden>
+        <h2 class="lecteur-seul" id="titre-partie-jeu">Partie en cours</h2>
+        <!-- Sous 1024 px seulement (Q10) : les cinq onglets ; au-delà, deux colonnes sans onglets -->
+        <div class="onglets" role="tablist" aria-label="Partie" id="onglets-partie" hidden>
+          <button type="button" class="onglet" role="tab" id="onglet-character" data-ptab="character" aria-controls="ptab-character" aria-selected="true">Personnage<span class="compteur" id="char-badge" hidden>0</span></button>
+          <button type="button" class="onglet" role="tab" id="onglet-skills" data-ptab="skills" aria-controls="ptab-skills" aria-selected="false" tabindex="-1">Compétences<span class="compteur" id="skills-badge" hidden>0</span></button>
+          <button type="button" class="onglet" role="tab" id="onglet-inventory" data-ptab="inventory" aria-controls="ptab-inventory" aria-selected="false" tabindex="-1">Inventaire<span class="compteur" id="inv-badge" hidden>0</span></button>
+          <button type="button" class="onglet" role="tab" id="onglet-messages" data-ptab="messages" aria-controls="ptab-messages" aria-selected="false" tabindex="-1">Messages<span class="compteur" id="msg-badge" hidden>0</span></button>
+          <button type="button" class="onglet" role="tab" id="onglet-dice" data-ptab="dice" aria-controls="ptab-dice" aria-selected="false" tabindex="-1">Dés</button>
+        </div>
+
+        <div class="table-joueur__colonnes">
+          <div class="table-joueur__perso">
+            <!-- Personnage -->
+            <section class="volet" id="ptab-character" data-volet="character" aria-labelledby="char-name">
+              <div class="volet__perso" id="char-header"></div>
+              <div class="volet__tete"><h3 class="volet__titre" id="titre-stats">Statistiques</h3><span class="compteur" data-compteur="character" hidden></span></div>
+              <dl class="stats-lecture" id="stats-display"></dl>
+              <div class="volet__tete"><h3 class="volet__titre">Histoire</h3></div>
+              <p class="volet__texte" id="char-backstory-text"></p>
+              <p class="note-speciale" id="char-special-note" hidden></p>
+            </section>
+
+            <!-- Compétences -->
+            <section class="volet" id="ptab-skills" data-volet="skills" aria-labelledby="titre-competences">
+              <div class="volet__tete"><h3 class="volet__titre" id="titre-competences">Compétences</h3><span class="compteur" data-compteur="skills" hidden></span></div>
+              <ul class="competences-joueur" id="skills-list"></ul>
+            </section>
+
+            <!-- Inventaire -->
+            <section class="volet" id="ptab-inventory" data-volet="inventory" aria-labelledby="titre-inventaire">
+              <div class="volet__tete"><h3 class="volet__titre" id="titre-inventaire">Inventaire</h3><span class="compteur" data-compteur="inventory" hidden></span></div>
+              <p class="volet__vide" id="inventory-empty">Votre inventaire est vide. Le MJ y ajoute les objets que vous trouvez.</p>
+              <ul class="inventaire-joueur" id="char-inventory-list"></ul>
+            </section>
+          </div>
+
+          <div class="table-joueur__mj">
+            <!-- Messages du MJ -->
+            <section class="volet" id="ptab-messages" data-volet="messages" aria-labelledby="titre-messages">
+              <div class="volet__tete"><h3 class="volet__titre" id="titre-messages">Messages du MJ</h3><span class="compteur" data-compteur="messages" hidden></span></div>
+              <div class="fil-messages fil-messages--joueur" id="messages-list" tabindex="0" role="region" aria-label="Fil des messages avec le MJ"></div>
+              <form class="saisie-message" id="msg-form" novalidate>
+                <label class="libelle" for="msg-input">Écrire au MJ, lui seul le voit</label>
+                <div class="ajout-objet__ligne">
+                  <input type="text" class="champ" id="msg-input" autocomplete="off" maxlength="1000" data-exige>
+                  <button type="submit" class="bouton" id="btn-msg" data-exige><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-envoyer"/></svg>Envoyer</button>
+                </div>
+              </form>
+            </section>
+
+            <!-- Dés -->
+            <section class="volet" id="ptab-dice" data-volet="dice" aria-labelledby="titre-des">
+              <div class="volet__tete"><h3 class="volet__titre" id="titre-des">Dés</h3></div>
+              <form class="des-joueur" id="dice-form" novalidate>
+                <div class="des-joueur__champ">
+                  <label class="libelle" for="dice-count">Nombre</label>
+                  <input type="number" class="champ champ--nombre" id="dice-count" value="1" min="1" max="20" aria-describedby="dice-aide" data-exige>
+                </div>
+                <span class="des-joueur__d" aria-hidden="true">d</span>
+                <div class="des-joueur__champ">
+                  <label class="libelle" for="dice-sides">Faces</label>
+                  <input type="number" class="champ champ--nombre" id="dice-sides" value="100" min="2" max="1000" aria-describedby="dice-aide" data-exige>
+                </div>
+                <button type="submit" class="bouton bouton--campagne" id="btn-roll" data-exige><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-de"/></svg>Lancer</button>
+                <p class="aide des-joueur__aide" id="dice-aide">De 1 à 20 dés, de 2 à 1000 faces. Le MJ voit chaque lancer.</p>
+              </form>
+              <p class="volet__vide" id="dice-history-vide">Aucun lancer pour l'instant.</p>
+              <div role="log" aria-labelledby="titre-des"><ol class="journal-des" id="dice-history"></ol></div>
+            </section>
           </div>
         </div>
-      </div>
+      </section>
 
-      <!-- Skills tab -->
-      <div class="tab-player-panel" id="ptab-skills">
-        <div class="skills-list" id="skills-list"></div>
-      </div>
-
-      <!-- Inventory tab -->
-      <div class="tab-player-panel" id="ptab-inventory">
-        <div id="inventory-empty" class="text-muted text-sm">Votre inventaire est vide.</div>
-        <div id="char-inventory-list"></div>
-      </div>
-
-      <!-- Messages tab -->
-      <div class="tab-player-panel" id="ptab-messages">
-        <div id="messages-list" class="messages-list" style="min-height:80px;max-height:calc(100vh - 280px);overflow-y:auto;"></div>
-        <div style="display:flex;gap:8px;margin-top:12px;">
-          <input type="text" class="form-input" id="msg-input" placeholder="Écrire au MJ..." style="flex:1;"
-                 onkeydown="if(event.key==='Enter')sendMessageToGM()">
-          <button class="btn btn-primary btn-sm" onclick="sendMessageToGM()">Envoyer</button>
+      <!-- G12 : erreur bloquante (partie disparue) -->
+      <section class="screen flux flux--etroit" id="screen-erreur" hidden>
+        <div class="etat-erreur" role="alert">
+          <h2 class="etat-erreur__titre" id="erreur-titre" tabindex="-1">Cette partie n'existe plus</h2>
+          <p class="etat-erreur__texte" id="erreur-texte"></p>
         </div>
-      </div>
-      <!-- Dice tab -->
-      <div class="tab-player-panel" id="ptab-dice">
-        <div style="max-width:360px;margin:0 auto;padding:8px 0;">
-          <div style="display:flex;align-items:flex-end;justify-content:center;gap:12px;margin-bottom:24px;">
-            <div style="text-align:center;">
-              <label class="form-label" style="display:block;margin-bottom:6px;">Nombre</label>
-              <input type="number" class="form-input" id="dice-count" value="1" min="1" max="20"
-                     style="width:72px;text-align:center;font-size:1.1rem;font-weight:700;">
-            </div>
-            <div style="font-size:1.6rem;font-weight:900;color:var(--text-muted);padding-bottom:6px;">d</div>
-            <div style="text-align:center;">
-              <label class="form-label" style="display:block;margin-bottom:6px;">Faces</label>
-              <input type="number" class="form-input" id="dice-sides" value="100" min="2" max="1000"
-                     style="width:90px;text-align:center;font-size:1.1rem;font-weight:700;">
-            </div>
-          </div>
-          <button class="btn btn-gold btn-lg w-full" onclick="rollDice()" style="margin-bottom:24px;">🎲 Lancer</button>
-          <div id="dice-history"></div>
-        </div>
-      </div>
-    </div>
+      </section>
+    </main>
   </div>
 
-  <!-- Toast -->
-  <div class="toast-container" id="toast-container"></div>
+  <!-- G7 : régions d'annonce permanentes -->
+  <div class="avis-pile avis-pile--page" id="toast-container" role="status" aria-live="polite"></div>
+  <div class="lecteur-seul" id="avis-alerte" role="alert"></div>
 
   <script src="/socket.io/socket.io.js"></script>
   <script>
@@ -188,12 +170,17 @@
     const socket = io();
     let playerName = null;
     let currentState = null;
-    let unreadMessages = 0;
-    let unreadStats = 0;
-    let unreadSkills = 0;
-    let unreadInventory = 0;
     let roleplay = null;
-    let activeTab = 'character';
+    let rejoint = false;          // player:joined reçu
+    let reprise = false;          // player:join renvoyé après une coupure
+    let connecte = true;
+    let bloque = false;           // erreur bloquante affichée
+    // Nouveautés par section (statistiques, compétences, inventaire, messages)
+    const nonLus = { character: 0, skills: 0, inventory: 0, messages: 0 };
+    const badgeIds = { character: 'char-badge', skills: 'skills-badge', inventory: 'inv-badge', messages: 'msg-badge' };
+
+    const $ = (id) => document.getElementById(id);
+    const ic = (nom, classe = 'icone') => `<svg class="${classe}" aria-hidden="true"><use href="/icones.svg#i-${nom}"/></svg>`;
 
     // ─── Pre-load session info ────────────────────────
     fetch(`/api/sessions/${code}`)
@@ -201,56 +188,163 @@
       .then(data => {
         if (data.error) {
           showJoinError('Session introuvable. Vérifiez le code.');
+          $('join-roleplay-desc').textContent = 'Aucune partie en cours ne porte ce code. Demandez le lien au MJ.';
           return;
         }
         const rp = data.roleplay;
-        document.getElementById('join-roleplay-name').textContent = rp.name;
-        document.getElementById('join-code-display').textContent = code;
-        document.getElementById('join-roleplay-desc').textContent = `Rejoignez l'aventure avec le code ci-dessous.`;
-        document.title = rp.name;
-        document.documentElement.style.setProperty('--theme', rp.themeColor);
+        $('join-roleplay-name').textContent = rp.name;
+        $('join-code-display').textContent = code;
+        $('join-roleplay-desc').textContent = `Rejoignez l'aventure avec le code ci-dessous.`;
+        document.title = `${rp.name} — RPManager`;
+        poserCampagne(rp.themeColor);
       })
-      .catch(() => {});
+      .catch(() => {
+        $('join-code-display').textContent = code;
+        $('join-roleplay-desc').textContent = 'Impossible de vérifier la partie pour l\'instant. Vous pouvez tout de même essayer de rejoindre.';
+      });
 
     // ─── Join ─────────────────────────────────────────
-    document.getElementById('player-name-input').addEventListener('keydown', e => {
-      if (e.key === 'Enter') joinGame();
+    $('join-form').addEventListener('submit', e => { e.preventDefault(); joinGame(); });
+    $('player-name-input').addEventListener('input', () => {
+      if (!$('join-error').hidden) effacerErreurJoin();
     });
 
     function joinGame() {
-      const name = document.getElementById('player-name-input').value.trim();
-      if (!name) return;
+      const btn = $('join-btn');
+      if (btn.getAttribute('aria-busy') === 'true') return;
+      const name = $('player-name-input').value.trim();
+      if (!name) { showJoinError('Entrez votre nom de joueur pour rejoindre.'); $('player-name-input').focus(); return; }
       playerName = name;
-      document.getElementById('join-btn').disabled = true;
-      document.getElementById('join-error').style.display = 'none';
-      showScreen('lobby');
-      document.getElementById('lobby-name').textContent = `Bienvenue, ${name} !`;
+      effacerErreurJoin();
+      btn.setAttribute('aria-busy', 'true');
+      btn.textContent = 'Connexion…';
       socket.emit('player:join', { code, name });
+    }
+
+    function finAttenteJoin() {
+      const btn = $('join-btn');
+      btn.removeAttribute('aria-busy');
+      btn.textContent = 'Rejoindre';
+    }
+
+    // ─── Connexion (G12) ─────────────────────────────
+    // Après une coupure, la page reprend sa place : même événement, même charge, même nom.
+    socket.on('connect', () => {
+      if (bloque) return;
+      if (rejoint && playerName) {
+        reprise = true;
+        socket.emit('player:join', { code, name: playerName });
+      }
+    });
+    socket.on('disconnect', signalerConnexionPerdue);
+    socket.on('connect_error', signalerConnexionPerdue);
+
+    function signalerConnexionPerdue() {
+      if (bloque) return;
+      if (!rejoint) {
+        // Pas encore dans la partie : l'erreur se lit sous le champ
+        if ($('join-btn').getAttribute('aria-busy') === 'true') { finAttenteJoin(); showJoinError('Connexion au serveur impossible. Réessayez dans un instant.'); }
+        return;
+      }
+      if (connecte) avisCoupure = showToast('Connexion perdue, reconnexion…', 'error', true);
+      connecte = false;
+      renderConnexion();
+    }
+
+    // L'avis « Connexion perdue… » disparaît dès que la connexion revient (il ne dit plus vrai).
+    let avisCoupure = null;
+    function renderConnexion() {
+      const etat = $('etat-connexion');
+      if (connecte && avisCoupure) { avisCoupure.remove(); avisCoupure = null; }
+      $('bandeau-connexion').hidden = connecte;
+      if (!connecte) { etat.dataset.etat = 'perdue'; etat.textContent = 'Connexion perdue, reconnexion…'; }
+      else { etat.dataset.etat = 'ouverte'; etat.textContent = 'Connecté'; }
+      document.querySelectorAll('[data-exige]').forEach(el => {
+        if (['INPUT', 'TEXTAREA'].includes(el.tagName)) {
+          el.readOnly = !connecte;
+          if (!connecte) el.setAttribute('aria-describedby', 'bandeau-connexion-texte');
+          else if (el.id.startsWith('dice')) el.setAttribute('aria-describedby', 'dice-aide');
+          else el.removeAttribute('aria-describedby');
+          return;
+        }
+        if (!connecte) { el.setAttribute('aria-disabled', 'true'); el.setAttribute('aria-describedby', 'bandeau-connexion-texte'); }
+        else { el.removeAttribute('aria-disabled'); el.removeAttribute('aria-describedby'); }
+      });
+      // Boutons du choix des cartes (redessinés) : même règle
+      document.querySelectorAll('#screen-selection button').forEach(b => {
+        if (!connecte) { b.setAttribute('aria-disabled', 'true'); b.setAttribute('aria-describedby', 'bandeau-connexion-texte'); }
+        else { b.removeAttribute('aria-disabled'); b.removeAttribute('aria-describedby'); }
+      });
+    }
+    function pret() { return connecte && !bloque && socket.connected; }
+
+    function afficherErreurBloquante(titre, texte) {
+      bloque = true;
+      $('erreur-titre').textContent = titre;
+      $('erreur-texte').textContent = texte;
+      document.title = `${titre} — RPManager`;
+      $('bandeau-connexion').hidden = true;
+      const etat = $('etat-connexion');
+      etat.dataset.etat = 'fermee';
+      etat.textContent = 'Partie indisponible';
+      $('header-phase').textContent = '';
+      showScreen('erreur');
+      $('erreur-titre').focus();
     }
 
     socket.on('session:info', ({ roleplay: rp }) => {
       roleplay = rp;
-      document.title = rp.name;
-      document.documentElement.style.setProperty('--theme', rp.themeColor);
-      document.getElementById('header-roleplay-name').textContent = rp.name;
-      document.getElementById('join-roleplay-name').textContent = rp.name;
-      document.getElementById('join-code-display').textContent = code;
+      document.title = `${rp.name} — RPManager`;
+      poserCampagne(rp.themeColor);
+      $('header-roleplay-name').textContent = rp.name;
+      $('header-roleplay-name').title = rp.name;
+      $('join-roleplay-name').textContent = rp.name;
+      $('join-code-display').textContent = code;
     });
 
     socket.on('player:joined', ({ name }) => {
-      document.getElementById('lobby-name').textContent = `Bienvenue, ${name} !`;
-      document.getElementById('top-header').style.display = 'flex';
-      showScreen('lobby');
+      const premier = !rejoint;
+      rejoint = true;
+      reprise = false;
+      connecte = true;
+      finAttenteJoin();
+      $('lobby-name').textContent = `Bienvenue, ${name} !`;
+      $('header-joueur').textContent = `Vous : ${name}`;
+      $('top-header').hidden = false;
+      renderConnexion();
+      // L'écran suit la phase (player:state arrive juste après) ; au premier passage, salle d'attente.
+      if (premier) { showScreen('lobby'); $('lobby-name').focus(); }
+      else showToast('Connexion rétablie : vous avez retrouvé votre place.', 'success');
     });
 
     socket.on('player:error', (msg) => {
+      if (rejoint && !reprise) {
+        // Déjà dans la partie : erreur ponctuelle, on reste où l'on est.
+        if (String(msg).startsWith('Session introuvable')) {
+          afficherErreurBloquante('Cette partie n\'existe plus', `Le code ${code} ne correspond plus à aucune partie : le MJ l'a arrêtée, ou le serveur a redémarré. Demandez un nouveau lien au MJ.`);
+          return;
+        }
+        showToast(msg, 'error');
+        return;
+      }
+      if (reprise && String(msg).startsWith('Session introuvable')) {
+        afficherErreurBloquante('Cette partie n\'existe plus', `Le code ${code} ne correspond plus à aucune partie : le MJ l'a arrêtée, ou le serveur a redémarré. Demandez un nouveau lien au MJ.`);
+        return;
+      }
+      // Pas (ou plus) dans la partie : retour au formulaire, erreur sous le champ.
+      rejoint = false;
+      reprise = false;
+      connecte = true;
+      $('top-header').hidden = true;
+      $('bandeau-connexion').hidden = true;
       showScreen('join');
-      document.getElementById('join-btn').disabled = false;
+      finAttenteJoin();
       showJoinError(msg);
+      $('player-name-input').focus();
     });
 
     socket.on('player:state', (state) => {
-      if (!state) return;
+      if (!state || bloque) return;
       currentState = state;
       updateHeaderPhase(state.phase);
 
@@ -263,6 +357,7 @@
         showScreen('playing');
         renderPlayingScreen(state);
       }
+      renderConnexion();
     });
 
     socket.on('player:gameStarted', () => {
@@ -270,42 +365,28 @@
     });
 
     socket.on('player:skillRevealed', (skill) => {
-      if (activeTab !== 'skills') {
-        unreadSkills++;
-        showBadge('skills-badge', unreadSkills);
-      }
-      showToast(`🔓 Nouvelle compétence débloquée : ${skill.name} !`, 'success');
+      marquerNouveau('skills');
+      showToast(`Nouvelle compétence débloquée : ${skill.name} !`, 'success');
     });
 
     socket.on('player:statsUpdated', () => {
-      if (activeTab !== 'character') {
-        unreadStats++;
-        showBadge('char-badge', unreadStats);
-      }
-      showToast('📊 Le MJ a modifié vos statistiques !', 'info');
+      marquerNouveau('character');
+      showToast('Le MJ a modifié vos statistiques !', 'info');
     });
 
     socket.on('player:inventoryUpdated', () => {
-      if (activeTab !== 'inventory') {
-        unreadInventory++;
-        showBadge('inv-badge', unreadInventory);
-      }
-      showToast('🎒 Le MJ a modifié votre inventaire !', 'info');
+      marquerNouveau('inventory');
+      showToast('Le MJ a modifié votre inventaire !', 'info');
     });
 
     socket.on('player:privateMessage', (msg) => {
-      unreadMessages++;
-      if (activeTab !== 'messages') {
-        const badge = document.getElementById('msg-badge');
-        badge.textContent = unreadMessages;
-        badge.style.display = 'inline-flex';
-      }
+      marquerNouveau('messages');
       if (currentState) {
         if (!currentState.messages) currentState.messages = [];
         currentState.messages.push(msg);
       }
       renderMessages(currentState?.messages || [msg]);
-      showToast('📩 Message du MJ reçu !', 'info');
+      showToast('Message du MJ reçu !', 'info');
     });
 
     socket.on('player:reset', () => {
@@ -314,320 +395,454 @@
 
     // ─── Selection screen ─────────────────────────────
     function renderSelectionScreen(state) {
-      const grid = document.getElementById('player-cards-grid');
-      const poolArea = document.getElementById('pool-area');
-      const poolGrid = document.getElementById('pool-cards-grid');
-      const status = document.getElementById('selection-status');
-      const btnValidate = document.getElementById('btn-validate');
+      const grid = $('player-cards-grid');
+      const poolArea = $('pool-area');
+      const poolGrid = $('pool-cards-grid');
+      const status = $('selection-status');
+      const btnValidate = $('btn-validate');
+      // Focus sur une commande qui va disparaître : on le note avant de redessiner
+      const avaitValider = document.activeElement === btnValidate;
+      const avaitPool = poolArea.contains(document.activeElement);
+
+      // Status & button (avant les cartes : le repli du focus peut viser « Valider »)
+      let texte = '';
+      if (state.selectionValidated) {
+        texte = 'Sélection validée. En attente des autres joueurs…';
+        btnValidate.hidden = true;
+      } else if (state.hasSelected) {
+        texte = 'Vous avez choisi votre personnage. Validez-le, ou échangez-le contre une carte du pool.';
+        btnValidate.hidden = false;
+      } else if (state.cards.length > 0) {
+        texte = 'Retournez vos cartes pour découvrir vos personnages.';
+        btnValidate.hidden = true;
+      } else {
+        btnValidate.hidden = true;
+      }
+      if (status.textContent !== texte) status.textContent = texte;
 
       // My cards
-      grid.innerHTML = state.cards.map(card => renderCard(card, state)).join('');
+      redessiner(grid, state.cards.map((card, i) => renderCard(card, state, i)).join(''), $('titre-cartes'));
 
       // Pool
       if (state.hasSelected && state.globalCards?.length > 0 && !state.selectionValidated) {
-        poolArea.style.display = 'block';
-        poolGrid.innerHTML = state.globalCards.map(c => `
-          <div class="pool-card" style="border-top:3px solid ${c.color};" onclick="swapCard('${c.id}')">
-            <div class="pool-card-icon">${c.icon}</div>
-            <div class="pool-card-name">${esc(c.name)}</div>
-            <div class="pool-card-title">${esc(c.title || '')}</div>
-          </div>
-        `).join('');
+        poolArea.hidden = false;
+        redessiner(poolGrid, state.globalCards.map(c => `
+          <li class="carte-perso">
+            ${carteFace(c)}
+            <div class="carte-perso__action">
+              <button type="button" class="bouton bouton--large" data-focus-id="pool-${esc(c.id)}" data-id="${esc(c.id)}" onclick="swapCard(this.dataset.id)">Prendre<span class="lecteur-seul"> ${esc(c.name)} à la place de votre personnage</span></button>
+            </div>
+          </li>
+        `).join(''), $('titre-cartes'));
       } else {
-        poolArea.style.display = 'none';
+        poolArea.hidden = true;
+        poolGrid.innerHTML = '';
       }
 
-      // Status & button
-      if (state.selectionValidated) {
-        status.textContent = '✓ Sélection validée. En attente des autres joueurs...';
-        btnValidate.style.display = 'none';
-      } else if (state.hasSelected) {
-        status.textContent = 'Vous avez choisi votre personnage.';
-        btnValidate.style.display = 'inline-flex';
-      } else if (state.cards.length > 0) {
-        status.textContent = 'Retournez vos cartes pour découvrir vos personnages.';
-        btnValidate.style.display = 'none';
-      } else {
-        status.textContent = '';
-        btnValidate.style.display = 'none';
+      // Commande disparue sous le focus : « Valider » s'il reste, sinon le titre de l'écran
+      if ((avaitValider && btnValidate.hidden) || (avaitPool && poolArea.hidden)) {
+        (btnValidate.hidden ? $('titre-cartes') : btnValidate).focus({ preventScroll: true });
       }
     }
 
-    function renderCard(card, state) {
+    function portrait(c) {
+      const peinture = couleurValide(c.color) ? ` style="--peinture:${c.color}"` : '';
+      const icone = c.icon && c.icon !== '❓' ? c.icon : (c.name || '?').trim().charAt(0).toUpperCase();
+      return `<span class="fiche__portrait"${peinture} aria-hidden="true">${esc(icone)}</span>`;
+    }
+
+    function carteFace(c) {
+      const competences = (c.visibleSkills || []).map(s => `<li class="etiquette etiquette--contour">${esc(s.name)}</li>`).join('');
+      return `
+        <div class="carte-perso__tete">
+          ${portrait(c)}
+          <div class="carte-perso__identite">
+            <span class="carte-perso__nom">${esc(c.name)}</span>
+            ${c.title ? `<span class="carte-perso__titre">${esc(c.title)}</span>` : ''}
+          </div>
+        </div>
+        ${competences ? `<ul class="etiquettes">${competences}</ul>` : ''}`;
+    }
+
+    function renderCard(card, state, i) {
       const isFlipped = card.flipped;
       const isSelected = card.selected;
+      const cle = `carte-${esc(card.id)}`;
 
       if (!isFlipped) {
         return `
-          <div class="card-scene">
-            <div class="card-flip${isSelected ? ' selected' : ''}" onclick="flipCard('${card.id}')">
-              <div class="card-back">
-                <div class="card-back-pattern">
-                  <div class="card-back-icon">🎭</div>
-                </div>
-              </div>
-              <div class="card-front"></div>
+          <li class="carte-perso carte-perso--cachee">
+            <span class="carte-perso__dos">Carte ${i + 1}</span>
+            <div class="carte-perso__action">
+              <button type="button" class="bouton bouton--large" data-focus-id="${cle}" data-id="${esc(card.id)}" onclick="flipCard(this.dataset.id)">Retourner<span class="lecteur-seul"> la carte ${i + 1}</span></button>
             </div>
-          </div>`;
+          </li>`;
       }
 
-      const selectionAction = !state.hasSelected
-        ? `onclick="selectCard('${card.id}')"`
-        : '';
+      let action = '';
+      if (isSelected) action = `<span class="etiquette">${ic('valide', 'icone icone--petite')}Votre personnage</span>`;
+      else if (!state.hasSelected) action = `<button type="button" class="bouton bouton--large" data-focus-id="${cle}" data-id="${esc(card.id)}" onclick="selectCard(this.dataset.id)">Choisir<span class="lecteur-seul"> ${esc(card.name)}</span></button>`;
 
       return `
-        <div class="card-scene">
-          <div class="card-flip flipped${isSelected ? ' selected' : ''}" ${!state.hasSelected ? `onclick="selectCard('${card.id}')"` : ''}>
-            <div class="card-back"></div>
-            <div class="card-front">
-              <div class="card-character-color" style="background:${card.color}"></div>
-              <div class="card-icon">${card.icon}</div>
-              <div class="card-name">${esc(card.name)}</div>
-              <div class="card-title">${esc(card.title || '')}</div>
-              <div class="card-skills">
-                ${(card.visibleSkills || []).map(s => `
-                  <div class="card-skill">
-                    <span class="card-skill-name">${esc(s.name)}</span>
-                  </div>
-                `).join('')}
-              </div>
-            </div>
-          </div>
-        </div>`;
+        <li class="carte-perso${isSelected ? ' est-choisie' : ''}">
+          ${carteFace(card)}
+          ${action ? `<div class="carte-perso__action">${action}</div>` : ''}
+        </li>`;
     }
 
     // ─── Playing screen ───────────────────────────────
+    const statsOrder = [
+      ['pointsDeVie','PV'], ['force','Force'], ['persuasion','Persuasion'],
+      ['perception','Perception'], ['dexterite','Dextérité'], ['intelligence','Intelligence'],
+      ['sagesse','Sagesse'], ['constitution','Constitution'], ['charisme','Charisme']
+    ];
+
     function renderPlayingScreen(state) {
       if (!state.character) return;
       const c = state.character;
 
-      // Character header
-      document.getElementById('char-header').innerHTML = `
-        <div class="char-big-icon">${c.icon}</div>
-        <div class="char-header-info">
-          <div class="char-big-name" style="color:${c.color}">${esc(c.name)}</div>
-          <div class="char-big-title">${esc(c.title || '')}</div>
+      // Character header (le nom peut avoir reçu le focus au lancement de la partie : il le garde)
+      const nomFocalise = document.activeElement?.id === 'char-name';
+      $('char-header').innerHTML = `
+        ${portrait(c)}
+        <div class="volet__identite">
+          <span class="volet__nom" id="char-name" tabindex="-1">${esc(c.name)}</span>
+          ${c.title ? `<span class="volet__role">${esc(c.title)}</span>` : ''}
         </div>
       `;
+      if (nomFocalise) $('char-name').focus({ preventScroll: true });
 
       // Stats
-      const statsOrder = [
-        ['pointsDeVie','PV'], ['force','Force'], ['persuasion','Persuasion'],
-        ['perception','Perception'], ['dexterite','Dextérité'], ['intelligence','Intelligence'],
-        ['sagesse','Sagesse'], ['constitution','Constitution'], ['charisme','Charisme']
-      ];
-      document.getElementById('stats-display').innerHTML = statsOrder.map(([key, label]) => `
-        <div class="stat-display">
-          <span class="stat-value" style="color:${c.color}">${c.stats?.[key] ?? '?'}</span>
-          <span class="stat-name">${label}</span>
+      $('stats-display').innerHTML = statsOrder.map(([key, label]) => `
+        <div class="stats-lecture__case">
+          <dt class="stats-lecture__nom">${label}</dt>
+          <dd class="stats-lecture__valeur chiffres">${esc(c.stats?.[key] ?? '?')}</dd>
         </div>
       `).join('');
 
       // Backstory
-      document.getElementById('char-backstory-text').textContent = c.backstory || '';
+      $('char-backstory-text').textContent = c.backstory || 'Aucune histoire pour ce personnage.';
+      $('char-backstory-text').classList.toggle('volet__vide', !c.backstory);
 
       // Special note
-      const existingNote = document.querySelector('.special-note');
-      if (existingNote) existingNote.remove();
-      if (c.specialNote) {
-        const note = document.createElement('div');
-        note.className = 'special-note';
-        note.style.cssText = 'margin-top:12px;padding:10px;background:rgba(217,180,91,0.1);border-radius:6px;font-size:0.85rem;border-left:3px solid var(--theme,var(--gold));';
-        note.textContent = `📌 ${c.specialNote}`;
-        document.getElementById('char-backstory-text').after(note);
-      }
+      const note = $('char-special-note');
+      note.hidden = !c.specialNote;
+      note.innerHTML = c.specialNote ? `<span class="note-speciale__libelle">Note du MJ</span> ${esc(c.specialNote)}` : '';
 
       // Inventory
-      const invList = document.getElementById('char-inventory-list');
-      const invEmpty = document.getElementById('inventory-empty');
+      const invList = $('char-inventory-list');
+      const invEmpty = $('inventory-empty');
       if (state.inventory?.length > 0) {
-        invList.innerHTML = state.inventory.map(item => `
-          <div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border);">
-            <span style="color:var(--theme,var(--gold));">🎒</span>
-            <span class="text-sm">${esc(item)}</span>
-          </div>
-        `).join('');
-        invEmpty.style.display = 'none';
+        invList.innerHTML = state.inventory.map(item => `<li>${esc(item)}</li>`).join('');
+        invEmpty.hidden = true;
       } else {
         invList.innerHTML = '';
-        invEmpty.style.display = 'block';
+        invEmpty.hidden = false;
       }
 
       // Skills
-      const skillsList = document.getElementById('skills-list');
       const visibleHtml = (c.visibleSkills || []).map(s => `
-        <div class="skill-entry">
-          <div class="skill-entry-tag tag-visible">Visible</div>
-          <div class="skill-entry-name">${esc(s.name)}</div>
-          <div class="skill-entry-desc">${esc(s.description)}</div>
-        </div>
+        <li class="competence">
+          <span class="competence__nom">${esc(s.name)}</span>
+          <span class="competence__detail">${esc(s.description)}</span>
+        </li>
       `).join('');
 
       const revealedIds = c.revealedHiddenSkills?.map(s => s.id) || [];
       const hiddenHtml = (c.hiddenSkills || []).map(s => {
         const revealed = revealedIds.includes(s.id);
         return `
-          <div class="skill-entry ${revealed ? 'hidden-revealed' : 'hidden-locked'}">
-            <div class="skill-entry-tag ${revealed ? 'tag-visible' : 'tag-hidden'}">${revealed ? '✓ Débloquée' : '🔒 Cachée'}</div>
-            <div class="skill-entry-name">${revealed ? esc(s.name) : '???'}</div>
-            <div class="skill-entry-desc">${revealed ? esc(s.description) : 'Cette compétence sera révélée par le MJ au bon moment.'}</div>
-          </div>
+          <li class="competence${revealed ? '' : ' competence--a-decouvrir'}">
+            <span class="competence__nom">${revealed ? esc(s.name) : 'Compétence à découvrir'}</span>
+            <span class="competence__detail">${revealed ? esc(s.description) : 'Cette compétence sera révélée par le MJ au bon moment.'}</span>
+            <span class="competence__actions">${revealed
+              ? `<span class="etiquette etiquette--contour">${ic('valide', 'icone icone--petite')}Débloquée</span>`
+              : '<span class="etiquette etiquette--contour">Cachée</span>'}</span>
+          </li>
         `;
       }).join('');
 
-      skillsList.innerHTML = visibleHtml + hiddenHtml;
+      $('skills-list').innerHTML = visibleHtml + hiddenHtml || '<li class="volet__vide">Aucune compétence.</li>';
 
       // Messages
       renderMessages(state.messages);
     }
 
     function renderMessages(messages) {
-      const list = document.getElementById('messages-list');
+      const list = $('messages-list');
       if (!messages?.length) {
-        list.innerHTML = '<p class="text-muted text-sm" style="padding:12px 0;">Aucun message pour l\'instant.</p>';
+        list.innerHTML = '<p class="fil-messages__vide">Aucun message pour l\'instant. Ce que le MJ vous écrit en privé arrive ici.</p>';
         return;
       }
-      list.innerHTML = messages.map(m => {
+      const peinture = couleurValide(currentState?.character?.color) ? ` style="--peinture:${currentState.character.color}"` : '';
+      list.innerHTML = '<ol class="fil-messages__liste">' + messages.map(m => {
         const isGM = (m.from || 'gm') === 'gm';
-        const time = m.timestamp ? new Date(m.timestamp).toLocaleTimeString() : '';
+        const time = m.timestamp ? new Date(m.timestamp).toLocaleTimeString('fr-FR') : '';
         return `
-          <div style="display:flex;justify-content:${isGM ? 'flex-start' : 'flex-end'};margin-bottom:8px;">
-            <div style="max-width:80%;background:${isGM ? 'var(--surface)' : 'var(--theme,var(--gold))'};border:1px solid ${isGM ? 'var(--border)' : 'transparent'};padding:8px 12px;border-radius:12px;">
-              <div style="font-size:0.7rem;opacity:0.6;margin-bottom:3px;">${isGM ? 'MJ' : 'Vous'} · ${time}</div>
-              <div style="font-size:0.85rem;">${esc(m.text)}</div>
-            </div>
-          </div>
+          <li class="entree">
+            <span class="pastille${isGM ? ' pastille--mj' : ''}"${isGM ? '' : peinture} aria-hidden="true"></span>
+            <div class="entree__auteur">${isGM ? 'MJ' : 'Vous'} <span class="entree__heure">${esc(time)}</span></div>
+            <div class="entree__contenu">${esc(m.text)}</div>
+          </li>
         `;
-      }).join('');
+      }).join('') + '</ol>';
       list.scrollTop = list.scrollHeight;
     }
 
     // ─── Dice ─────────────────────────────────────────
     function rollDice() {
-      const count = Math.min(Math.max(parseInt(document.getElementById('dice-count').value) || 1, 1), 20);
-      const sides = Math.min(Math.max(parseInt(document.getElementById('dice-sides').value) || 100, 2), 1000);
+      if (!pret()) return;
+      const count = Math.min(Math.max(parseInt($('dice-count').value) || 1, 1), 20);
+      const sides = Math.min(Math.max(parseInt($('dice-sides').value) || 100, 2), 1000);
       socket.emit('player:rollDice', { count, sides });
     }
 
+    // Jets : inscrits dans l'historique (région log), plus de toast.
     socket.on('player:diceResult', (result) => {
-      const history = document.getElementById('dice-history');
+      const history = $('dice-history');
       if (!history) return;
-      const time = new Date(result.timestamp).toLocaleTimeString();
+      const time = new Date(result.timestamp).toLocaleTimeString('fr-FR');
       const notation = `${result.count}d${result.sides}`;
       const isSingle = result.rolls.length === 1;
-      const entry = document.createElement('div');
-      entry.style.cssText = 'background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:14px 16px;margin-bottom:10px;';
+      const entry = document.createElement('li');
+      entry.className = 'entree entree--sans-pastille';
       entry.innerHTML = `
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:${isSingle ? '0' : '10px'};">
-          <span style="font-size:0.75rem;color:var(--text-muted);">${notation} · ${time}</span>
-          ${isSingle ? `<span style="font-size:2rem;font-weight:900;color:var(--theme,var(--gold));">${result.total}</span>` : `<span style="font-size:0.85rem;color:var(--text-muted);">Total : <strong style="color:var(--theme,var(--gold));font-size:1.2rem;">${result.total}</strong></span>`}
-        </div>
-        ${!isSingle ? `<div style="display:flex;flex-wrap:wrap;gap:6px;">${result.rolls.map(r => `<span style="background:var(--card);border:1px solid var(--border);border-radius:6px;padding:4px 10px;font-weight:700;">${r}</span>`).join('')}</div>` : ''}
+        <div class="entree__auteur">${esc(notation)} <span class="entree__heure">${esc(time)}</span></div>
+        <div class="entree__contenu"><span class="des"><span class="des__type">${isSingle ? 'Résultat' : 'Total'}</span><span class="des__valeur">${result.total}</span>${isSingle ? '' : `<span class="des__detail chiffres">${result.rolls.join(' + ')}</span>`}</span></div>
       `;
       history.prepend(entry);
+      $('dice-history-vide').hidden = true;
       // Keep last 8 results
       while (history.children.length > 8) history.removeChild(history.lastChild);
     });
 
-    document.getElementById('dice-count').addEventListener('keydown', e => { if (e.key === 'Enter') rollDice(); });
-    document.getElementById('dice-sides').addEventListener('keydown', e => { if (e.key === 'Enter') rollDice(); });
+    $('dice-form').addEventListener('submit', e => { e.preventDefault(); rollDice(); });
 
     function sendMessageToGM() {
-      const input = document.getElementById('msg-input');
+      const input = $('msg-input');
       const text = input.value.trim();
-      if (!text || !currentState) return;
+      if (!text || !currentState || !pret()) return;
       socket.emit('player:sendMessage', { text });
       if (!currentState.messages) currentState.messages = [];
       currentState.messages.push({ id: Date.now(), text, from: 'player', timestamp: new Date().toISOString() });
       renderMessages(currentState.messages);
       input.value = '';
     }
+    $('msg-form').addEventListener('submit', e => { e.preventDefault(); sendMessageToGM(); });
 
     // ─── Player actions ───────────────────────────────
     function flipCard(characterId) {
+      if (!pret()) return;
       socket.emit('player:flipCard', characterId);
     }
 
     function selectCard(characterId) {
+      if (!pret()) return;
       socket.emit('player:selectCard', characterId);
     }
 
     function swapCard(targetId) {
+      if (!pret()) return;
       socket.emit('player:swapCard', targetId);
     }
 
     function validateSelection() {
+      if (!pret()) return;
       socket.emit('player:validateSelection');
     }
 
-    // ─── Tabs ─────────────────────────────────────────
-    document.querySelectorAll('.tab-player').forEach(btn => {
-      btn.addEventListener('click', () => {
-        activeTab = btn.dataset.ptab;
-        document.querySelectorAll('.tab-player').forEach(b => b.classList.remove('active'));
-        document.querySelectorAll('.tab-player-panel').forEach(p => p.classList.remove('active'));
-        btn.classList.add('active');
-        document.getElementById(`ptab-${activeTab}`).classList.add('active');
+    // ─── Onglets (sous 1024 px) et nouveautés ─────────
+    // Q10 : sous 1024 px, cinq onglets (un volet à la fois) ; au-delà, deux colonnes, tout visible.
+    const etroit = window.matchMedia('(max-width: 1023.98px)');
+    let activeTab = 'character';
+    const onglets = [...document.querySelectorAll('#onglets-partie [role="tab"]')];
 
-        if (activeTab === 'messages') {
-          unreadMessages = 0;
-          hideBadge('msg-badge');
-        } else if (activeTab === 'character') {
-          unreadStats = 0;
-          hideBadge('char-badge');
-        } else if (activeTab === 'skills') {
-          unreadSkills = 0;
-          hideBadge('skills-badge');
-        } else if (activeTab === 'inventory') {
-          unreadInventory = 0;
-          hideBadge('inv-badge');
+    function appliquerMode() {
+      const modeOnglets = etroit.matches;
+      $('onglets-partie').hidden = !modeOnglets;
+      document.querySelectorAll('.volet').forEach(v => {
+        const onglet = $(`onglet-${v.dataset.volet}`);
+        if (modeOnglets) {
+          v.setAttribute('role', 'tabpanel');
+          v.setAttribute('aria-labelledby', onglet.id);
+          v.hidden = v.dataset.volet !== activeTab;
+        } else {
+          v.removeAttribute('role');
+          v.setAttribute('aria-labelledby', v.dataset.volet === 'character' ? 'char-name' : (v.querySelector('.volet__titre')?.id || ''));
+          v.hidden = false;
+        }
+      });
+    }
+    etroit.addEventListener('change', appliquerMode);
+
+    function choisirOnglet(nom, focus = false) {
+      activeTab = nom;
+      onglets.forEach(o => {
+        const actif = o.dataset.ptab === nom;
+        o.setAttribute('aria-selected', String(actif));
+        o.tabIndex = actif ? 0 : -1;
+        if (actif && focus) o.focus();
+      });
+      appliquerMode();
+    }
+    onglets.forEach(o => o.addEventListener('click', () => choisirOnglet(o.dataset.ptab)));
+    // Flèches : seulement quand le focus est dans la liste d'onglets
+    $('onglets-partie').addEventListener('keydown', (e) => {
+      const i = onglets.indexOf(document.activeElement);
+      if (i < 0) return;
+      let j = null;
+      if (e.key === 'ArrowRight') j = (i + 1) % onglets.length;
+      else if (e.key === 'ArrowLeft') j = (i - 1 + onglets.length) % onglets.length;
+      else if (e.key === 'Home') j = 0;
+      else if (e.key === 'End') j = onglets.length - 1;
+      if (j === null) return;
+      e.preventDefault();
+      choisirOnglet(onglets[j].dataset.ptab, true);
+    });
+
+    // Une section est « vue » quand elle est à l'écran (onglet ouvert, ou visible dans les colonnes) ;
+    // sa marque de nouveauté s'efface après 2 s de visibilité.
+    const visibles = new Set();
+    const minuteurs = {};
+    const observateur = new IntersectionObserver((entrees) => {
+      entrees.forEach(en => {
+        const nom = en.target.dataset.volet;
+        if (en.isIntersecting) {
+          visibles.add(nom);
+          if (nonLus[nom]) { clearTimeout(minuteurs[nom]); minuteurs[nom] = setTimeout(() => { if (visibles.has(nom)) { nonLus[nom] = 0; majNouveautes(nom); } }, 2000); }
+        } else {
+          visibles.delete(nom);
+          clearTimeout(minuteurs[nom]);
         }
       });
     });
+    document.querySelectorAll('.volet[data-volet]').forEach(v => { if (v.dataset.volet in nonLus) observateur.observe(v); });
+
+    function marquerNouveau(nom) {
+      if (visibles.has(nom) && !$('screen-playing').hidden) {
+        // Déjà sous les yeux : rien à signaler, sauf si l'onglet est caché
+        return;
+      }
+      nonLus[nom]++;
+      majNouveautes(nom);
+    }
+
+    function majNouveautes(nom) {
+      const n = nonLus[nom];
+      const texte = `${n}<span class="lecteur-seul"> nouveauté${n > 1 ? 's' : ''}</span>`;
+      const badge = $(badgeIds[nom]);
+      badge.hidden = n === 0;
+      badge.innerHTML = texte;
+      const titre = document.querySelector(`[data-compteur="${nom}"]`);
+      titre.hidden = n === 0;
+      titre.innerHTML = texte;
+    }
 
     // ─── Utils ───────────────────────────────────────
+    // Changement d'écran (phase) : si l'écran quitté avait le focus, il passe au titre du nouvel
+    // écran, après son rendu (Mo1). Sinon (focus dans le champ de message…), rien ne bouge.
     function showScreen(name) {
-      document.querySelectorAll('.screen').forEach(s => s.style.display = 'none');
-      const target = document.getElementById(`screen-${name}`);
-      if (target) target.style.display = 'block';
+      const quitte = document.querySelector('.screen:not([hidden])');
+      const avaitFocus = quitte && quitte.id !== `screen-${name}` && quitte.contains(document.activeElement);
+      document.querySelectorAll('.screen').forEach(s => { s.hidden = s.id !== `screen-${name}`; });
+      if (name === 'playing') appliquerMode();
+      if (avaitFocus) queueMicrotask(() => titreEcran(name)?.focus());
+    }
+    function titreEcran(name) {
+      if (name === 'lobby') return $('lobby-name');
+      if (name === 'selection') return $('titre-cartes');
+      if (name === 'erreur') return $('erreur-titre');
+      if (name === 'playing') return etroit.matches ? onglets.find(o => o.getAttribute('aria-selected') === 'true') : $('char-name');
+      return null;
     }
 
     showScreen('join');
 
     function updateHeaderPhase(phase) {
-      const labels = { lobby: 'Lobby', card_selection: 'Sélection', playing: 'En jeu' };
-      document.getElementById('header-phase').textContent = labels[phase] || phase;
+      const labels = { lobby: 'Salle d\'attente', card_selection: 'Choix des personnages', playing: 'Partie en cours' };
+      $('header-phase').textContent = labels[phase] || phase;
     }
 
     function showJoinError(msg) {
-      const el = document.getElementById('join-error');
-      el.textContent = msg;
-      el.style.display = 'block';
+      $('join-error-texte').textContent = msg;
+      $('join-error').hidden = false;
+      const champ = $('player-name-input');
+      champ.setAttribute('aria-invalid', 'true');
+      champ.setAttribute('aria-describedby', 'join-error-texte join-aide');
+      // Annonce dans la région live permanente (#join-error est caché au départ, S2) ;
+      // vidée d'abord pour qu'un même message répété soit de nouveau annoncé.
+      const alerte = $('avis-alerte');
+      alerte.textContent = '';
+      clearTimeout(showJoinError.minuteur);
+      setTimeout(() => { alerte.textContent = msg; }, 60);
+      showJoinError.minuteur = setTimeout(() => { if (alerte.textContent === msg) alerte.textContent = ''; }, 3260);
+    }
+    function effacerErreurJoin() {
+      $('join-error').hidden = true;
+      const champ = $('player-name-input');
+      champ.removeAttribute('aria-invalid');
+      champ.setAttribute('aria-describedby', 'join-aide');
     }
 
-    function showBadge(id, count) {
-      const el = document.getElementById(id);
-      if (!el) return;
-      el.textContent = count;
-      el.style.display = 'inline-flex';
+    function poserCampagne(c) {
+      if (couleurValide(c)) document.documentElement.style.setProperty('--theme', c);
+    }
+    function couleurValide(c) { return typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c); }
+
+    // Focus conservé quand une liste est redessinée (data-focus-id), sinon titre de l'écran
+    function redessiner(conteneur, html, titreSecours) {
+      const actif = document.activeElement;
+      const avait = conteneur.contains(actif);
+      const cle = avait ? actif.dataset.focusId : null;
+      conteneur.innerHTML = html;
+      if (!avait) return;
+      const cible = cle && conteneur.querySelector(`[data-focus-id="${CSS.escape(cle)}"]`);
+      if (cible) { cible.focus({ preventScroll: true }); return; }
+      // Carte choisie : le focus passe à « Valider mon personnage » s'il est là
+      const valider = $('btn-validate');
+      (!valider.hidden && valider.getClientRects().length ? valider : titreSecours).focus({ preventScroll: true });
     }
 
-    function hideBadge(id) {
-      const el = document.getElementById(id);
-      if (el) el.style.display = 'none';
-    }
-
-    function showToast(msg, type = 'info') {
-      const c = document.getElementById('toast-container');
+    // G7 : avis jamais cliquables. Régions permanentes : #toast-container (information),
+    // #avis-alerte (erreurs) ; l'avis visible d'une erreur est masqué aux lecteurs d'écran.
+    // visuelSeul : l'information est déjà annoncée ailleurs (état de connexion, role="status").
+    function showToast(msg, type = 'info', visuelSeul = false) {
+      const c = $('toast-container');
       const t = document.createElement('div');
-      t.className = `toast ${type}`;
-      t.textContent = msg;
+      const erreur = type === 'error' && !visuelSeul;
+      t.className = `avis${type === 'error' ? ' avis--erreur' : ''}`;
+      if (erreur || visuelSeul) t.setAttribute('aria-hidden', 'true');
+      t.innerHTML = `${ic(type === 'error' ? 'attention' : (type === 'success' ? 'valide' : 'info'))}<span></span>`;
       c.appendChild(t);
-      setTimeout(() => t.remove(), 3500);
+      placerAvis(c);
+      const alerte = $('avis-alerte');
+      setTimeout(() => {
+        t.querySelector('span').textContent = msg;
+        placerAvis(c);
+        if (erreur) alerte.textContent = msg;
+      }, 60);
+      setTimeout(() => { t.remove(); if (erreur && alerte.textContent === msg) alerte.textContent = ''; }, 3560);
+      return t;
     }
+
+    // G7 : un avis ne passe jamais devant la commande qui a le focus (WCAG 2.4.11). Si un avis
+    // visible touche l'élément focalisé, la pile passe au bord opposé de la fenêtre (.est-inverse).
+    // --hauteur-avis : hauteur de la pile, réservée au défilement sous 1024 px (composants.css).
+    function placerAvis(c) {
+      c.classList.remove('est-inverse');
+      const avis = [...c.children].filter(a => a.getClientRects().length);
+      if (!avis.length) return;
+      document.documentElement.style.setProperty('--hauteur-avis', `${Math.ceil(c.getBoundingClientRect().height)}px`);
+      const f = document.activeElement;
+      if (!f || f === document.body) return;
+      const b = f.getBoundingClientRect();
+      const touche = avis.some(a => { const r = a.getBoundingClientRect(); return r.left < b.right && b.left < r.right && r.top < b.bottom && b.top < r.bottom; });
+      c.classList.toggle('est-inverse', touche);
+    }
+    document.addEventListener('focusin', () => document.querySelectorAll('.avis-pile').forEach(placerAvis));
 
     function esc(s) {
-      return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+      return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g, '&#39;');
     }
   </script>
 </body>

@@ -3,454 +3,353 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Aventure — RPManager</title>
-  <link rel="stylesheet" href="/css/style.css">
-  <link rel="stylesheet" href="/css/cards.css">
-  <link rel="stylesheet" href="/css/aventure.css">
-  <style>
-    .seance-badge.live { background: var(--success); color: #fff; }
-    .points-counter {
-      font-weight: 800;
-      font-size: 1.1rem;
-      text-align: center;
-      margin: 12px 0;
-      padding: 10px;
-      border-radius: var(--radius-sm);
-      background: var(--surface);
-      border: 1px solid var(--border);
-    }
-    .points-counter.over { color: var(--danger); border-color: var(--danger); }
-    .journal-entry {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      padding: 12px 16px;
-      margin-bottom: 10px;
-    }
-    .journal-entry-meta { font-size: 0.75rem; color: var(--text-muted); margin-bottom: 4px; }
-
-    /* ─── Même gabarit que le panneau MJ (adventure-gm.html), sans le bandeau bas ─── */
-    /* Scopé à l'écran live : les autres écrans (création, fiche...) restent scrollables normalement. */
-    body.screen-live-active {
-      height: 100vh;
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
-    }
-    body.screen-live-active .page-header { display: none; }
-    body.screen-live-active .main-content {
-      flex: 1;
-      min-height: 0;
-      padding: 0;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-    }
-    body.screen-live-active #screen-live {
-      flex: 1;
-      min-height: 0;
-      display: flex;
-      flex-direction: column;
-    }
-    body.screen-live-active .session-header { flex-shrink: 0; }
-
-    .gm-live-layout {
-      display: grid;
-      grid-template-columns: 1fr 320px;
-      flex: 1;
-      min-height: 0;
-    }
-    .gm-stage { padding: 12px; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
-    .gm-stage-inner {
-      position: relative;
-      flex: 1;
-      min-height: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: #000;
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      overflow: hidden;
-    }
-    #live-map-media { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
-    #live-map-display { width: 100%; height: 100%; object-fit: contain; }
-    #live-audio { flex-shrink: 0; height: 32px; margin-top: 6px; }
-    .gm-sidebar-scroll {
-      background: var(--surface);
-      border-left: 1px solid var(--border);
-      padding: 14px;
-      overflow-y: auto;
-      min-height: 0;
-    }
-    @media (max-width: 900px) {
-      body.screen-live-active { height: auto; overflow: auto; }
-      .gm-live-layout { grid-template-columns: 1fr; }
-    }
-
-    .live-portrait {
-      text-align: center;
-      cursor: pointer;
-      padding-bottom: 10px;
-      border-bottom: 1px solid var(--border);
-      margin-bottom: 10px;
-      transition: opacity var(--transition);
-    }
-    .live-portrait:hover { opacity: 0.8; }
-    .live-portrait-icon {
-      font-size: 2.2rem;
-      width: 56px;
-      height: 56px;
-      margin: 0 auto;
-      border-radius: 50%;
-      overflow: hidden;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: var(--surface);
-    }
-    .live-portrait-icon img { width: 100%; height: 100%; object-fit: cover; }
-    .live-portrait-name { font-weight: 700; margin-top: 4px; }
-    .live-skill-chip {
-      font-size: 0.75rem;
-      padding: 4px 8px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 100px;
-      display: inline-block;
-      margin: 2px 4px 2px 0;
-    }
-    /* ─── Sélecteur de personnage actif (dropdown avec recherche — un joueur peut en jouer
-       plusieurs simultanément, des chips ne passeraient pas à l'échelle avec une dizaine) ─── */
-    .char-select { position: relative; margin-bottom: 10px; }
-    .char-select-trigger {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      width: 100%;
-      padding: 8px 10px;
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      cursor: pointer;
-      font-size: 0.85rem;
-      font-weight: 600;
-      color: var(--text);
-    }
-    .char-select-trigger-icon, .char-select-chip-icon {
-      width: 26px; height: 26px; border-radius: 50%; overflow: hidden; flex-shrink: 0;
-      display: flex; align-items: center; justify-content: center;
-      background: var(--card); font-size: 0.9rem;
-    }
-    .char-select-trigger-icon img, .char-select-chip-icon img { width: 100%; height: 100%; object-fit: cover; }
-    .char-select-trigger-name { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .char-select-trigger-caret { color: var(--text-muted); }
-    .char-select-dropdown {
-      position: absolute;
-      top: calc(100% + 4px);
-      left: 0; right: 0;
-      z-index: 20;
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      box-shadow: 0 8px 24px rgba(0,0,0,0.4);
-      padding: 8px;
-    }
-    .char-select-dropdown input { margin-bottom: 6px; }
-    .char-select-list { max-height: 220px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
-    .char-select-option {
-      display: flex; align-items: center; gap: 8px;
-      padding: 6px 8px; border-radius: var(--radius-sm);
-      cursor: pointer; font-size: 0.82rem;
-    }
-    .char-select-option:hover { background: var(--card-hover); }
-    .char-select-option.active { background: var(--card-hover); border: 1px solid var(--theme, var(--gold)); }
-    .place-token-chip {
-      font-size: 0.72rem;
-      padding: 4px 10px;
-    }
-  </style>
+  <title>Aventure, RPManager</title>
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/css/composants.css">
+  <link rel="stylesheet" href="/css/seance-joueur.css">
+  <link rel="stylesheet" href="/css/musique.css">
 </head>
-<body>
-  <header class="page-header">
-    <div class="container" style="display:flex;align-items:center;justify-content:space-between;">
-      <a href="/" class="logo">
-        <div class="logo-icon">🎭</div>
-        <span class="logo-text">RPManager</span>
-      </a>
-      <div style="display:flex;align-items:center;gap:12px;">
-        <span id="user-label" class="text-muted text-sm"></span>
-        <button class="btn btn-ghost btn-sm" id="logout-btn">Déconnexion</button>
+<body class="etain seance-joueur">
+
+  <!-- ═══ Hors séance : en-tête d'application (G13) et quatre écrans internes ═══ -->
+  <div class="page-app" id="page-app">
+    <header class="entete-app">
+      <a class="entete-app__marque" href="/">RPManager</a>
+      <div class="entete-app__droite">
+        <a class="bouton bouton--discret" href="/">Tableau de bord</a>
+        <span class="entete-app__qui" id="user-label"></span>
+        <button type="button" class="bouton bouton--discret" id="logout-btn"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-deconnexion"/></svg>Déconnexion</button>
       </div>
-    </div>
-  </header>
+    </header>
 
-  <main class="main-content">
-    <div class="container" style="max-width:720px;">
+    <main class="page-app__contenu">
+      <!-- Écran : chargement -->
+      <section class="screen" id="screen-loading">
+        <p class="chargement" role="status">Chargement de l'aventure…</p>
+      </section>
 
-      <!-- Screen: loading -->
-      <div class="screen active" id="screen-loading">
-        <p class="text-muted text-sm" style="text-align:center;margin-top:60px;">Chargement de l'aventure...</p>
-      </div>
-
-      <!-- Screen: error -->
-      <div class="screen" id="screen-error">
-        <div class="empty-state">
-          <div class="empty-state-icon">❌</div>
-          <div class="empty-state-title">Aventure introuvable</div>
-          <p class="empty-state-desc" id="error-message">Vérifiez le lien d'invitation.</p>
-          <a href="/" class="btn btn-primary">Retour à l'accueil</a>
-        </div>
-      </div>
-
-      <!-- Screen: liste des personnages du joueur sur cette aventure -->
-      <div class="screen" id="screen-characters">
-        <div class="hero" style="padding:32px 0 16px;">
-          <h1 class="hero-title" id="chars-adventure-name" style="font-size:1.8rem;"></h1>
-          <p class="hero-sub" id="chars-adventure-desc"></p>
-        </div>
-
-        <div class="card" style="padding:24px;">
-          <div class="section-header" style="margin-bottom:14px;">
-            <h3 style="margin:0;">Vos personnages</h3>
-            <button class="btn btn-secondary btn-sm" onclick="showCreateScreen()">+ Nouveau personnage</button>
+      <!-- Écran : erreur (titre, puis explication distincte : D11) -->
+      <section class="screen" id="screen-error" hidden>
+        <div class="etat-erreur" role="alert">
+          <h1 class="etat-erreur__titre" id="error-title">Aventure introuvable</h1>
+          <p class="etat-erreur__texte" id="error-message">Vérifiez le lien d'invitation.</p>
+          <div class="etat-erreur__actions">
+            <a class="bouton bouton--campagne" href="/">Tableau de bord</a>
+            <a class="bouton" id="error-reconnecter" href="/login" hidden>Se reconnecter</a>
           </div>
-          <div id="my-characters-list"></div>
         </div>
+      </section>
 
-        <div class="card" style="padding:20px;margin-top:20px;text-align:center;">
-          <p class="text-muted text-sm" id="live-status-text">Vérification de la séance...</p>
-          <button class="btn btn-gold" id="btn-join-live" style="display:none;margin-top:10px;" onclick="joinLiveSeance()">🎲 Rejoindre la séance en direct</button>
-        </div>
-      </div>
-
-      <!-- Screen: character creation -->
-      <div class="screen" id="screen-create">
-        <div class="hero" style="padding:32px 0 16px;">
-          <h1 class="hero-title" id="create-adventure-name" style="font-size:1.8rem;"></h1>
-          <p class="hero-sub" id="create-adventure-desc"></p>
-        </div>
-
-        <div class="card" style="padding:24px;">
-          <div class="section-header" style="margin-bottom:16px;">
-            <h3 style="margin:0;">Créez votre personnage</h3>
-            <button class="btn btn-ghost btn-sm" id="create-back-btn" style="display:none;" onclick="showCharactersScreen()">← Retour</button>
+      <!-- Écran : vos personnages sur cette aventure. La séance d'abord, puis les personnages. -->
+      <section class="screen" id="screen-characters" aria-labelledby="chars-adventure-name" hidden>
+        <header class="aventure-tete">
+          <div class="aventure-tete__titre">
+            <span class="marque-campagne" aria-hidden="true"></span>
+            <h1 class="titre-page" id="chars-adventure-name" tabindex="-1"></h1>
           </div>
+          <p class="aventure-tete__desc" id="chars-adventure-desc"></p>
+        </header>
 
-          <div class="form-row">
-            <div class="form-group">
-              <label class="form-label">Nom du personnage *</label>
-              <input type="text" class="form-input" id="char-name" placeholder="Ex: Aldric le Vaillant" maxlength="60">
-            </div>
-            <div class="form-group">
-              <label class="form-label">Token (image)</label>
-              <div style="display:flex;align-items:center;gap:12px;">
-                <div class="token-upload-preview" id="create-token-preview" onclick="document.getElementById('create-token-input').click()" title="Choisir une image" style="--token-color:#c9a227;">➕</div>
-                <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('create-token-input').click()">Choisir une image</button>
-                <input type="file" id="create-token-input" accept="image/png,image/jpeg,image/webp" style="display:none;" onchange="onCreateTokenSelected(this.files[0])">
-                <label class="form-label" style="margin:0;">Contour</label>
-                <input type="color" id="create-token-color" value="#c9a227" oninput="document.getElementById('create-token-preview').style.setProperty('--token-color', this.value)">
-              </div>
-            </div>
+        <section class="bloc" aria-labelledby="titre-bloc-seance">
+          <div class="bloc__tete"><h2 class="bloc__titre" id="titre-bloc-seance">Séance</h2></div>
+          <p class="message-seance" id="seance-message" role="status" hidden><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-info"/></svg><span id="seance-message-texte"></span></p>
+          <div class="etat-attente">
+            <span class="etat-seance" id="live-status-badge" data-etat="chargement" role="status"><span id="live-status-text">Vérification de la séance…</span></span>
+            <span class="etat-attente__actions">
+              <button type="button" class="bouton bouton--campagne" id="btn-join-live" hidden onclick="joinLiveSeance()">Rejoindre la séance</button>
+              <button type="button" class="bouton" id="btn-recheck" hidden onclick="verifierANouveau()"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-recharger"/></svg>Vérifier à nouveau</button>
+            </span>
           </div>
-          <div class="form-group">
-            <label class="form-label">Histoire (optionnel)</label>
-            <textarea class="form-textarea" id="char-backstory" rows="3" placeholder="D'où vient votre personnage ?"></textarea>
+        </section>
+
+        <section class="bloc" aria-labelledby="titre-vos-personnages">
+          <div class="bloc__tete">
+            <h2 class="bloc__titre" id="titre-vos-personnages">Vos personnages</h2>
+            <button type="button" class="bouton" id="btn-nouveau-perso" onclick="showCreateScreen()"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-ajouter"/></svg>Nouveau personnage</button>
           </div>
+          <ul class="liste liste-persos" id="my-characters-list"></ul>
+        </section>
+      </section>
 
-          <div class="points-counter" id="points-counter">Points restants : —</div>
+      <!-- Écran : création de personnage (répartition de points) -->
+      <section class="screen" id="screen-create" aria-labelledby="titre-creation" hidden>
+        <button type="button" class="bouton bouton--discret retour" id="create-back-btn" onclick="showCharactersScreen()">Retour à vos personnages</button>
+        <header class="aventure-tete">
+          <p class="aventure-tete__nom"><span class="marque-campagne" aria-hidden="true"></span><span id="create-adventure-name"></span></p>
+          <h1 class="titre-page" id="titre-creation" tabindex="-1">Créer votre personnage</h1>
+          <p class="aventure-tete__desc" id="create-adventure-desc"></p>
+        </header>
 
-          <div class="stats-grid" id="create-stats-grid"></div>
-
-          <div class="form-group" style="margin-top:20px;">
-            <div class="section-header" style="margin-bottom:10px;">
-              <div><label class="form-label" style="margin:0;">Compétences</label></div>
-              <button type="button" class="btn btn-secondary btn-sm" onclick="addCreateSkill()">+ Ajouter</button>
-            </div>
-            <div id="create-skills-list"></div>
-          </div>
-
-          <button class="btn btn-primary" style="width:100%;justify-content:center;margin-top:20px;" onclick="submitCharacter()">Créer mon personnage</button>
-        </div>
-      </div>
-
-    </div>
-
-    <!-- Screen: live play (hors conteneur étroit, même gabarit plein écran que le panneau MJ) -->
-    <div class="screen" id="screen-live">
-        <div class="session-header">
+        <form class="creation" id="form-creation" novalidate>
           <div>
-            <div class="session-title" id="live-chapter-title">—</div>
-          </div>
-          <div style="display:flex;align-items:center;gap:10px;">
-            <span class="badge initiative-badge" id="live-initiative-badge" style="display:none;"></span>
-            <span class="badge seance-badge live" id="live-seance-badge">Séance ouverte · 0 connecté(s)</span>
-            <a href="/" class="btn btn-ghost btn-sm">← Retour</a>
-          </div>
-        </div>
-
-        <div class="gm-live-layout">
-          <div class="gm-stage">
-            <div id="live-map-container" class="gm-stage-inner">
-              <div class="stage-scroll" id="live-stage-scroll">
-                <div class="zoom-content" id="live-zoom-content">
-                  <div id="live-map-media">
-                    <p class="text-muted text-sm">Aucune image affichée par le MJ pour l'instant.</p>
-                  </div>
-                  <div class="map-grid-overlay" id="live-grid-overlay" style="display:none;"></div>
-                  <div class="fog-layer" id="live-fog-layer"></div>
-                  <div class="token-layer" id="live-token-layer"></div>
-                  <div class="ping-layer" id="live-ping-layer"></div>
-                </div>
-              </div>
-              <div style="position:absolute;bottom:8px;left:8px;z-index:5;display:flex;flex-direction:column-reverse;gap:6px;align-items:flex-start;">
-                <div class="token-badges-bar" id="live-token-badges" style="display:none;position:static;"></div>
-                <div id="place-token-bar" style="display:none;flex-direction:column;gap:4px;"></div>
-              </div>
-              <div style="position:absolute;top:8px;right:8px;z-index:5;display:flex;align-items:center;gap:8px;">
-                <div class="grid-size-control" title="Zoom de la carte (local, n'affecte pas les autres)">
-                  <span>🔍</span>
-                  <input type="range" id="zoom-slider" min="50" max="300" value="100" oninput="onZoomInput(this.value)">
-                  <span id="zoom-label">100%</span>
-                </div>
-                <button type="button" class="btn btn-secondary btn-sm" id="grid-toggle-btn" onclick="toggleGrid()">🔲 Grille</button>
-              </div>
-            </div>
-            <!-- Musique du MJ : lecture pilotée par le serveur (js/music-sync.js), le joueur ne règle que son volume -->
-            <audio id="live-audio" preload="auto" style="display:none;"></audio>
-            <button type="button" class="music-unlock" id="live-music-unlock" style="display:none;">🔊 Activer la musique de la séance</button>
-            <div class="music-listener" id="live-music-bar" style="display:none;">
-              <span>🎵</span>
-              <span class="music-listener-title" id="live-music-title"></span>
-              <button type="button" id="live-music-mute" title="Couper / remettre le son">🔊</button>
-              <input type="range" id="live-music-volume" min="0" max="1" step="0.05" value="0.7" aria-label="Volume de la musique">
-            </div>
+            <label class="libelle" for="char-name">Nom du personnage</label>
+            <input type="text" class="champ" id="char-name" maxlength="60" autocomplete="off" required aria-required="true" placeholder="Ex. : Aldric le Vaillant" oninput="majApercuJeton(); effacerErreurNom()">
+            <p class="champ-erreur" id="char-name-erreur" hidden><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-attention"/></svg>Donnez un nom à votre personnage.</p>
           </div>
 
-          <div class="gm-sidebar-scroll" id="live-sidebar-tabs">
-            <div id="live-character-switcher"></div>
+          <fieldset class="creation__jeton">
+            <legend class="libelle">Jeton</legend>
+            <span class="fiche__portrait" id="create-token-preview" aria-hidden="true"></span>
+            <button type="button" class="bouton" onclick="document.getElementById('create-token-input').click()"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-televerser"/></svg>Choisir une image</button>
+            <input type="file" id="create-token-input" accept="image/png,image/jpeg,image/webp" hidden onchange="onCreateTokenSelected(this.files[0])">
+            <label class="creation__couleur">Couleur
+              <input type="color" class="champ champ--couleur" id="create-token-color" value="#c9a227" oninput="majApercuJeton()"></label>
+            <p class="texte-aide" id="create-token-aide">Sans image, le jeton montre l'initiale sur cette couleur. La couleur vous suit aussi dans le journal et l'initiative.</p>
+          </fieldset>
 
-            <div class="live-portrait" onclick="openCharacterDetailModal(activeCharacterId)">
-              <div class="live-portrait-icon" id="live-char-icon"></div>
-              <div class="live-portrait-name" id="live-char-name-mini"></div>
-              <div class="text-muted text-sm">Voir la fiche complète</div>
-            </div>
-
-            <div class="tabs gm-tabs">
-              <button class="tab-btn active" data-tab="live-groupe">📜 Groupe</button>
-              <button class="tab-btn" data-tab="live-stats">📊 Stats</button>
-              <button class="tab-btn" data-tab="live-competences">✨ Comp.</button>
-              <button class="tab-btn" data-tab="live-inventaire">🎒 Inv.</button>
-              <button class="tab-btn" data-tab="live-notes">📓 Notes</button>
-              <button class="tab-btn" data-tab="live-initiative">⚔ Init.</button>
-            </div>
-
-            <div class="tab-panel active" id="tab-live-groupe">
-              <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;">
-                <input type="number" class="form-input" id="live-groupe-dice-count" value="1" min="1" max="20" style="width:70px;">
-                <span>d</span>
-                <input type="number" class="form-input" id="live-groupe-dice-sides" value="100" min="2" max="1000" style="width:80px;">
-                <button class="btn btn-secondary btn-sm" onclick="rollGroupeDice()">🎲 Lancer</button>
-              </div>
-              <div id="journal-feed" class="journal-feed"></div>
-              <div class="journal-chat-row">
-                <input type="text" class="form-input" id="journal-chat-input" placeholder="Écrire au groupe... (/mp message = privé au MJ)" onkeydown="if(event.key==='Enter') sendGroupChat()">
-                <button class="btn btn-gold btn-sm" onclick="sendGroupChat()">➤</button>
-              </div>
-            </div>
-
-            <div class="tab-panel" id="tab-live-stats">
-              <div class="stats-display" id="live-stats-display"></div>
-            </div>
-
-            <div class="tab-panel" id="tab-live-competences">
-              <div id="live-skills-list"></div>
-            </div>
-
-            <div class="tab-panel" id="tab-live-inventaire">
-              <div id="live-inventory-display"></div>
-            </div>
-
-            <div class="tab-panel" id="tab-live-notes">
-              <div id="live-journal"></div>
-            </div>
-
-            <div class="tab-panel" id="tab-live-initiative">
-              <div class="gm-section-title">⚔ Suivi d'initiative</div>
-              <div id="live-initiative-round-info" class="text-muted text-sm" style="margin-bottom:8px;"></div>
-              <div id="live-initiative-list"></div>
-            </div>
+          <div>
+            <label class="libelle" for="char-backstory">Histoire <span class="creation__facultatif">(facultatif)</span></label>
+            <textarea class="champ" id="char-backstory" rows="3" placeholder="D'où vient votre personnage ?"></textarea>
           </div>
-        </div>
+
+          <section aria-labelledby="titre-stats-creation">
+            <div class="compteur-points" id="points-counter" role="status">Points restants : —</div>
+            <div class="bloc__tete"><h2 class="bloc__titre" id="titre-stats-creation">Statistiques</h2></div>
+            <p class="bloc__aide">Chaque statistique va de 1 à 10. Leur total ne doit pas dépasser le budget de l'aventure.</p>
+            <div class="creation-stats" id="create-stats-grid"></div>
+          </section>
+
+          <section aria-labelledby="titre-comp-creation">
+            <div class="bloc__tete">
+              <h2 class="bloc__titre" id="titre-comp-creation">Compétences</h2>
+              <button type="button" class="bouton" onclick="addCreateSkill()"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-ajouter"/></svg>Ajouter une compétence</button>
+            </div>
+            <p class="bloc__aide">Une compétence se lance en 1d100 + 1dX : choisissez la taille X de son dé.</p>
+            <div id="create-skills-list"></div>
+          </section>
+
+          <div class="creation__pied">
+            <p class="champ-erreur" id="create-erreur" role="alert" hidden></p>
+            <button type="submit" class="bouton bouton--campagne" id="btn-creer">Créer mon personnage</button>
+          </div>
+        </form>
+      </section>
+    </main>
+    <!-- G7 : avis des écrans hors séance (région permanente, texte inséré après coup) -->
+    <div class="avis-pile avis-pile--page" id="avis-page" role="status" aria-live="polite"></div>
+  </div>
+
+  <!-- ═══ Écran : séance en direct (même gabarit que le MJ, sans rail ni bande « À la table ») ═══ -->
+  <div class="page-seance screen" id="screen-live" hidden>
+    <header class="entete-seance">
+      <a class="bouton bouton--discret" href="/">Tableau de bord</a>
+      <div class="entete-seance__lieu">
+        <span class="marque-campagne" aria-hidden="true"></span>
+        <h1 class="entete-seance__aventure" id="live-adventure-name" tabindex="-1"></h1>
+        <span class="entete-seance__chapitre" id="live-chapter-title"></span>
       </div>
-
-  </main>
-
-  <!-- Character detail modal -->
-  <div class="modal-overlay" id="char-detail-modal">
-    <div class="modal">
-      <div class="modal-header">
-        <h3 class="modal-title" id="char-detail-title">Fiche personnage</h3>
-        <button class="modal-close" onclick="closeModal('char-detail-modal')">✕</button>
+      <div class="entete-seance__droite">
+        <span class="etat-seance" id="live-seance-badge" data-etat="chargement" role="status">Connexion…</span>
+        <!-- Sous 1024 px CSS (zoom 200 %) seulement : la colonne devient un tiroir modal à droite -->
+        <button type="button" class="bouton seulement-etroit" id="btn-colonne" aria-expanded="false" aria-controls="live-sidebar" onclick="basculerColonne()">Initiative et journal</button>
+        <button type="button" class="bouton ma-fiche-bouton" id="btn-ma-fiche" aria-expanded="false" aria-controls="ma-fiche" onclick="basculerMaFiche()">Ma fiche</button>
       </div>
-      <div class="modal-body">
-        <div style="text-align:center;margin-bottom:16px;">
-          <div class="token-upload-preview" id="char-detail-token-preview" onclick="document.getElementById('char-detail-token-input').click()" title="Changer le token" style="margin:0 auto;"></div>
-          <input type="file" id="char-detail-token-input" accept="image/png,image/jpeg,image/webp" style="display:none;" onchange="uploadTokenForViewedCharacter(this.files[0])">
-          <div style="display:flex;align-items:center;justify-content:center;gap:8px;margin-top:8px;">
-            <label class="form-label" style="margin:0;">Couleur du contour</label>
-            <input type="color" id="char-detail-token-color" value="#c9a227" onchange="updateViewedCharacterTokenColor(this.value)">
+    </header>
+
+    <div class="bandeau-connexion" id="bandeau-connexion" role="alert" hidden>
+      <svg class="icone" aria-hidden="true"><use href="/icones.svg#i-attention"/></svg>
+      <span>Connexion perdue, reconnexion… La carte et le journal peuvent ne pas être à jour ; jets, messages et déplacements sont désactivés.</span>
+    </div>
+
+    <div class="seance">
+      <!-- Carte -->
+      <main class="scene" aria-label="Table">
+        <div class="scene__carte" id="live-map-container">
+          <div class="scene__haut">
+            <div class="scene__etiquettes"></div>
+            <div class="scene__outils">
+              <label class="outil-carte" title="Zoom de la carte, pour vous seulement">Zoom
+                <input type="range" id="zoom-slider" min="50" max="300" value="100" oninput="onZoomInput(this.value)">
+                <b class="chiffres" id="zoom-label">100 %</b><small>pour moi</small></label>
+              <button type="button" class="outil-carte outil-carte--bouton" id="grid-toggle-btn" aria-pressed="true" onclick="toggleGrid()"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-grille"/></svg>Grille <b id="grid-toggle-label">affichée</b></button>
+            </div>
           </div>
+          <div class="plateau__defilement" id="live-stage-scroll" tabindex="0" role="region" aria-label="Carte" aria-describedby="consigne-carte">
+            <div class="plateau__contenu" id="live-zoom-content">
+              <div class="plateau__media" id="live-map-media"></div>
+              <div class="plateau__grille" id="live-grid-overlay" hidden></div>
+              <div class="plateau__couche" id="live-fog-layer"></div>
+              <div class="plateau__couche" id="live-token-layer"></div>
+              <div class="plateau__couche plateau__couche--pings" id="live-ping-layer"></div>
+            </div>
+          </div>
+          <div class="scene__etat" id="scene-etat"><span class="chargement">Connexion à la séance…</span></div>
+          <div class="scene__bas">
+            <div class="barre-jeton barre-jeton--placer" id="place-token-bar" role="group" aria-label="Placer mes personnages sur la carte" hidden></div>
+            <div class="barre-jeton" id="live-token-badges" role="group" hidden></div>
+          </div>
+          <!-- G7 : régions d'annonce permanentes ; le texte y est inséré après coup -->
+          <div class="avis-pile" id="toast-container" role="status" aria-live="polite"></div>
+          <div class="lecteur-seul" id="annonce-carte" role="status" aria-live="polite"></div>
+          <p class="lecteur-seul" id="consigne-carte">Flèches : faire défiler la carte, ou déplacer votre jeton sélectionné. Entrée sur votre jeton : le sélectionner. Clic droit : signaler un point à la table.</p>
         </div>
-        <p class="text-muted text-sm" id="char-detail-backstory"></p>
-        <div class="stats-display" id="char-detail-stats" style="margin-top:16px;"></div>
-        <div class="card" style="padding:16px;margin-top:16px;">
-          <h4>✨ Compétences</h4>
-          <div id="char-detail-skills" style="margin-top:8px;"></div>
+      </main>
+
+      <!-- G5 : « Ma fiche » (panneau non modal, par-dessus la carte) -->
+      <aside class="fiche" id="ma-fiche" aria-labelledby="ma-fiche-nom" hidden>
+        <div class="fiche__tete">
+          <span class="fiche__portrait" id="live-char-icon" aria-hidden="true"></span>
+          <div class="fiche__identite">
+            <h2 class="fiche__nom" id="ma-fiche-nom" tabindex="-1">Ma fiche</h2>
+            <div class="fiche__role" id="live-char-name-mini"></div>
+          </div>
+          <button type="button" class="bouton bouton--discret bouton--icone" aria-label="Fermer ma fiche" onclick="fermerMaFiche(true)"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-fermer"/></svg></button>
         </div>
-        <div class="card" style="padding:16px;margin-top:16px;">
-          <h4>🎒 Inventaire</h4>
-          <div id="char-detail-inventory" style="margin-top:8px;"></div>
+        <div class="fiche__corps" id="ma-fiche-corps">
+          <div class="choix-perso" id="live-character-switcher"></div>
+          <p class="fiche__fermee" id="expl-observateur" hidden><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-info"/></svg><span>Vous observez sans personnage. Le MJ peut vous attribuer un PNJ ; vous pouvez aussi créer un personnage depuis la page de l'aventure.</span></p>
+          <div id="ma-fiche-contenu"></div>
         </div>
-        <div class="card" style="padding:16px;margin-top:16px;">
-          <h4>📓 Journal</h4>
-          <div id="char-detail-journal" style="margin-top:8px;"></div>
+      </aside>
+
+      <!-- G4 : colonne initiative (lecture seule) + journal, sans onglet -->
+      <aside class="colonne-seance" id="live-sidebar" aria-label="Initiative et journal">
+        <div class="tiroir__tete seulement-etroit">
+          <div>
+            <h2 class="tiroir__titre" id="titre-colonne" tabindex="-1">Initiative et journal</h2>
+            <!-- Mo7 : à 200 %, la colonne couvre le bandeau ; l'état de connexion y est redit (le bandeau reste l'alerte) -->
+            <p class="tiroir__etat" id="colonne-connexion" hidden><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-attention"/></svg><span>Connexion perdue, reconnexion… Jets, messages et déplacements sont désactivés.</span></p>
+          </div>
+          <button type="button" class="bouton bouton--discret bouton--icone tiroir__fermer" aria-label="Fermer Initiative et journal" onclick="fermerColonne(true)"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-fermer"/></svg></button>
         </div>
-      </div>
+        <section aria-label="Initiative">
+          <div class="initiative__vide" id="live-initiative-vide"><span>Initiative : aucun combat</span></div>
+          <div class="bloc-tete" id="live-initiative-tete" hidden>
+            <h2 class="bloc-tete__titre">Initiative</h2>
+            <span class="bloc-tete__meta chiffres" id="live-initiative-round-info"></span>
+          </div>
+          <span class="lecteur-seul" id="live-initiative-badge" role="status"></span>
+          <ol class="initiative__liste" id="live-initiative-list" aria-label="Ordre d'initiative" hidden></ol>
+        </section>
+
+        <div class="colonne-musique" id="live-musique" hidden>
+          <span>Musique</span>
+          <!-- Lecture pilotée par le MJ via le serveur (js/music-sync.js) : le joueur ne règle que son volume -->
+          <audio id="live-audio" preload="auto" hidden></audio>
+          <span class="colonne-musique__titre" id="live-music-title"></span>
+          <button type="button" class="bouton bouton--discret bouton--icone bouton--petit" id="live-music-mute" aria-pressed="false" aria-label="Couper la musique pour moi"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-volume"/></svg></button>
+          <input type="range" class="curseur" id="live-music-volume" min="0" max="1" step="0.05" value="0.7" aria-label="Volume de la musique, pour vous seulement">
+          <!-- Les navigateurs refusent le son avant un geste de l'utilisateur : ce bouton est ce geste -->
+          <button type="button" class="bouton bouton--petit colonne-musique__activer" id="live-music-unlock" hidden><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-volume"/></svg>Activer la musique de la séance</button>
+        </div>
+
+        <section class="journal" aria-labelledby="journal-titre">
+          <div class="bloc-tete"><h2 class="bloc-tete__titre" id="journal-titre">Journal</h2><span class="bloc-tete__meta">chat, jets et messages privés</span></div>
+          <div class="journal__flux" id="journal-feed" role="log" tabindex="0" aria-label="Journal de séance"></div>
+          <div class="journal__des">
+            <input type="number" class="champ champ--nombre" id="live-groupe-dice-count" value="1" min="1" max="20" aria-label="Nombre de dés" data-exige="perso">
+            <span aria-hidden="true">d</span>
+            <input type="number" class="champ champ--nombre" id="live-groupe-dice-sides" value="100" min="2" max="1000" aria-label="Nombre de faces" data-exige="perso">
+            <button type="button" class="bouton" data-exige="perso" onclick="rollGroupeDice()"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-de"/></svg>Lancer</button>
+          </div>
+          <div class="journal__saisie">
+            <input type="text" class="champ" id="journal-chat-input" autocomplete="off" data-exige="perso"
+                   aria-label="Écrire au groupe" aria-describedby="journal-aide" placeholder="Écrire au groupe"
+                   onkeydown="if (event.key === 'Enter') sendGroupChat()">
+            <button type="button" class="bouton bouton--icone" aria-label="Envoyer" data-exige="perso" onclick="sendGroupChat()"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-envoyer"/></svg></button>
+          </div>
+          <p class="journal__aide" id="journal-aide">/mp suivi du message : privé, au MJ seulement.</p>
+        </section>
+      </aside>
     </div>
   </div>
 
-  <div class="modal-overlay" id="document-viewer-modal">
-    <div class="modal">
-      <div class="modal-header">
-        <h3 class="modal-title" id="document-viewer-title">Document</h3>
-        <button class="modal-close" onclick="closeModal('document-viewer-modal')">✕</button>
+  <!-- Région d'alerte commune (erreurs), lue une seule fois -->
+  <div class="lecteur-seul" id="avis-alerte" role="alert"></div>
+
+  <!-- G6 : fiche d'un personnage (écran « Vos personnages ») -->
+  <div class="modal-overlay voile" id="char-detail-modal">
+    <div class="modale modale--large" role="dialog" aria-modal="true" aria-labelledby="char-detail-title">
+      <div class="modale__tete">
+        <span class="fiche__portrait" id="char-detail-token-preview" aria-hidden="true"></span>
+        <h2 class="modale__titre" id="char-detail-title">Fiche</h2>
+        <button type="button" class="bouton bouton--discret bouton--icone" aria-label="Fermer la fiche" onclick="closeModal('char-detail-modal')"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-fermer"/></svg></button>
       </div>
-      <div class="modal-body">
-        <pre id="document-viewer-content" class="document-viewer-content"></pre>
-      </div>
+      <div class="modale__corps" id="char-detail-corps"></div>
     </div>
   </div>
 
-  <div class="toast-container" id="toast-container"></div>
+  <div class="modal-overlay voile" id="document-viewer-modal">
+    <div class="modale modale--large" role="dialog" aria-modal="true" aria-labelledby="document-viewer-title">
+      <div class="modale__tete">
+        <h2 class="modale__titre" id="document-viewer-title">Document</h2>
+        <button type="button" class="bouton bouton--discret bouton--icone" aria-label="Fermer le document" onclick="closeModal('document-viewer-modal')"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-fermer"/></svg></button>
+      </div>
+      <div class="modale__corps" tabindex="0" role="region" aria-labelledby="document-viewer-title">
+        <pre id="document-viewer-content" class="document-texte"></pre>
+      </div>
+    </div>
+  </div>
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="/js/music-sync.js"></script>
   <script>
+    // ─── État de la page ────
     let statDefs = [];
-
     const code = window.location.pathname.split('/').pop().toUpperCase();
     let adventure = null;
     let pointBudget = 30;
     // Un joueur peut avoir plusieurs personnages sur une même aventure et les jouer simultanément.
     let myCharacters = [];
-    let activeCharacterId = null; // personnage actif dans le panneau latéral (fiche/chat/dés) en direct
-    let viewingCharacterId = null; // personnage affiché dans la popup de détail (peut différer de l'actif)
+    let activeCharacterId = null; // personnage actif dans « Ma fiche » (fiche, chat, dés) en direct
+    let viewingCharacterId = null; // personnage dont on modifie le jeton (fiche de « Vos personnages » ou « Ma fiche »)
+    let socket = null;
+    let etatRecu = false;  // vrai dès qu'un état de séance a été reçu (écran séance affiché)
+    let connecte = false;  // vrai tant que la connexion de la séance est établie
+    let nbConnectes = 0;
+    let titreChapitre = '';
+    let partyMembers = [];
+    let npcRoster = [];
+    let gridVisible = localStorage.getItem('adv_grid_visible') !== 'false';
+    let gridColumns = 20;
+    let cellPx = 40;
+    let carteAffichee = false;
+    let imageEnErreur = false;
+    let zoomLevel = 1;
+    let currentFog = { enabled: false, revealedCells: [] };
+    let currentTokenPositions = [];
+    let selectedToken = null; // { characterId, kind } — toujours son propre personnage, sélectionné par clic ou Entrée
+    let currentInitiative = { round: 1, currentTurnId: null, entries: [] };
+    let journalEntries = [];
+    let selectedTokenFile = null;
+    let draggingToken = null;
+    let dragMoved = false;
+    let mapPanning = null;
+    let annonceMinuterie = null;
+    let majCouvertsPrevue = false;
+    const modaleRetour = new Map();
 
+    const HEX_VALIDE = /^#[0-9a-f]{6}$/i;
+    function couleurValide(c) { return typeof c === 'string' && HEX_VALIDE.test(c); }
+    function stylePeinture(c) { return couleurValide(c) ? ` style="--peinture:${c}"` : ''; }
+    function ic(nom, classe = '') { return `<svg class="icone${classe ? ' ' + classe : ''}" aria-hidden="true"><use href="/icones.svg#i-${nom}"/></svg>`; }
+    function esc(s) {
+      return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+    function initiale(nom) { return esc((String(nom || '?').trim()[0] || '?').toUpperCase()); }
+    function urlMedia(mediaId) { return `/api/adventures/${adventure.id}/media/${mediaId}/file`; }
+    function portraitHtml(entity) { return entity && entity.tokenMediaId ? `<img src="${urlMedia(entity.tokenMediaId)}" alt="">` : initiale(entity?.name); }
+    function poserPortrait(el, entity) {
+      el.innerHTML = portraitHtml(entity);
+      if (entity && couleurValide(entity.tokenColor)) el.style.setProperty('--peinture', entity.tokenColor);
+      else el.style.removeProperty('--peinture');
+    }
+
+    // ─── Écrans internes ────
     function showScreen(name) {
-      document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
-      document.getElementById(`screen-${name}`).classList.add('active');
-      document.body.classList.toggle('screen-live-active', name === 'live');
+      document.querySelectorAll('.screen').forEach(s => { s.hidden = s.id !== `screen-${name}`; });
+      document.getElementById('page-app').hidden = name === 'live';
+      if (name !== 'live' && colonneModale()) fermerColonne(false);
+    }
+
+    function showErrorScreen(titre, texte, reconnecter = false) {
+      document.getElementById('error-title').textContent = titre;
+      document.getElementById('error-message').textContent = texte;
+      const reco = document.getElementById('error-reconnecter');
+      reco.hidden = !reconnecter;
+      reco.href = `/login?next=${encodeURIComponent(window.location.pathname)}`;
+      document.title = `${titre}, RPManager`;
+      showScreen('error');
     }
 
     document.getElementById('logout-btn').addEventListener('click', async () => {
@@ -459,51 +358,58 @@
     });
 
     (async () => {
-      const meRes = await fetch('/api/auth/me');
-      if (!meRes.ok) {
-        window.location.href = `/login?next=${encodeURIComponent(window.location.pathname)}`;
-        return;
-      }
-      const me = await meRes.json();
-      document.getElementById('user-label').textContent = me.username;
+      try {
+        const meRes = await fetch('/api/auth/me');
+        if (!meRes.ok) {
+          window.location.href = `/login?next=${encodeURIComponent(window.location.pathname)}`;
+          return;
+        }
+        const me = await meRes.json();
+        document.getElementById('user-label').textContent = me.username;
 
-      const advRes = await fetch(`/api/adventures/by-code/${code}`);
-      if (!advRes.ok) {
-        const err = await advRes.json().catch(() => ({}));
-        document.getElementById('error-message').textContent = err.error || 'Vérifiez le lien d\'invitation.';
-        showScreen('error');
-        return;
-      }
-      adventure = await advRes.json();
-      statDefs = adventure.statDefinitions || [];
-      document.documentElement.style.setProperty('--theme', adventure.themeColor);
+        const advRes = await fetch(`/api/adventures/by-code/${code}`);
+        if (!advRes.ok) {
+          const err = await advRes.json().catch(() => ({}));
+          // D11 : le titre dit ce qui se passe, l'explication dit quoi faire (jamais deux fois la même phrase)
+          const explication = err.error && err.error !== 'Aventure introuvable' ? err.error : 'Vérifiez le lien d\'invitation.';
+          showErrorScreen('Aventure introuvable', explication);
+          return;
+        }
+        adventure = await advRes.json();
+        statDefs = adventure.statDefinitions || [];
+        // --theme n'est posée que si la valeur est un #rrggbb valide (DESIGN.md §3.1)
+        if (couleurValide(adventure.themeColor)) document.documentElement.style.setProperty('--theme', adventure.themeColor);
+        else document.documentElement.style.removeProperty('--theme');
+        document.title = `${adventure.name}, RPManager`;
 
-      const charRes = await fetch(`/api/adventures/${adventure.id}/character`);
-      if (!charRes.ok) {
-        document.getElementById('error-message').textContent = 'Erreur lors du chargement de vos personnages.';
-        showScreen('error');
-        return;
+        const charRes = await fetch(`/api/adventures/${adventure.id}/character`);
+        if (!charRes.ok) {
+          showErrorScreen('Impossible de charger vos personnages', 'Rechargez la page ; si le problème continue, revenez au tableau de bord.');
+          return;
+        }
+        myCharacters = await charRes.json();
+        showCharactersScreen();
+      } catch {
+        showErrorScreen('Impossible de contacter le serveur', 'Vérifiez votre connexion, puis rechargez la page.');
       }
-      myCharacters = await charRes.json();
-      showCharactersScreen();
     })();
 
     // ─── Création de personnage ──────────────────────
-    let selectedTokenFile = null;
-
     function showCreateScreen() {
       document.getElementById('create-adventure-name').textContent = adventure.name;
       document.getElementById('create-adventure-desc').textContent = adventure.description || '';
-      document.getElementById('create-back-btn').style.display = '';
       pointBudget = adventure.pointBudget || 30;
       renderCreateStatsGrid();
       updatePointsCounter();
       renderCreateSkillsList();
       selectedTokenFile = null;
-      document.getElementById('create-token-preview').innerHTML = '➕';
       document.getElementById('create-token-color').value = '#c9a227';
-      document.getElementById('create-token-preview').style.setProperty('--token-color', '#c9a227');
+      document.getElementById('create-erreur').hidden = true;
+      effacerErreurNom();
+      majApercuJeton();
       showScreen('create');
+      document.getElementById('titre-creation').focus({ preventScroll: true });
+      window.scrollTo(0, 0);
     }
 
     // ─── Gestion de mes personnages sur cette aventure ────────────
@@ -518,17 +424,17 @@
     function renderMyCharactersList() {
       const el = document.getElementById('my-characters-list');
       if (!myCharacters.length) {
-        el.innerHTML = '<p class="text-muted text-sm">Vous n\'avez pas encore de personnage sur cette aventure — créez-en un ci-dessus, ou rejoignez directement la séance en direct ci-dessous si elle est ouverte (le MJ pourra vous attribuer un personnage).</p>';
+        el.innerHTML = '<li class="etat-vide"><span>Vous n\'avez pas encore de personnage sur cette aventure. Créez-en un, ou rejoignez directement la séance si elle est ouverte : le MJ pourra vous attribuer un personnage.</span></li>';
         return;
       }
       el.innerHTML = myCharacters.map(c => `
-        <div class="character-item" style="cursor:pointer;" onclick="openCharacterDetailModal('${c.id}')">
-          <div class="character-item-icon">${c.tokenMediaId ? `<img src="/api/adventures/${adventure.id}/media/${c.tokenMediaId}/file" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">` : ''}</div>
-          <div class="character-item-info">
-            <div class="character-item-name">${esc(c.name)}</div>
-            <div class="character-item-title">${esc((c.backstory || '').slice(0, 60)) || 'Aucune histoire renseignée'}</div>
-          </div>
-        </div>
+        <li><button type="button" class="perso-ligne" onclick="openCharacterDetailModal('${c.id}')">
+          <span class="fiche__portrait"${stylePeinture(c.tokenColor)} aria-hidden="true">${portraitHtml(c)}</span>
+          <span class="perso-ligne__texte">
+            <span class="perso-ligne__nom">${esc(c.name)}</span>
+            <span class="perso-ligne__histoire">${esc((c.backstory || '').slice(0, 60)) || 'Aucune histoire renseignée'}</span>
+          </span>
+        </button></li>
       `).join('');
     }
 
@@ -540,34 +446,49 @@
     function onCreateTokenSelected(file) {
       if (!file) return;
       selectedTokenFile = file;
+      majApercuJeton();
+    }
+
+    function majApercuJeton() {
       const preview = document.getElementById('create-token-preview');
-      preview.innerHTML = `<img src="${URL.createObjectURL(file)}">`;
+      const couleur = document.getElementById('create-token-color').value;
+      if (couleurValide(couleur)) preview.style.setProperty('--peinture', couleur); else preview.style.removeProperty('--peinture');
+      preview.innerHTML = selectedTokenFile
+        ? `<img src="${URL.createObjectURL(selectedTokenFile)}" alt="">`
+        : initiale(document.getElementById('char-name').value || '?');
     }
 
     function renderCreateSkillsList() {
       document.getElementById('create-skills-list').innerHTML = '';
     }
 
+    let compteurCompetences = 0;
     function addCreateSkill() {
       const container = document.getElementById('create-skills-list');
+      const n = ++compteurCompetences;
       const div = document.createElement('div');
-      div.className = 'skill-item';
+      div.className = 'competence-edition';
       div.innerHTML = `
-        <div class="skill-item-inputs">
-          <div style="display:flex;gap:8px;">
-            <input type="text" class="form-input" placeholder="Nom de la compétence" data-field="name" style="flex:1;">
-            <input type="number" class="form-input" placeholder="Dé" data-field="dice" value="6" min="2" max="1000" style="width:70px;" title="Taille du dé de compétence (1d100 + 1dX)">
-          </div>
-          <input type="text" class="form-input" placeholder="Description" data-field="desc">
-        </div>
-        <button type="button" class="skill-remove" onclick="this.closest('.skill-item').remove()">✕</button>
+        <input type="text" class="champ" placeholder="Nom de la compétence" data-field="name" aria-label="Nom de la compétence ${n}">
+        <input type="number" class="champ champ--nombre" data-field="dice" value="6" min="2" max="1000" aria-label="Taille du dé de la compétence ${n} (1d100 + 1dX)">
+        <button type="button" class="bouton bouton--discret bouton--icone" aria-label="Retirer la compétence ${n}" onclick="retirerCompetence(this)">${ic('retirer')}</button>
+        <input type="text" class="champ champ--description" placeholder="Description (facultatif)" data-field="desc" aria-label="Description de la compétence ${n}">
       `;
       container.appendChild(div);
+      div.querySelector('[data-field="name"]').focus();
+    }
+
+    // Après un retrait, le focus va à la compétence suivante, sinon au bouton « Ajouter une compétence ».
+    function retirerCompetence(bouton) {
+      const ligne = bouton.closest('.competence-edition');
+      const suivante = ligne.nextElementSibling || ligne.previousElementSibling;
+      ligne.remove();
+      (suivante?.querySelector('[data-field="name"]') || document.querySelector('[onclick="addCreateSkill()"]')).focus();
     }
 
     function collectCreateSkills() {
       const skills = [];
-      document.querySelectorAll('#create-skills-list .skill-item').forEach(item => {
+      document.querySelectorAll('#create-skills-list .competence-edition').forEach(item => {
         const name = item.querySelector('[data-field="name"]')?.value?.trim();
         const description = item.querySelector('[data-field="desc"]')?.value?.trim();
         const diceSides = parseInt(item.querySelector('[data-field="dice"]')?.value) || 6;
@@ -579,14 +500,12 @@
     function renderCreateStatsGrid() {
       const grid = document.getElementById('create-stats-grid');
       if (statDefs.length === 0) {
-        grid.innerHTML = '<p class="text-muted text-sm">Le MJ n\'a défini aucune statistique pour cette aventure.</p>';
+        grid.innerHTML = '<p class="texte-aide">Le MJ n\'a défini aucune statistique pour cette aventure.</p>';
         return;
       }
       grid.innerHTML = statDefs.map(def => `
-        <div class="stat-input-group">
-          <label class="stat-label">${esc(def.label)}</label>
-          <input type="number" class="stat-input create-stat-input" data-stat="${def.key}" value="1" min="1" max="10">
-        </div>
+        <label class="creation-stat"><span>${esc(def.label)}</span>
+          <input type="number" class="champ champ--nombre create-stat-input" data-stat="${def.key}" value="1" min="1" max="10"></label>
       `).join('');
       grid.querySelectorAll('.create-stat-input').forEach(input => {
         input.addEventListener('input', updatePointsCounter);
@@ -606,16 +525,51 @@
       const sum = Object.values(stats).reduce((a, b) => a + b, 0);
       const remaining = pointBudget - sum;
       const el = document.getElementById('points-counter');
-      el.textContent = `Points restants : ${remaining} / ${pointBudget}`;
-      el.classList.toggle('over', remaining < 0);
+      const texte = remaining < 0
+        ? `${ic('attention')}<span>Points restants : <b class="chiffres">${remaining}</b> sur ${pointBudget}. Retirez ${-remaining} point${remaining < -1 ? 's' : ''} avant de créer.</span>`
+        : `<span>Points restants : <b class="chiffres">${remaining}</b> sur ${pointBudget}</span>`;
+      if (el.innerHTML !== texte) el.innerHTML = texte;
+      el.dataset.etat = remaining < 0 ? 'depasse' : 'ok';
+      if (remaining >= 0) document.getElementById('create-erreur').hidden = true;
     }
 
+    function effacerErreurNom() {
+      const champ = document.getElementById('char-name');
+      if (champ.value.trim() || champ.getAttribute('aria-invalid') !== 'true') {
+        champ.removeAttribute('aria-invalid');
+        document.getElementById('char-name-erreur').hidden = true;
+      }
+    }
+
+    function erreurCreation(texte) {
+      const el = document.getElementById('create-erreur');
+      el.innerHTML = `${ic('attention', 'icone--petite')}<span></span>`;
+      el.querySelector('span').textContent = texte;
+      el.hidden = false;
+    }
+
+    document.getElementById('form-creation').addEventListener('submit', (e) => { e.preventDefault(); submitCharacter(); });
+
     async function submitCharacter() {
-      const name = document.getElementById('char-name').value.trim();
-      if (!name) { showToast('Le nom du personnage est requis', 'error'); return; }
+      const champNom = document.getElementById('char-name');
+      const name = champNom.value.trim();
+      const bouton = document.getElementById('btn-creer');
+      if (bouton.getAttribute('aria-busy') === 'true') return;
+      document.getElementById('create-erreur').hidden = true;
+      if (!name) {
+        champNom.setAttribute('aria-invalid', 'true');
+        champNom.setAttribute('aria-describedby', 'char-name-erreur');
+        document.getElementById('char-name-erreur').hidden = false;
+        champNom.focus();
+        return;
+      }
       const stats = collectCreateStats();
       const sum = Object.values(stats).reduce((a, b) => a + b, 0);
-      if (sum > pointBudget) { showToast(`Le total dépasse le budget de ${pointBudget} points`, 'error'); return; }
+      if (sum > pointBudget) {
+        erreurCreation(`Le total (${sum}) dépasse le budget de ${pointBudget} points. Baissez une statistique, puis créez le personnage.`);
+        document.querySelector('.create-stat-input')?.focus();
+        return;
+      }
 
       const payload = {
         name,
@@ -624,191 +578,330 @@
         skills: collectCreateSkills(),
         tokenColor: document.getElementById('create-token-color').value
       };
-      const res = await fetch(`/api/adventures/${adventure.id}/character`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) { showToast(data.error || 'Erreur lors de la création', 'error'); return; }
+      bouton.setAttribute('aria-busy', 'true');
+      bouton.textContent = 'Création…';
+      try {
+        const res = await fetch(`/api/adventures/${adventure.id}/character`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { erreurCreation(data.error || 'La création a échoué. Réessayez.'); return; }
 
-      if (selectedTokenFile) await uploadTokenForCharacter(data.id, selectedTokenFile);
+        if (selectedTokenFile) await uploadTokenForCharacter(data.id, selectedTokenFile, false);
 
-      showToast('Personnage créé !', 'success');
-      await refreshMyCharacters();
-      showCharactersScreen();
+        showToast('Personnage créé.', 'success');
+        await refreshMyCharacters();
+        showCharactersScreen();
+        document.getElementById('chars-adventure-name').focus({ preventScroll: true });
+      } catch {
+        erreurCreation('Impossible de contacter le serveur. Vérifiez votre connexion, puis réessayez.');
+      } finally {
+        bouton.removeAttribute('aria-busy');
+        bouton.textContent = 'Créer mon personnage';
+      }
     }
 
-    // ─── Popup "détail d'un personnage" (fiche complète + upload de token) ────
+    // ─── Contenu d'une fiche (fiche « Vos personnages » et « Ma fiche » en séance) ────
+    function modifSigne(mod) { return mod > 0 ? `+${mod}` : (mod < 0 ? `−${-mod}` : '0'); }
+
+    function statsHtml(character, avecJets) {
+      if (!statDefs.length) return '<p class="fiche__vide">Le MJ n\'a défini aucune statistique pour cette aventure.</p>';
+      const modifs = !!adventure?.statModifiersEnabled;
+      return `<div class="fiche-stats${modifs ? '' : ' fiche-stats--sans-modif'}">
+        <span class="fiche-stats__entete">Statistique</span><span class="fiche-stats__entete">Valeur</span>${modifs ? '<span class="fiche-stats__entete">Modif.</span>' : ''}<span></span>
+        ${statDefs.map(def => `
+          <span class="fiche-stats__nom" title="${esc(def.label)}">${esc(def.label)}</span>
+          <span class="fiche-stats__valeur">${character.stats?.[def.key] ?? '—'}</span>
+          ${modifs ? `<span class="fiche-stats__valeur">${modifSigne(character.statModifiers?.[def.key] || 0)}</span>` : ''}
+          ${avecJets ? `<button type="button" class="bouton bouton--discret bouton--petit bouton--icone" data-focus-id="stat-${def.key}" aria-label="Lancer 1d100 pour ${esc(def.label)}" data-exige="perso" onclick="rollStatCheck('${def.key}')">${ic('de')}</button>` : '<span></span>'}
+        `).join('')}
+      </div>`;
+    }
+
+    function competencesHtml(character, avecJets) {
+      const skills = character.skills || [];
+      if (!skills.length) return '<p class="fiche__vide">Aucune compétence.</p>';
+      return skills.map(s => `
+        <div class="competence">
+          <span class="competence__nom">${esc(s.name)}</span>
+          <span class="competence__detail">${s.description ? `<span class="competence__desc">${esc(s.description)}</span>` : ''}<span class="chiffres">1d100 + 1d${s.diceSides || 6}</span></span>
+          ${avecJets ? `<span class="competence__actions"><button type="button" class="bouton bouton--petit" data-focus-id="comp-${s.id}" aria-label="Lancer ${esc(s.name)}, 1d100 + 1d${s.diceSides || 6}" data-exige="perso" onclick="rollSkill('${s.id}','${character.id}')">${ic('de', 'icone--petite')}Lancer</button></span>` : ''}
+        </div>`).join('');
+    }
+
+    // data-* plutôt qu'un argument inline dans onclick : un nom de fichier peut contenir des
+    // apostrophes/guillemets qui casseraient sinon l'attribut HTML ou la chaîne JS.
+    function documentHtml(mediaId, nom) {
+      return `<span class="document"><button type="button" class="etiquette etiquette--contour" data-media-id="${esc(mediaId)}" data-name="${esc(nom || 'Document')}" onclick="openDocumentViewerFromChip(this)">${ic('document', 'icone--petite')}${esc(nom || 'Document')}</button></span>`;
+    }
+
+    function inventaireHtml(inventory, inventoryDocuments) {
+      const objets = (inventory && inventory.length) ? `<ul class="inventaire">${inventory.map(i => `<li>${esc(i)}</li>`).join('')}</ul>` : '';
+      const docs = (inventoryDocuments && inventoryDocuments.length)
+        ? `<div class="documents">${inventoryDocuments.map(d => documentHtml(d.mediaId, d.name)).join('')}</div>`
+        : '';
+      return (objets + docs) || '<p class="fiche__vide">Inventaire vide.</p>';
+    }
+
+    // Notes du MJ (character.journal), la plus récente d'abord
+    function notesHtml(journal) {
+      if (!journal || !journal.length) return '<p class="fiche__vide">Aucune note du MJ pour l\'instant.</p>';
+      return `<ul class="notes-mj">${[...journal].reverse().map(j => `
+        <li>
+          <div class="notes-mj__meta">${j.authorRole === 'gm' ? 'MJ' : 'Vous'}, ${esc(new Date(j.createdAt).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }))}</div>
+          ${j.text ? `<div class="notes-mj__texte">${esc(j.text)}</div>` : ''}
+          ${j.documentMediaId ? `<div class="documents">${documentHtml(j.documentMediaId, j.documentName)}</div>` : ''}
+        </li>`).join('')}</ul>`;
+    }
+
+    // Apparence du jeton : image (REST /token) et couleur (REST PUT tokenColor), pour son propre personnage
+    function apparenceHtml(character, prefixe, ouvert) {
+      return `<details class="apparence"${ouvert ? ' open' : ''}>
+        <summary>Apparence du jeton</summary>
+        <div class="apparence__corps">
+          <span class="fiche__portrait"${stylePeinture(character.tokenColor)} aria-hidden="true">${portraitHtml(character)}</span>
+          <button type="button" class="bouton bouton--petit" data-focus-id="${prefixe}-image" onclick="document.getElementById('${prefixe}-token-input').click()">${ic('televerser', 'icone--petite')}Changer l'image</button>
+          <input type="file" id="${prefixe}-token-input" accept="image/png,image/jpeg,image/webp" hidden onchange="uploadTokenForViewedCharacter(this.files[0]); this.value = ''">
+          <label class="creation__couleur">Couleur
+            <input type="color" class="champ champ--couleur" id="${prefixe}-token-color" data-focus-id="${prefixe}-couleur" value="${couleurValide(character.tokenColor) ? character.tokenColor : '#c9a227'}" onchange="updateViewedCharacterTokenColor(this.value)"></label>
+        </div>
+      </details>`;
+    }
+
+    function corpsFicheHtml(character, avecJets, prefixe) {
+      const section = (id, titre, contenu) => `<section class="fiche__section" id="${prefixe}-${id}" aria-labelledby="${prefixe}-t-${id}"><h3 class="fiche__titre" id="${prefixe}-t-${id}">${titre}</h3>${contenu}</section>`;
+      return `
+        <nav class="sommaire-fiche" aria-label="Sections de la fiche">
+          <a href="#${prefixe}-stats">Statistiques</a><a href="#${prefixe}-comp">Compétences</a><a href="#${prefixe}-inv">Inventaire</a><a href="#${prefixe}-notes">Notes du MJ</a><a href="#${prefixe}-histoire">Histoire</a>
+        </nav>
+        ${section('stats', 'Statistiques', `<div id="${prefixe === 'live' ? 'live-stats-display' : 'char-detail-stats'}">${statsHtml(character, avecJets)}</div>`)}
+        ${section('comp', 'Compétences', `<div id="${prefixe === 'live' ? 'live-skills-list' : 'char-detail-skills'}">${competencesHtml(character, avecJets)}</div>`)}
+        ${section('inv', 'Inventaire', `<div id="${prefixe === 'live' ? 'live-inventory-display' : 'char-detail-inventory'}">${inventaireHtml(character.inventory, character.inventoryDocuments)}</div>`)}
+        ${section('notes', 'Notes du MJ', `<div id="${prefixe === 'live' ? 'live-journal' : 'char-detail-journal'}">${notesHtml(character.journal)}</div>`)}
+        ${section('histoire', 'Histoire', `<p class="notes-completes${character.backstory ? '' : ' notes-completes--vide'}">${esc(character.backstory || 'Aucune histoire renseignée.')}</p>`)}
+        <div class="fiche__section">${apparenceHtml(character, prefixe === 'live' ? 'live' : 'char-detail', false)}</div>
+      `;
+    }
+
+    // ─── Fiche « Vos personnages » (modale) ────
     function openCharacterDetailModal(characterId) {
       const character = myCharacters.find(c => c.id === characterId);
       if (!character) return;
       viewingCharacterId = characterId;
       document.getElementById('char-detail-title').textContent = character.name;
-      document.getElementById('char-detail-token-preview').innerHTML = character.tokenMediaId
-        ? `<img src="/api/adventures/${adventure.id}/media/${character.tokenMediaId}/file">`
-        : '';
-      document.getElementById('char-detail-token-preview').style.setProperty('--token-color', character.tokenColor || '#c9a227');
-      document.getElementById('char-detail-token-color').value = character.tokenColor || '#c9a227';
-      document.getElementById('char-detail-backstory').textContent = character.backstory || 'Aucune histoire renseignée.';
-      document.getElementById('char-detail-stats').innerHTML = statDefs.map(def => `
-        <div class="stat-display">
-          <div class="stat-label">${esc(def.label)}</div>
-          <div class="stat-value">${character.stats[def.key] ?? '—'}${statModifierBadge(character.statModifiers?.[def.key])}</div>
-        </div>
-      `).join('');
-      renderSkillsQuick('char-detail-skills', character.skills);
-      renderInventory('char-detail-inventory', character.inventory, character.inventoryDocuments);
-      renderJournal('char-detail-journal', character.journal);
+      poserPortrait(document.getElementById('char-detail-token-preview'), character);
+      document.getElementById('char-detail-corps').innerHTML = corpsFicheHtml(character, false, 'detail');
       openModal('char-detail-modal');
+    }
+
+    function rafraichirVuesPersonnage(characterId) {
+      const character = myCharacters.find(c => c.id === characterId);
+      if (!character) return;
+      if (document.getElementById('char-detail-modal').classList.contains('open') && viewingCharacterId === characterId) {
+        preserverFocus(() => {
+          const ouvert = document.querySelector('#char-detail-corps .apparence')?.open;
+          poserPortrait(document.getElementById('char-detail-token-preview'), character);
+          document.getElementById('char-detail-corps').innerHTML = corpsFicheHtml(character, false, 'detail');
+          if (ouvert) document.querySelector('#char-detail-corps .apparence').open = true;
+        });
+      }
+      if (!document.getElementById('screen-characters').hidden) renderMyCharactersList();
+      // S2 : la fiche et le sélecteur sont redessinés sans perdre le focus clavier
+      preserverFocus(() => {
+        if (characterId === activeCharacterId) renderLiveCharacter(character);
+        renderCharacterSwitcher();
+      });
     }
 
     async function uploadTokenForViewedCharacter(file) {
       if (!file || !viewingCharacterId) return;
       await uploadTokenForCharacter(viewingCharacterId, file);
-      const character = myCharacters.find(c => c.id === viewingCharacterId);
-      document.getElementById('char-detail-token-preview').innerHTML = character?.tokenMediaId
-        ? `<img src="/api/adventures/${adventure.id}/media/${character.tokenMediaId}/file">`
-        : '';
     }
 
     async function updateViewedCharacterTokenColor(color) {
-      if (!viewingCharacterId) return;
-      document.getElementById('char-detail-token-preview').style.setProperty('--token-color', color);
+      if (!viewingCharacterId || !couleurValide(color)) return;
+      const id = viewingCharacterId;
       try {
-        const res = await fetch(`/api/adventures/${adventure.id}/character/${viewingCharacterId}`, {
+        const res = await fetch(`/api/adventures/${adventure.id}/character/${id}`, {
           method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tokenColor: color })
         });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) { showToast(data.error || 'Erreur lors de la mise à jour', 'error'); return; }
-        const idx = myCharacters.findIndex(c => c.id === viewingCharacterId);
+        if (!res.ok) { showToast(data.error || 'La couleur n\'a pas pu être enregistrée.', 'error'); return; }
+        const idx = myCharacters.findIndex(c => c.id === id);
         if (idx >= 0) myCharacters[idx] = data; else myCharacters.push(data);
-        if (viewingCharacterId === activeCharacterId) renderLiveCharacter(data);
-        renderCharacterSwitcher();
+        rafraichirVuesPersonnage(id);
+        showToast('Couleur du jeton enregistrée.', 'success');
       } catch {
         showToast('Impossible de contacter le serveur.', 'error');
       }
     }
 
-    async function uploadTokenForCharacter(characterId, file) {
+    async function uploadTokenForCharacter(characterId, file, avecAvis = true) {
       if (!file) return;
       const formData = new FormData();
       formData.append('file', file);
       try {
         const res = await fetch(`/api/adventures/${adventure.id}/character/${characterId}/token`, { method: 'POST', body: formData });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) { showToast(data.error || 'Erreur lors de l\'upload du token', 'error'); return; }
+        if (!res.ok) { showToast(data.error || 'L\'image du jeton n\'a pas pu être envoyée.', 'error'); return; }
         const idx = myCharacters.findIndex(c => c.id === characterId);
         if (idx >= 0) myCharacters[idx] = data; else myCharacters.push(data);
-        if (characterId === activeCharacterId) renderLiveCharacter(data);
-        renderCharacterSwitcher();
-        showToast('Token mis à jour !', 'success');
+        rafraichirVuesPersonnage(characterId);
+        if (avecAvis) showToast('Image du jeton mise à jour.', 'success');
       } catch {
         showToast('Impossible de contacter le serveur.', 'error');
       }
-    }
-
-    function renderInventory(containerId, inventory, inventoryDocuments) {
-      const el = document.getElementById(containerId);
-      const itemsHtml = (inventory && inventory.length) ? inventory.map(i => `<div>🎒 ${esc(i)}</div>`).join('') : '';
-      // data-* plutôt qu'un argument inline dans onclick : un nom de fichier peut contenir des
-      // apostrophes/guillemets qui casseraient sinon l'attribut HTML ou la chaîne JS.
-      const docsHtml = (inventoryDocuments && inventoryDocuments.length)
-        ? inventoryDocuments.map(d => `<div class="document-chip" data-media-id="${d.mediaId}" data-name="${esc(d.name || 'Document')}" onclick="openDocumentViewerFromChip(this)">📄 ${esc(d.name || 'Document')}</div>`).join('')
-        : '';
-      el.innerHTML = (itemsHtml + docsHtml) || '<p class="text-muted text-sm">Inventaire vide.</p>';
-    }
-
-    function renderJournal(containerId, journal) {
-      const el = document.getElementById(containerId);
-      el.innerHTML = (journal && journal.length)
-        ? [...journal].reverse().map(j => `
-            <div class="journal-entry">
-              <div class="journal-entry-meta">${j.authorRole === 'gm' ? '🎲 MJ' : '🧑 Vous'} · ${new Date(j.createdAt).toLocaleString()}</div>
-              ${j.text ? `<div>${esc(j.text)}</div>` : ''}
-              ${j.documentMediaId ? `<div class="document-chip" data-media-id="${j.documentMediaId}" data-name="${esc(j.documentName || 'Document')}" onclick="openDocumentViewerFromChip(this)">📄 ${esc(j.documentName || 'Document')}</div>` : ''}
-            </div>
-          `).join('')
-        : '<p class="text-muted text-sm">Aucune entrée de journal pour l\'instant.</p>';
     }
 
     function openDocumentViewerFromChip(el) {
       openDocumentViewer(el.dataset.mediaId, el.dataset.name);
     }
 
-    // Popup de lecture d'un document texte déposé par le MJ (journal ou inventaire) — récupéré via
-    // la route média authentifiée (jamais servi en clair), affiché tel quel dans une <pre>.
+    // Lecture d'un document texte déposé par le MJ (notes ou inventaire) — récupéré via
+    // la route média authentifiée (jamais servi en clair), affiché tel quel.
     async function openDocumentViewer(mediaId, name) {
       document.getElementById('document-viewer-title').textContent = name || 'Document';
-      document.getElementById('document-viewer-content').textContent = 'Chargement...';
+      document.getElementById('document-viewer-content').textContent = 'Chargement…';
       openModal('document-viewer-modal');
       try {
-        const res = await fetch(`/api/adventures/${adventure.id}/media/${mediaId}/file`);
+        const res = await fetch(urlMedia(mediaId));
         document.getElementById('document-viewer-content').textContent = res.ok ? await res.text() : 'Impossible de charger ce document.';
       } catch {
         document.getElementById('document-viewer-content').textContent = 'Impossible de charger ce document.';
       }
     }
 
-    // ─── Séance en direct ─────────────────────────────
-    let socket = null;
+    // ─── Avant la séance : état, « Rejoindre », « Vérifier à nouveau » (Q9) ────
+    function ecrireAttente(etat, texte) {
+      const badge = document.getElementById('live-status-badge');
+      badge.dataset.etat = etat;
+      const t = document.getElementById('live-status-text');
+      if (t.textContent !== texte) t.textContent = texte;
+    }
+
+    function messageSeance(texte) {
+      const el = document.getElementById('seance-message');
+      el.hidden = !texte;
+      document.getElementById('seance-message-texte').textContent = texte || '';
+    }
 
     async function checkLiveStatus() {
-      const res = await fetch(`/api/adventures/${adventure.id}/live-status`);
-      if (!res.ok) return;
-      const status = await res.json();
       const btn = document.getElementById('btn-join-live');
-      const text = document.getElementById('live-status-text');
-      if (status.isLive) {
-        text.textContent = 'Une séance est en cours !';
-        btn.style.display = '';
+      const recheck = document.getElementById('btn-recheck');
+      const focusRecheck = document.activeElement === recheck;
+      recheck.setAttribute('aria-busy', 'true');
+      let status = null;
+      try {
+        const res = await fetch(`/api/adventures/${adventure.id}/live-status`);
+        if (res.ok) status = await res.json();
+      } catch { status = null; }
+      recheck.removeAttribute('aria-busy');
+      if (!status) {
+        ecrireAttente('perdue', 'Impossible de vérifier la séance pour le moment.');
+        btn.hidden = true;
+        recheck.hidden = false;
+      } else if (status.isLive) {
+        ecrireAttente('ouverte', 'Une séance est en cours.');
+        btn.hidden = false;
+        recheck.hidden = true;
+        if (focusRecheck) btn.focus();
       } else {
-        text.textContent = 'Aucune séance en cours pour le moment.';
-        btn.style.display = 'none';
+        ecrireAttente('fermee', 'Aucune séance en cours pour le moment.');
+        btn.hidden = true;
+        recheck.hidden = false;
       }
     }
 
+    function verifierANouveau() {
+      if (document.getElementById('btn-recheck').getAttribute('aria-busy') === 'true') return;
+      ecrireAttente('chargement', 'Vérification de la séance…');
+      checkLiveStatus();
+    }
+
+    // ─── Séance en direct ─────────────────────────────
     function joinLiveSeance() {
+      messageSeance('');
+      const btn = document.getElementById('btn-join-live');
+      btn.setAttribute('aria-busy', 'true');
+      btn.textContent = 'Connexion…';
+      // Une seule connexion par page : on la réutilise si l'on revient après une fermeture de séance.
+      if (socket) {
+        if (socket.connected) socket.emit('adv:player:join', { roleplayId: adventure.id });
+        else socket.connect();
+        return;
+      }
       socket = io();
       socket.on('connect', () => socket.emit('adv:player:join', { roleplayId: adventure.id }));
-      socket.on('adv:error', (msg) => showToast(msg, 'error'));
+      socket.on('disconnect', signalerConnexionPerdue);
+      socket.on('connect_error', signalerConnexionPerdue);
+
+      socket.on('adv:error', (msg) => {
+        if (!etatRecu) {
+          finAttenteRejoindre();
+          if (msg === 'Non authentifié') { showErrorScreen('Votre session a expiré', 'Reconnectez-vous pour rejoindre la séance.', true); return; }
+          messageSeance(msg === 'Aucune séance en cours' ? 'La séance n\'est pas ouverte : le MJ l\'a peut-être fermée entre-temps.' : msg);
+          checkLiveStatus();
+          return;
+        }
+        // L1 : la séance a disparu (serveur relancé, séance perdue) alors qu'on y était : même retour
+        // qu'une fermeture par le MJ, au lieu de rester sur « Connexion perdue » indéfiniment.
+        if (msg === 'Aucune séance en cours') { quitterSeance('La séance n\'est plus ouverte.'); return; }
+        showToast(msg, 'error');
+      });
 
       socket.on('adv:player:state', (state) => {
+        const premier = !etatRecu || document.getElementById('screen-live').hidden;
+        etatRecu = true;
+        connecte = true;
+        finAttenteRejoindre();
         myCharacters = state.characters || [];
         if (!activeCharacterId || !myCharacters.some(c => c.id === activeCharacterId)) {
           activeCharacterId = myCharacters[0]?.id || null;
         }
-        document.getElementById('live-chapter-title').textContent = state.chapterTitle || 'Aventure en cours';
-        renderCharacterSwitcher();
-        renderLiveCharacter(getActiveCharacter());
+        // requestState ne renvoie pas le titre du chapitre : on garde le dernier connu.
+        if (state.chapterTitle !== undefined) titreChapitre = state.chapterTitle || '';
         partyMembers = state.partyMembers || [];
         npcRoster = state.npcRoster || [];
         if (state.gridSize) gridColumns = state.gridSize;
-        initJournalFromState(state.journal);
-        updateConnectedBadge(state.connectedCount || 1);
+        nbConnectes = state.connectedCount || 1;
         currentFog = state.fog || { enabled: false, revealedCells: [] };
-        if (state.nowShowing) {
-          document.getElementById('live-map-media').innerHTML = `<img id="live-map-display" src="${state.nowShowing.url}" onload="recomputeGrid()">`;
-          document.getElementById('live-grid-overlay').style.display = gridVisible ? '' : 'none';
-        } else {
-          showMapWaitingPlaceholder();
-        }
-        recomputeGrid();
-        renderTokens(state.tokenPositions || []);
+        if (premier) { journalEntries = []; showScreen('live'); }
+        renderEntete();
+        preserverFocus(() => {
+          renderCharacterSwitcher();
+          renderLiveCharacter(getActiveCharacter());
+          initJournalFromState(state.journal);
+          if (state.nowShowing) {
+            // requestState envoie nowShowing sans url : même route média, reconstruite ici.
+            afficherCarte(state.nowShowing.url || urlMedia(state.nowShowing.mediaId), state.nowShowing.mediaId);
+          } else {
+            showMapWaitingPlaceholder();
+          }
+          recomputeGrid();
+          renderTokens(state.tokenPositions || []);
+          renderInitiativeList(state.initiative);
+        });
         if (state.music) liveMusic.apply(state.music);
-        renderInitiativeList(state.initiative);
-        showScreen('live');
+        majDisponibilite();
+        if (premier) {
+          applyZoom();
+          // « Ma fiche » ouverte par défaut à 1366 et plus (03-structure.md §3.2.1) ; fermée en zoom 200 %
+          if (window.innerWidth >= 1024) ouvrirMaFiche(false); else fermerMaFiche(false);
+          document.getElementById('live-adventure-name').focus({ preventScroll: true });
+        }
       });
 
       socket.on('adv:player:gridSize', ({ gridSize }) => {
         gridColumns = gridSize;
         recomputeGrid();
+        renderTokens(currentTokenPositions);
       });
 
       socket.on('adv:player:characterUpdated', (character) => {
         const idx = myCharacters.findIndex(c => c.id === character.id);
         if (idx >= 0) myCharacters[idx] = character; else myCharacters.push(character);
-        renderCharacterSwitcher();
-        if (character.id === activeCharacterId) renderLiveCharacter(character);
-        showToast(`${character.name} a été mis à jour par le MJ`, 'info');
+        rafraichirVuesPersonnage(character.id);
+        showToast(`${character.name} a été mis à jour par le MJ.`, 'info');
       });
 
       // Le MJ vient d'attribuer un PNJ comme nouveau personnage jouable — on l'ajoute et on bascule
@@ -817,105 +910,201 @@
       socket.on('adv:player:npcAssigned', ({ character, npcName }) => {
         myCharacters.push(character);
         activeCharacterId = character.id;
-        renderCharacterSwitcher();
-        renderLiveCharacter(character);
-        showToast(`Le MJ vous a attribué ${npcName ? `« ${npcName} »` : 'un nouveau personnage'} : ${character.name} !`, 'success');
+        preserverFocus(() => {
+          renderCharacterSwitcher();
+          renderLiveCharacter(character);
+        });
+        majDisponibilite();
+        showToast(`Le MJ vous a attribué ${npcName ? `« ${npcName} »` : 'un nouveau personnage'} : ${character.name}.`, 'success');
         socket.emit('adv:player:requestState', { roleplayId: adventure.id });
       });
 
       socket.on('adv:player:chapterChanged', ({ title }) => {
-        document.getElementById('live-chapter-title').textContent = title || 'Aventure en cours';
-        showToast(`Nouveau chapitre : ${title}`, 'info');
+        titreChapitre = title || '';
+        renderEntete();
+        if (title) showToast(`Nouveau chapitre : ${title}`, 'info', 'chapitre');
       });
 
       socket.on('adv:player:nowShowing', applyNowShowing);
-      socket.on('adv:player:mapHidden', showMapWaitingPlaceholder);
+      socket.on('adv:player:mapHidden', () => preserverFocus(showMapWaitingPlaceholder));
       socket.on('adv:music:state', (state) => liveMusic.apply(state));
 
-      socket.on('adv:player:seanceClosed', () => {
-        liveMusic.apply({ status: 'stopped', track: null });
-        showToast('Le MJ a fermé la séance.', 'info');
-        showCharactersScreen();
-      });
+      // Séance fermée par le MJ : retour à « Vos personnages », avec un message qui reste affiché.
+      socket.on('adv:player:seanceClosed', () => quitterSeance('Le MJ a fermé la séance.'));
 
-      socket.on('adv:token:position', ({ characterId, kind, x, y, final, spriteMediaId }) => updateTokenPosition(characterId, kind, x, y, final, spriteMediaId));
-      socket.on('adv:skill:result', (result) => {
-        showToast(`🎲 ${result.skillName} : ${result.percentile} / d${result.diceSides}=${result.skillRoll}`, 'info');
-      });
-      socket.on('adv:stat:result', (result) => {
-        const mod = result.statModifier ? ` ${result.statModifier > 0 ? '+' : ''}${result.statModifier} = ${result.total}` : '';
-        showToast(`🎲 ${result.statLabel} (${result.statValue}) : ${result.percentile}${mod}`, 'info');
-      });
+      socket.on('adv:token:position', ({ characterId, kind, x, y, final, spriteMediaId }) => preserverFocus(() => updateTokenPosition(characterId, kind, x, y, final, spriteMediaId)));
+      // Résultats de jets : plus d'avis, le journal (toujours visible) les affiche.
+      socket.on('adv:skill:result', () => {});
+      socket.on('adv:stat:result', () => {});
       socket.on('adv:journal:entry', (entry) => appendJournalEntry(entry));
-      socket.on('adv:player:gmMessage', ({ message }) => showToast(`💬 Message privé du MJ : ${message.text}`, 'info'));
-      socket.on('adv:player:connectedCount', ({ count }) => updateConnectedBadge(count));
+      socket.on('adv:player:gmMessage', ({ message }) => showToast(`Message privé du MJ : ${message?.text || ''}`, 'info', 'prive'));
+      socket.on('adv:player:connectedCount', ({ count }) => { nbConnectes = count; renderEntete(); });
 
       socket.on('adv:token:rotated', ({ characterId, rotation }) => {
         const existing = currentTokenPositions.find(p => p.characterId === characterId);
         if (existing) existing.rotation = rotation;
-        const el = document.querySelector(`#live-token-layer .token[data-character-id="${characterId}"]`);
+        const el = document.querySelector(`#live-token-layer .jeton[data-character-id="${characterId}"]`);
         if (el) el.style.transform = `translate(-50%,-50%) rotate(${rotation}deg)`;
       });
 
       socket.on('adv:token:removed', ({ characterId }) => {
         currentTokenPositions = currentTokenPositions.filter(p => p.characterId !== characterId);
         if (selectedToken && selectedToken.characterId === characterId) selectedToken = null;
-        renderTokens(currentTokenPositions);
-        updatePlaceTokenButton(currentTokenPositions);
+        preserverFocus(() => renderTokens(currentTokenPositions));
       });
 
       socket.on('adv:ping', ({ x, y, color }) => spawnPing('live-ping-layer', x, y, color));
 
-      socket.on('adv:initiative:state', (initiative) => renderInitiativeList(initiative));
+      socket.on('adv:initiative:state', (initiative) => preserverFocus(() => renderInitiativeList(initiative)));
 
       socket.on('adv:entity:ko', ({ characterId, kind, ko }) => {
         const pool = kind === 'npc' ? npcRoster : partyMembers;
         const entity = pool.find(x => x.id === characterId);
         if (entity) entity.ko = ko;
-        renderTokens(currentTokenPositions);
+        preserverFocus(() => { renderTokens(currentTokenPositions); renderInitiativeList(); });
       });
 
       socket.on('adv:fog:state', ({ enabled, revealedCells }) => {
         currentFog = { enabled, revealedCells };
-        renderTokens(currentTokenPositions);
-        renderFogOverlay();
+        preserverFocus(() => { renderTokens(currentTokenPositions); renderFogOverlay(); });
       });
     }
 
-    // ─── Suivi d'initiative (lecture seule côté joueur — contrôlé par le MJ) ────
-    let currentInitiative = { round: 1, currentTurnId: null, entries: [] };
-
-    function renderInitiativeList(initiative) {
-      currentInitiative = initiative || currentInitiative;
-      renderTokens(currentTokenPositions);
-      const badge = document.getElementById('live-initiative-badge');
-      const current = currentInitiative.entries.find(e => e.id === currentInitiative.currentTurnId);
-      if (badge) {
-        if (!currentInitiative.entries.length || !current) {
-          badge.style.display = 'none';
-        } else {
-          badge.style.display = '';
-          badge.textContent = `⚔ Round ${currentInitiative.round} · ${current.name}`;
-        }
-      }
-      const info = document.getElementById('live-initiative-round-info');
-      if (info) info.textContent = currentInitiative.entries.length ? `Round ${currentInitiative.round}` : 'Aucun combat en cours.';
-      const list = document.getElementById('live-initiative-list');
-      if (!list) return;
-      list.innerHTML = currentInitiative.entries.map(e => `
-        <div class="character-item${e.id === currentInitiative.currentTurnId ? ' initiative-active' : ''}">
-          <div class="character-item-icon">${e.tokenMediaId ? `<img src="/api/adventures/${adventure.id}/media/${e.tokenMediaId}/file" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">` : ''}</div>
-          <div class="character-item-info">
-            <div class="character-item-name">${esc(e.name)}</div>
-          </div>
-          <div class="text-muted text-sm">${e.score}</div>
-        </div>
-      `).join('');
+    // Retour à « Vos personnages » quand la séance n'existe plus (fermée par le MJ, ou perdue).
+    function quitterSeance(message) {
+      etatRecu = false;
+      connecte = true; // la connexion elle-même est rétablie : plus de bandeau
+      document.getElementById('bandeau-connexion').hidden = true;
+      if (colonneModale()) fermerColonne(false);
+      journalEntries = [];
+      selectedToken = null;
+      liveMusic.apply({ status: 'stopped', track: null });
+      finAttenteRejoindre();
+      showCharactersScreen();
+      messageSeance(message);
+      document.getElementById('chars-adventure-name').focus({ preventScroll: true });
     }
 
-    function updateConnectedBadge(count) {
+    function finAttenteRejoindre() {
+      const btn = document.getElementById('btn-join-live');
+      btn.removeAttribute('aria-busy');
+      btn.textContent = 'Rejoindre la séance';
+    }
+
+    function signalerConnexionPerdue() {
+      if (!etatRecu) { finAttenteRejoindre(); return; }
+      connecte = false;
+      renderEntete();
+      majDisponibilite();
+    }
+
+    function renderEntete() {
+      const nom = adventure?.name || '';
+      const nomEl = document.getElementById('live-adventure-name');
+      nomEl.textContent = nom;
+      nomEl.title = nom;
+      const chap = document.getElementById('live-chapter-title');
+      chap.textContent = titreChapitre;
+      chap.title = titreChapitre ? `Chapitre : ${titreChapitre}` : '';
       const badge = document.getElementById('live-seance-badge');
-      if (badge) badge.textContent = `Séance ouverte · ${count} connecté(s)`;
+      const ecrire = (etat, texte) => { badge.dataset.etat = etat; if (badge.textContent !== texte) badge.textContent = texte; };
+      document.getElementById('bandeau-connexion').hidden = connecte;
+      document.getElementById('colonne-connexion').hidden = connecte;
+      if (!connecte) ecrire('perdue', 'Connexion perdue, reconnexion…');
+      else ecrire('ouverte', `Séance ouverte, ${nbConnectes} connecté${nbConnectes > 1 ? 's' : ''}`);
+    }
+
+    // ─── Disponibilité des commandes ────
+    // data-exige="seance" : connexion établie ; data-exige="perso" : connexion + un personnage actif.
+    // Une commande indisponible garde sa phrase d'explication (aria-describedby vers un texte visible).
+    function majDisponibilite() {
+      const observateur = !activeCharacterId;
+      document.querySelectorAll('#screen-live [data-exige]').forEach(el => {
+        let bloque = false, raison = null;
+        if (!connecte) { bloque = true; raison = 'bandeau-connexion'; }
+        else if (el.dataset.exige === 'perso' && observateur) { bloque = true; raison = 'journal-aide'; }
+        if (['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName)) {
+          el.disabled = bloque;
+          // « Écrire au groupe » : toujours l'aide du journal, précédée de la coupure quand elle a lieu (Mo7)
+          if (el.id === 'journal-chat-input') { el.setAttribute('aria-describedby', connecte ? 'journal-aide' : 'bandeau-connexion journal-aide'); return; }
+          if (bloque && raison) el.setAttribute('aria-describedby', raison); else el.removeAttribute('aria-describedby');
+          return;
+        }
+        if (bloque) el.setAttribute('aria-disabled', 'true'); else el.removeAttribute('aria-disabled');
+        if (bloque && raison) el.setAttribute('aria-describedby', raison); else el.removeAttribute('aria-describedby');
+      });
+      document.getElementById('expl-observateur').hidden = !observateur;
+      const aide = observateur
+        ? 'Vous observez sans personnage : le MJ peut vous attribuer un PNJ, ou créez un personnage depuis la page de l\'aventure.'
+        : '/mp suivi du message : privé, au MJ seulement.';
+      const aideEl = document.getElementById('journal-aide');
+      if (aideEl.textContent !== aide) aideEl.textContent = aide;
+      document.getElementById('journal-chat-input').placeholder = observateur ? 'Sans personnage, vous lisez seulement' : 'Écrire au groupe';
+    }
+
+    // Une commande marquée aria-disabled ne déclenche rien (elle reste focalisable pour son explication).
+    document.addEventListener('click', (e) => {
+      const bloque = e.target.closest && e.target.closest('[aria-disabled="true"]');
+      if (bloque) { e.preventDefault(); e.stopPropagation(); }
+    }, true);
+
+    // ─── Focus conservé quand une zone est redessinée ────
+    function estVisible(el) {
+      return !!(el && document.contains(el) && !el.hidden && !el.closest('[hidden]') && el.getClientRects().length);
+    }
+    function preserverFocus(rendu) {
+      const avant = document.activeElement;
+      const cle = avant && avant !== document.body ? (avant.closest?.('[data-focus-id]')?.dataset.focusId || avant.id || null) : null;
+      const zone = avant?.closest?.('.fiche, .colonne-seance, .scene__carte, .modale');
+      rendu();
+      const apres = document.activeElement;
+      if (!cle || (apres && apres !== document.body && estVisible(apres))) return;
+      let cible = document.querySelector(`[data-focus-id="${CSS.escape(cle)}"]`) || document.getElementById(cle);
+      if (!estVisible(cible) && zone) {
+        if (zone.classList.contains('fiche')) cible = document.getElementById('ma-fiche-nom');
+        else if (zone.classList.contains('scene__carte')) cible = document.getElementById('live-stage-scroll');
+        else if (zone.classList.contains('colonne-seance')) cible = document.getElementById('journal-feed');
+        else cible = zone.querySelector('button');
+      }
+      if (estVisible(cible)) cible.focus({ preventScroll: true });
+    }
+
+    // ─── Suivi d'initiative (lecture seule côté joueur — piloté par le MJ) ────
+    function entiteInitiative(e) {
+      return (e.kind === 'npc' ? npcRoster : partyMembers).find(x => x.id === e.entityId) || null;
+    }
+
+    function renderInitiativeList(initiative) {
+      currentInitiative = initiative || currentInitiative || { round: 1, currentTurnId: null, entries: [] };
+      renderTokens(currentTokenPositions);
+      const entries = currentInitiative.entries || [];
+      const enCombat = entries.length > 0;
+      document.getElementById('live-initiative-vide').hidden = enCombat;
+      document.getElementById('live-initiative-tete').hidden = !enCombat;
+      const info = document.getElementById('live-initiative-round-info');
+      const round = enCombat ? `Round ${currentInitiative.round}` : '';
+      if (info.textContent !== round) info.textContent = round;
+      const list = document.getElementById('live-initiative-list');
+      list.hidden = !enCombat;
+      list.innerHTML = entries.map(e => {
+        const actif = e.id === currentInitiative.currentTurnId;
+        const entity = entiteInitiative(e);
+        const ko = !!entity?.ko;
+        const type = actif ? 'joue' : (ko ? 'KO' : (e.kind === 'npc' ? 'PNJ' : 'Perso'));
+        const couleur = couleurValide(entity?.tokenColor) ? entity.tokenColor : e.tokenColor;
+        return `
+          <li class="init-ligne${ko ? ' est-ko' : ''}"${actif ? ' aria-current="true"' : ''}>
+            <span class="init-ligne__score">${esc(String(e.score ?? ''))}</span>
+            <span class="pastille"${stylePeinture(couleur)}></span>
+            <span class="init-ligne__nom" title="${esc(e.name)}">${esc(e.name)}</span>
+            <span class="init-ligne__type">${type}</span>
+          </li>`;
+      }).join('');
+      // Ancien badge d'en-tête : devenu une annonce pour lecteur d'écran (le bloc est toujours visible).
+      const badge = document.getElementById('live-initiative-badge');
+      const current = entries.find(e => e.id === currentInitiative.currentTurnId);
+      const texte = current ? `Round ${currentInitiative.round}, au tour de ${current.name}` : '';
+      if (badge.textContent !== texte) badge.textContent = texte;
     }
 
     // ─── Sélecteur de personnage actif (plusieurs personnages jouables simultanément) ────
@@ -923,92 +1112,86 @@
       return myCharacters.find(c => c.id === activeCharacterId) || null;
     }
 
-    // Dropdown avec recherche (plutôt que des badges, qui ne passeraient pas à l'échelle si le
-    // joueur a une dizaine de personnages jouables).
-    let charSelectOpen = false;
-    let charSelectFilter = '';
-
+    // Liste native (clavier et saisie au clavier du navigateur) ; au-delà de 5 personnages, un champ
+    // de recherche filtre la liste, comme l'ancienne liste déroulante avec recherche.
     function renderCharacterSwitcher() {
       const el = document.getElementById('live-character-switcher');
-      if (myCharacters.length <= 1) { el.innerHTML = ''; charSelectOpen = false; return; }
-      const active = getActiveCharacter();
-      const activeIcon = active?.tokenMediaId
-        ? `<img src="/api/adventures/${adventure.id}/media/${active.tokenMediaId}/file">`
-        : '';
+      if (myCharacters.length <= 1) { el.innerHTML = ''; return; }
+      const filtre = document.getElementById('char-select-search')?.value || '';
       el.innerHTML = `
-        <div class="char-select">
-          <button type="button" class="char-select-trigger" onclick="toggleCharSelectDropdown()">
-            <span class="char-select-trigger-icon">${activeIcon}</span>
-            <span class="char-select-trigger-name">${esc(active?.name || 'Choisir un personnage')}</span>
-            <span class="char-select-trigger-caret">▾</span>
-          </button>
-          <div class="char-select-dropdown" id="char-select-dropdown" style="display:${charSelectOpen ? 'block' : 'none'};">
-            <input type="text" class="form-input" id="char-select-search" placeholder="Rechercher un personnage..." oninput="filterCharSelectList(this.value)">
-            <div class="char-select-list" id="char-select-list"></div>
-          </div>
-        </div>
-      `;
-      renderCharSelectList(charSelectFilter);
-      if (charSelectOpen) document.getElementById('char-select-search').focus();
-    }
-
-    function renderCharSelectList(filter) {
-      const list = document.getElementById('char-select-list');
-      if (!list) return;
-      const f = (filter || '').toLowerCase();
-      const filtered = myCharacters.filter(c => c.name.toLowerCase().includes(f));
-      list.innerHTML = filtered.length
-        ? filtered.map(c => `
-            <div class="char-select-option${c.id === activeCharacterId ? ' active' : ''}" onclick="selectActiveCharacter('${c.id}')">
-              <span class="char-select-chip-icon">${c.tokenMediaId ? `<img src="/api/adventures/${adventure.id}/media/${c.tokenMediaId}/file">` : ''}</span>
-              ${esc(c.name)}
-            </div>
-          `).join('')
-        : '<p class="text-muted text-sm" style="padding:8px;">Aucun résultat.</p>';
+        <label class="libelle" for="live-character-select">Personnage joué</label>
+        ${myCharacters.length > 5 ? `<input type="search" class="champ" id="char-select-search" placeholder="Rechercher un personnage" aria-label="Rechercher un personnage" autocomplete="off" value="${esc(filtre)}" oninput="filterCharSelectList(this.value)">` : ''}
+        <span class="selecteur"><select class="champ" id="live-character-select" onchange="selectActiveCharacter(this.value)">
+          ${myCharacters.map(c => `<option value="${c.id}"${c.id === activeCharacterId ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}
+        </select></span>`;
+      if (filtre) filterCharSelectList(filtre);
     }
 
     function filterCharSelectList(value) {
-      charSelectFilter = value;
-      renderCharSelectList(value);
+      const f = String(value || '').toLowerCase();
+      document.querySelectorAll('#live-character-select option').forEach(o => {
+        o.hidden = !!f && !o.textContent.toLowerCase().includes(f) && o.value !== activeCharacterId;
+      });
     }
-
-    function toggleCharSelectDropdown() {
-      charSelectOpen = !charSelectOpen;
-      renderCharacterSwitcher();
-    }
-
-    document.addEventListener('click', (e) => {
-      if (charSelectOpen && !e.target.closest('.char-select')) {
-        charSelectOpen = false;
-        renderCharacterSwitcher();
-      }
-    });
 
     function selectActiveCharacter(characterId) {
+      if (!myCharacters.some(c => c.id === characterId) || characterId === activeCharacterId) return;
       activeCharacterId = characterId;
-      charSelectOpen = false;
-      charSelectFilter = '';
-      renderCharacterSwitcher();
-      renderLiveCharacter(getActiveCharacter());
-      updatePlaceTokenBar(currentTokenPositions);
+      preserverFocus(() => {
+        renderCharacterSwitcher();
+        renderLiveCharacter(getActiveCharacter());
+        renderTokens(currentTokenPositions);
+      });
+      majDisponibilite();
     }
 
+    // « Ma fiche » : fiche complète du personnage actif (fusion de l'ancien portrait, des onglets
+    // Stats, Comp., Inv., Notes et de la fiche complète).
     function renderLiveCharacter(character) {
-      if (!character) return;
-      document.getElementById('live-char-icon').innerHTML = character.tokenMediaId
-        ? `<img src="/api/adventures/${adventure.id}/media/${character.tokenMediaId}/file">`
-        : '';
-      document.getElementById('live-char-name-mini').textContent = character.name;
-      document.getElementById('live-stats-display').innerHTML = statDefs.map(def => `
-        <div class="stat-display">
-          <div class="stat-label">${esc(def.label)}</div>
-          <div class="stat-value">${character.stats[def.key] ?? '—'}${statModifierBadge(character.statModifiers?.[def.key])}</div>
-          <button type="button" class="btn btn-gold btn-sm stat-roll-btn" onclick="rollStatCheck('${def.key}')" title="Lancer 1d100">🎲</button>
-        </div>
-      `).join('');
-      renderSkillsQuick('live-skills-list', character.skills, true, character.id);
-      renderInventory('live-inventory-display', character.inventory, character.inventoryDocuments);
-      renderJournal('live-journal', character.journal);
+      const portrait = document.getElementById('live-char-icon');
+      const nom = document.getElementById('ma-fiche-nom');
+      const role = document.getElementById('live-char-name-mini');
+      const contenu = document.getElementById('ma-fiche-contenu');
+      if (!character) {
+        portrait.innerHTML = '';
+        portrait.style.removeProperty('--peinture');
+        nom.textContent = 'Ma fiche';
+        role.textContent = 'Observateur, sans personnage';
+        contenu.innerHTML = '';
+        viewingCharacterId = null;
+        return;
+      }
+      viewingCharacterId = character.id;
+      poserPortrait(portrait, character);
+      nom.textContent = character.name;
+      role.textContent = myCharacters.length > 1 ? 'Personnage joué' : 'Votre personnage';
+      const ouvert = document.querySelector('#ma-fiche-contenu .apparence')?.open;
+      contenu.innerHTML = corpsFicheHtml(character, true, 'live');
+      if (ouvert) document.querySelector('#ma-fiche-contenu .apparence').open = true;
+      majDisponibilite();
+    }
+
+    function ficheOuverte() { return !document.getElementById('ma-fiche').hidden; }
+    function basculerMaFiche() { if (ficheOuverte()) fermerMaFiche(true); else ouvrirMaFiche(true); }
+    function ouvrirMaFiche(focus = true) {
+      if (colonneModale()) fermerColonne(false); // N2 : la fiche ne s'ouvre jamais sous la colonne modale
+      document.getElementById('ma-fiche').hidden = false;
+      document.querySelector('.seance').dataset.fiche = '1';
+      document.getElementById('btn-ma-fiche').setAttribute('aria-expanded', 'true');
+      if (focus) document.getElementById('ma-fiche-nom').focus({ preventScroll: true });
+      majJetonsCouverts();
+    }
+    function fermerMaFiche(rendreFocus) {
+      document.getElementById('ma-fiche').hidden = true;
+      delete document.querySelector('.seance').dataset.fiche;
+      document.getElementById('btn-ma-fiche').setAttribute('aria-expanded', 'false');
+      if (rendreFocus) document.getElementById('btn-ma-fiche').focus();
+      majJetonsCouverts();
+    }
+    // Depuis le jeton sélectionné : la fiche de ce personnage (il devient le personnage joué).
+    function ouvrirFichePersonnage(characterId) {
+      if (characterId !== activeCharacterId) selectActiveCharacter(characterId);
+      ouvrirMaFiche(true);
     }
 
     function rollStatCheck(statKey) {
@@ -1016,70 +1199,90 @@
       socket.emit('adv:stat:roll', { roleplayId: adventure.id, characterId: activeCharacterId, statKey });
     }
 
-    // ─── Journal de groupe (chat + jets de dé/compétences, avec le token de l'auteur) ────
-    let journalEntries = [];
+    function rollSkill(skillId, characterId) {
+      if (!socket || !characterId) return;
+      socket.emit('adv:skill:roll', { roleplayId: adventure.id, characterId, skillId });
+    }
 
+    // ─── Journal de groupe (chat, jets de dés et de compétences, messages privés) ────
     // Ne (ré)initialise le flux que s'il n'a pas encore de contenu localement, pour ne pas faire
     // sauter le défilement si on relit l'historique à chaque rafraîchissement d'état.
     function initJournalFromState(entries) {
-      if (journalEntries.length === 0 && entries && entries.length > 0) {
-        journalEntries = entries;
-        renderJournalFeed();
-      }
+      if (journalEntries.length === 0 && entries && entries.length > 0) journalEntries = entries.filter(e => e.visibility !== 'gm');
+      if (journalEntries.length === 0 || !document.querySelector('#journal-feed .entree')) renderJournalFeed();
     }
 
-    // Un 1d100 isolé (percentile ou dé unique) suit la convention "bas = critique, haut = échec
-    // critique" : 0-5 en vert, 95-100 en rouge, sinon mise en évidence neutre.
+    // Un 1d100 isolé suit la convention « bas = critique, haut = échec critique » : 0-5 en vert,
+    // 95-100 en rouge — toujours doublée du mot (DESIGN.md §3.4).
     function d100Span(value) {
-      const cls = value <= 5 ? 'roll-crit-success' : (value >= 95 ? 'roll-crit-fail' : 'roll-value');
-      return `<span class="${cls}">${value}</span>`;
+      const cls = value <= 5 ? ' des__valeur--reussite' : (value >= 95 ? ' des__valeur--echec' : '');
+      return `<span class="des__valeur${cls}">${value}</span>`;
+    }
+    function mentionCritique(value) {
+      if (value <= 5) return ' <span class="mention-critique mention-critique--reussite">réussite critique</span>';
+      if (value >= 95) return ' <span class="mention-critique mention-critique--echec">échec critique</span>';
+      return '';
     }
 
     function formatJournalEntry(e) {
-      if (e.kind === 'chat') return (e.mp ? '<span class="badge badge-gold mp-badge">🔒 Privé</span>' : '') + esc(e.text);
-      if (e.kind === 'skill') return `🎲 <strong>${esc(e.skillName)}</strong> : 1d100=${d100Span(e.percentile)} · 1d${e.diceSides}=<strong>${e.skillRoll}</strong>`;
+      if (e.kind === 'chat') return esc(e.text);
+      if (e.kind === 'skill') return `<span class="entree__quoi">${esc(e.skillName)}</span> <span class="des"><span class="des__type">1d100</span>${d100Span(e.percentile)}<span class="des__type">1d${e.diceSides}</span><span class="des__valeur">${e.skillRoll}</span></span>${mentionCritique(e.percentile)}`;
       if (e.kind === 'stat') {
-        const mod = e.statModifier ? ` ${e.statModifier > 0 ? '+' : ''}${e.statModifier} = <span class="roll-total">${e.total}</span>` : '';
-        return `🎲 <strong>${esc(e.statLabel)}</strong> (${e.statValue}) : 1d100=${d100Span(e.percentile)}${mod}`;
+        const mod = e.statModifier ? `<span class="des__type">${e.statModifier > 0 ? '+' : ''}${e.statModifier} =</span><span class="des__valeur">${e.total}</span>` : '';
+        return `<span class="entree__quoi">${esc(e.statLabel)}</span> <span class="chiffres">(${e.statValue})</span> <span class="des"><span class="des__type">1d100</span>${d100Span(e.percentile)}${mod}</span>${mentionCritique(e.percentile)}`;
       }
       if (e.kind === 'dice') {
-        const rollsHtml = e.sides === 100 ? e.rolls.map(d100Span).join(', ') : e.rolls.join(', ');
-        return `🎲 ${e.count}d${e.sides} → ${rollsHtml} = <span class="roll-total">${e.total}</span>`;
+        const rolls = (e.rolls || []);
+        if (e.count === 1 && e.sides === 100) return `<span class="entree__quoi">1d100</span> <span class="des">${d100Span(rolls[0])}</span>${mentionCritique(rolls[0])}`;
+        const rollsHtml = rolls.map(r => e.sides === 100 && r <= 5 ? `<span class="des__valeur--reussite">${r}</span>` : (e.sides === 100 && r >= 95 ? `<span class="des__valeur--echec">${r}</span>` : r)).join(', ');
+        return `<span class="entree__quoi">${e.count}d${e.sides}</span> <span class="des"><span class="des__type">${rollsHtml} =</span><span class="des__valeur">${e.total}</span></span>`;
       }
       return '';
     }
 
+    function estAuteurMj(e) { return e.authorName === 'MJ' && e.authorIcon === '🎭'; } // émoji reçu du serveur, jamais affiché
+
+    // Côté joueur, aucune entrée n'est « MJ seul » (le serveur ne les envoie pas) : pas de hachure ici.
+    // « Privé » = vu par ce joueur et le MJ seulement (DESIGN.md §6).
     function journalEntryRowHtml(e) {
-      const avatar = e.authorTokenMediaId
-        ? `<img src="/api/adventures/${adventure.id}/media/${e.authorTokenMediaId}/file">`
+      if (e.visibility === 'gm') return '';
+      const mj = estAuteurMj(e);
+      const auteur = mj ? null : [...myCharacters, ...partyMembers, ...npcRoster].find(x => x.name === e.authorName);
+      const pastille = mj ? '<span class="pastille pastille--mj" aria-hidden="true"></span>' : `<span class="pastille"${stylePeinture(auteur?.tokenColor)} aria-hidden="true"></span>`;
+      const etiquette = e.visibility === 'private'
+        ? `<span class="etiquette">${ic('prive', 'icone--petite')}${mj ? 'Privé, du MJ' : 'Privé, au MJ'}</span>`
         : '';
+      const heure = e.createdAt ? `<span class="entree__heure">${new Date(e.createdAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span>` : '';
       return `
-        <div class="journal-entry-row">
-          <div class="journal-entry-avatar">${avatar}</div>
-          <div class="journal-entry-body">
-            <div class="journal-entry-author">${esc(e.authorName)}</div>
-            <div class="journal-entry-content">${formatJournalEntry(e)}</div>
-          </div>
+        <div class="entree">
+          ${pastille}
+          <span class="entree__auteur">${esc(mj ? 'MJ' : e.authorName)} ${etiquette}${heure}</span>
+          <span class="entree__contenu">${formatJournalEntry(e)}</span>
         </div>
       `;
     }
 
+    function journalVideHtml() {
+      return '<div class="etat-vide"><span>Rien pour l\'instant. Les jets et messages de la table s\'afficheront ici.</span></div>';
+    }
+
     function renderJournalFeed() {
       const feed = document.getElementById('journal-feed');
-      feed.innerHTML = journalEntries.map(journalEntryRowHtml).join('');
+      feed.innerHTML = journalEntries.length ? journalEntries.map(journalEntryRowHtml).join('') : journalVideHtml();
       feed.scrollTop = feed.scrollHeight;
     }
 
     function appendJournalEntry(entry) {
+      if (!entry || entry.visibility === 'gm') return;
       journalEntries.push(entry);
       const feed = document.getElementById('journal-feed');
+      if (!feed.querySelector('.entree')) feed.innerHTML = '';
       feed.insertAdjacentHTML('beforeend', journalEntryRowHtml(entry));
       feed.scrollTop = feed.scrollHeight;
     }
 
     function sendGroupChat() {
-      if (!socket) return;
-      if (!activeCharacterId) { showToast('Créez un personnage (ou attendez que le MJ vous en attribue un) pour pouvoir écrire au groupe.', 'info'); return; }
+      if (!socket || !activeCharacterId) return;
       const input = document.getElementById('journal-chat-input');
       const text = input.value.trim();
       if (!text) return;
@@ -1088,43 +1291,121 @@
     }
 
     function rollGroupeDice() {
-      if (!socket) return;
-      if (!activeCharacterId) { showToast('Créez un personnage (ou attendez que le MJ vous en attribue un) pour pouvoir lancer des dés.', 'info'); return; }
+      if (!socket || !activeCharacterId) return;
       const count = parseInt(document.getElementById('live-groupe-dice-count').value) || 1;
       const sides = parseInt(document.getElementById('live-groupe-dice-sides').value) || 100;
       socket.emit('adv:player:rollDice', { roleplayId: adventure.id, count, sides, characterId: activeCharacterId });
     }
 
-    function renderSkillsQuick(containerId, skills, clickable, characterId) {
-      const el = document.getElementById(containerId);
-      el.innerHTML = (skills && skills.length)
-        ? skills.map(s => clickable
-            ? `<button type="button" class="live-skill-chip" style="cursor:pointer;border:1px solid var(--border);" title="${esc(s.description || '')} — cliquer pour lancer 1d100 + 1d${s.diceSides || 6}" onclick="rollSkill('${s.id}','${characterId}')">🎲 ${esc(s.name)}</button>`
-            : `<span class="live-skill-chip" title="${esc(s.description || '')}">${esc(s.name)}</span>`
-          ).join('')
-        : '<p class="text-muted text-sm">Aucune compétence.</p>';
+    // ─── G6 : modales (piège de focus, Échap, retour du focus) ────
+    function elementsFocalisables(racine) {
+      return [...racine.querySelectorAll('button, a[href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])')].filter(el => !el.disabled && !el.closest('[hidden]') && !el.closest('details:not([open]) > :not(summary)') && el.getClientRects().length);
     }
-
-    function rollSkill(skillId, characterId) {
-      if (!socket || !characterId) return;
-      socket.emit('adv:skill:roll', { roleplayId: adventure.id, characterId, skillId });
+    function openModal(id) {
+      const overlay = document.getElementById(id);
+      if (!overlay.classList.contains('open')) modaleRetour.set(overlay, document.activeElement);
+      overlay.classList.add('open');
+      elementsFocalisables(overlay)[0]?.focus();
     }
+    function closeModal(id) {
+      const overlay = document.getElementById(id);
+      overlay.classList.remove('open');
+      const retour = modaleRetour.get(overlay);
+      modaleRetour.delete(overlay);
+      if (retour && document.contains(retour) && estVisible(retour)) retour.focus();
+    }
+    document.querySelectorAll('.modal-overlay').forEach(overlay => {
+      overlay.addEventListener('keydown', (e) => {
+        if (e.key !== 'Tab') return;
+        const els = elementsFocalisables(overlay);
+        if (!els.length) return;
+        const premier = els[0], dernier = els[els.length - 1];
+        if (e.shiftKey && document.activeElement === premier) { e.preventDefault(); dernier.focus(); }
+        else if (!e.shiftKey && document.activeElement === dernier) { e.preventDefault(); premier.focus(); }
+      });
+      overlay.addEventListener('click', (e) => { if (e.target === overlay) closeModal(overlay.id); });
+    });
 
-    function openModal(id) { document.getElementById(id).classList.add('open'); }
-    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+    // Échap, selon où est le focus : modale (la plus haute) → fiche → colonne en tiroir.
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      const modales = [...document.querySelectorAll('.modal-overlay.open')];
+      if (modales.length) { e.preventDefault(); closeModal(modales[modales.length - 1].id); return; }
+      const a = document.activeElement;
+      if (!a) return;
+      if (a.closest('#ma-fiche')) { e.preventDefault(); fermerMaFiche(true); return; }
+      if (a.closest('#live-sidebar') && colonneModale()) { e.preventDefault(); fermerColonne(true); }
+    });
 
+    // ─── Sous 1024 px CSS (zoom 200 %) : la colonne devient un tiroir MODAL à droite (N2) ────
+    function colonneModale() { return !!document.querySelector('.seance').dataset.colonne; }
+    // S4 : tout devient inerte SAUF la colonne et les régions d'annonce (avis, annonces de la carte,
+    // bandeau de connexion, état de la séance), qui ne contiennent rien de focalisable.
+    const HORS_INERTE = '#live-sidebar, #toast-container, #annonce-carte, #bandeau-connexion, #live-seance-badge, #avis-alerte';
+    function zonesHorsColonne() {
+      const res = [];
+      const visiter = (el) => {
+        for (const c of el.children) {
+          if (c.matches(HORS_INERTE)) continue;
+          if (c.querySelector(HORS_INERTE)) visiter(c); else res.push(c);
+        }
+      };
+      visiter(document.querySelector('.page-seance'));
+      return res;
+    }
+    function basculerColonne() {
+      if (colonneModale()) fermerColonne(true); else ouvrirColonne();
+    }
+    function ouvrirColonne() {
+      if (ficheOuverte()) fermerMaFiche(false);
+      const colonne = document.getElementById('live-sidebar');
+      document.querySelector('.seance').dataset.colonne = 'ouverte';
+      colonne.setAttribute('role', 'dialog');
+      colonne.setAttribute('aria-modal', 'true');
+      colonne.setAttribute('aria-labelledby', 'titre-colonne');
+      colonne.removeAttribute('aria-label');
+      zonesHorsColonne().forEach(el => { el.inert = true; });
+      document.getElementById('btn-colonne').setAttribute('aria-expanded', 'true');
+      document.getElementById('titre-colonne').focus({ preventScroll: true });
+      const feed = document.getElementById('journal-feed');
+      feed.scrollTop = feed.scrollHeight;
+    }
+    function fermerColonne(rendreFocus) {
+      const colonne = document.getElementById('live-sidebar');
+      zonesHorsColonne().forEach(el => { el.inert = false; });
+      delete document.querySelector('.seance').dataset.colonne;
+      colonne.removeAttribute('role');
+      colonne.removeAttribute('aria-modal');
+      colonne.removeAttribute('aria-labelledby');
+      colonne.setAttribute('aria-label', 'Initiative et journal');
+      document.getElementById('btn-colonne').setAttribute('aria-expanded', 'false');
+      if (rendreFocus) document.getElementById('btn-colonne').focus();
+    }
+    document.getElementById('live-sidebar').addEventListener('keydown', (e) => {
+      if (e.key !== 'Tab' || !colonneModale()) return;
+      const els = elementsFocalisables(document.getElementById('live-sidebar'));
+      if (!els.length) return;
+      const premier = els[0], dernier = els[els.length - 1];
+      const a = document.activeElement;
+      const titre = document.getElementById('titre-colonne'); // cible du focus à l'ouverture (tabindex -1)
+      if (e.shiftKey && (a === premier || a === titre)) { e.preventDefault(); dernier.focus(); }
+      else if (!e.shiftKey && a === dernier) { e.preventDefault(); premier.focus(); }
+    });
+    // Revenu au-dessus de 1024 px : la colonne est de nouveau permanente.
+    matchMedia('(min-width: 1024px)').addEventListener('change', (m) => { if (m.matches && colonneModale()) fermerColonne(false); });
 
-
-    let partyMembers = [];
-    let npcRoster = [];
-    let gridVisible = localStorage.getItem('adv_grid_visible') !== 'false';
-    let gridColumns = 20;
-    let cellPx = 40;
-
+    // ─── Carte : grille, brouillard, zoom local, déplacement de la vue ────
     function toggleGrid() {
       gridVisible = !gridVisible;
       localStorage.setItem('adv_grid_visible', gridVisible);
-      document.getElementById('live-grid-overlay').style.display = gridVisible ? '' : 'none';
+      updateGridOverlay();
+    }
+
+    function updateGridOverlay() {
+      document.getElementById('live-grid-overlay').hidden = !(gridVisible && carteAffichee && !imageEnErreur);
+      document.querySelector('#live-map-container .scene__outils').hidden = !carteAffichee || imageEnErreur;
+      document.getElementById('grid-toggle-btn').setAttribute('aria-pressed', String(gridVisible));
+      document.getElementById('grid-toggle-label').textContent = gridVisible ? 'affichée' : 'masquée';
     }
 
     // Calcule la taille d'une case (carrée) à partir de la largeur réelle du plateau (zoomé) et
@@ -1144,7 +1425,6 @@
     // pour tout le monde puisque basé sur son ratio NATUREL, contrairement à la taille du conteneur
     // à l'écran qui dépend de la fenêtre/zoom/barre latérale de chacun).
     const FOG_GRID_COLUMNS = 30;
-    let currentFog = { enabled: false, revealedCells: [] };
 
     function getFogGeometry() {
       const content = document.getElementById('live-zoom-content');
@@ -1175,10 +1455,11 @@
       return currentFog.revealedCells.includes(`${col},${row}`);
     }
 
+    // Cases non révélées : opaques pour le joueur (il ne voit pas dessous), sans hachure.
     function renderFogOverlay() {
       const layer = document.getElementById('live-fog-layer');
       if (!layer) return;
-      if (!currentFog.enabled) { layer.innerHTML = ''; return; }
+      if (!currentFog.enabled || !carteAffichee) { layer.innerHTML = ''; return; }
       const geo = getFogGeometry();
       if (!geo.cellPx) { layer.innerHTML = ''; return; }
       const revealed = new Set(currentFog.revealedCells);
@@ -1186,7 +1467,7 @@
       for (let r = 0; r < geo.rows; r++) {
         for (let c = 0; c < geo.cols; c++) {
           if (revealed.has(`${c},${r}`)) continue;
-          html += `<div class="fog-cell" style="left:${geo.offsetX + c * geo.cellPx}px;top:${geo.offsetY + r * geo.cellPx}px;width:${geo.cellPx}px;height:${geo.cellPx}px;"></div>`;
+          html += `<div class="brouillard-masque" style="left:${geo.offsetX + c * geo.cellPx}px;top:${geo.offsetY + r * geo.cellPx}px;width:${geo.cellPx}px;height:${geo.cellPx}px;"></div>`;
         }
       }
       layer.innerHTML = html;
@@ -1207,8 +1488,6 @@
 
     // ─── Zoom local (uniquement pour ce joueur, n'affecte ni le MJ ni les autres joueurs —
     // les positions des tokens restent en pourcentage donc toujours au même endroit relatif) ───
-    let zoomLevel = 1;
-
     function applyZoom() {
       const outer = document.getElementById('live-map-container');
       const scrollEl = document.getElementById('live-stage-scroll');
@@ -1234,17 +1513,17 @@
       scrollEl.scrollTop = fracY * newHeight - scrollEl.clientHeight / 2;
 
       recomputeGrid();
+      planifierJetonsCouverts();
     }
 
     function onZoomInput(value) {
       zoomLevel = Math.min(3, Math.max(0.5, parseInt(value) / 100));
-      document.getElementById('zoom-label').textContent = `${Math.round(zoomLevel * 100)}%`;
+      document.getElementById('zoom-label').textContent = `${Math.round(zoomLevel * 100)} %`;
       applyZoom();
     }
 
     window.addEventListener('resize', applyZoom);
     new ResizeObserver(applyZoom).observe(document.getElementById('live-map-container'));
-    applyZoom();
 
     // Zoom à la molette (comme le curseur, recentré sur la vue actuelle).
     document.getElementById('live-map-container').addEventListener('wheel', (e) => {
@@ -1256,15 +1535,14 @@
     }, { passive: false });
 
     // Maintenir le clic sur la carte pour la déplacer (pan) quand elle est zoomée.
-    let mapPanning = null;
-
     function onMapPanPointerDown(e) {
-      if (e.button !== 0 || e.target.closest('.token')) return; // laisse le glisser-déposer du token gérer ce cas
+      if (e.button !== 0 || e.target.closest('.jeton')) return; // laisse le glisser-déposer du token gérer ce cas
       e.preventDefault();
       const scrollEl = document.getElementById('live-stage-scroll');
+      scrollEl.focus({ preventScroll: true });
       mapPanning = { pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, startScrollLeft: scrollEl.scrollLeft, startScrollTop: scrollEl.scrollTop };
       scrollEl.setPointerCapture(e.pointerId);
-      scrollEl.classList.add('panning');
+      scrollEl.classList.add('est-deplace');
     }
 
     function onMapPanPointerMove(e) {
@@ -1276,7 +1554,7 @@
 
     function onMapPanPointerUp(e) {
       if (!mapPanning || e.pointerId !== mapPanning.pointerId) return;
-      document.getElementById('live-stage-scroll').classList.remove('panning');
+      document.getElementById('live-stage-scroll').classList.remove('est-deplace');
       mapPanning = null;
     }
 
@@ -1285,75 +1563,130 @@
     liveStageScrollEl.addEventListener('pointermove', onMapPanPointerMove);
     liveStageScrollEl.addEventListener('pointerup', onMapPanPointerUp);
     liveStageScrollEl.addEventListener('pointercancel', onMapPanPointerUp);
+    liveStageScrollEl.addEventListener('scroll', () => planifierJetonsCouverts(), { passive: true });
 
     // ─── Ping (clic droit sur la carte ou un token) : signale un point aux autres participants ────
     function spawnPing(layerId, x, y, color) {
       const layer = document.getElementById(layerId);
       if (!layer) return;
       const el = document.createElement('div');
-      el.className = 'ping-marker';
+      el.className = 'plateau__ping';
       el.style.left = `${x}%`;
       el.style.top = `${y}%`;
-      el.style.setProperty('--ping-color', color || '#c9a227');
+      if (couleurValide(color)) el.style.setProperty('--ping-color', color);
       layer.appendChild(el);
       el.addEventListener('animationend', () => el.remove());
       setTimeout(() => el.remove(), 1200);
+      signalerPingMasque(el, color);
+    }
+
+    // N6 : un ping tombé sous « Ma fiche » serait perdu ; un repère au bord de la fiche le signale.
+    function signalerPingMasque(ping, color) {
+      const b = ping.getBoundingClientRect();
+      const panneau = panneauSousPoint(b.left + b.width / 2, b.top + b.height / 2);
+      if (!panneau) return;
+      const carte = document.getElementById('live-map-container');
+      const c = carte.getBoundingClientRect();
+      const p = panneau.getBoundingClientRect();
+      const repere = document.createElement('span');
+      repere.className = 'repere-ping';
+      repere.setAttribute('aria-hidden', 'true');
+      if (couleurValide(color)) repere.style.setProperty('--ping-color', color);
+      repere.innerHTML = '<span class="repere-ping__point"></span>Ping sous la fiche';
+      repere.style.top = `${Math.min(c.height - 20, Math.max(20, b.top + b.height / 2 - c.top))}px`;
+      repere.style.right = `${c.right - p.left + 8}px`;
+      carte.appendChild(repere);
+      setTimeout(() => repere.remove(), 1600);
+      annoncerCarte('Ping sur la carte, sous votre fiche.');
     }
 
     liveStageScrollEl.addEventListener('contextmenu', (e) => {
       e.preventDefault();
-      if (!socket) return;
+      if (!socket || !connecte) return;
       const { x, y } = computePercentFromEvent(e);
       const active = getActiveCharacter();
       const color = (active && active.tokenColor) || '#c9a227';
       socket.emit('adv:ping', { roleplayId: adventure.id, x, y, color });
     });
 
-    // ─── Onglets du panneau latéral (Groupe / Stats / Compétences / Inventaire / Notes) ────
-    document.querySelectorAll('#live-sidebar-tabs .tab-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const group = document.getElementById('live-sidebar-tabs');
-        group.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-        group.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
-        btn.classList.add('active');
-        document.getElementById(`tab-${btn.dataset.tab}`).classList.add('active');
-      });
-    });
+    // ─── Carte affichée, états de la scène ────
+    function afficherCarte(url) {
+      const media = document.getElementById('live-map-media');
+      const actuelle = document.getElementById('live-map-display');
+      carteAffichee = true;
+      if (!actuelle || actuelle.getAttribute('src') !== url) {
+        imageEnErreur = false;
+        media.innerHTML = `<img id="live-map-display" alt="Carte de la scène" src="${esc(url)}" onload="recomputeGrid(); renderTokens(currentTokenPositions)" onerror="carteEnErreur(this)">`;
+      }
+      updateGridOverlay();
+      renderSceneEtat();
+    }
 
-    function applyNowShowing({ url, tokenPositions: tp, partyMembers: pm, npcRoster: nr, fog }) {
-      document.getElementById('live-map-media').innerHTML = `<img id="live-map-display" src="${url}" onload="recomputeGrid()">`;
-      document.getElementById('live-grid-overlay').style.display = gridVisible ? '' : 'none';
+    // Image de carte introuvable : l'image cassée, la grille et « Placer » disparaissent ; l'état le dit.
+    function carteEnErreur(img) {
+      img.hidden = true;
+      imageEnErreur = true;
+      updateGridOverlay();
+      renderTokens(currentTokenPositions);
+      renderSceneEtat();
+    }
+
+    function applyNowShowing({ url, mediaId, tokenPositions: tp, partyMembers: pm, npcRoster: nr, fog }) {
       currentFog = fog || { enabled: false, revealedCells: [] };
-      recomputeGrid();
       if (pm) partyMembers = pm;
       if (nr) npcRoster = nr;
       selectedToken = null; // la carte a changé, la sélection précédente ne s'applique plus
-      renderTokens(tp || []);
+      preserverFocus(() => {
+        afficherCarte(url || urlMedia(mediaId));
+        recomputeGrid();
+        renderTokens(tp || []);
+      });
     }
 
     // Le MJ prépare la scène (place tokens/sprites, peint le brouillard) avant de la révéler —
     // tant que ce n'est pas fait, on affiche une attente plutôt que la carte/les tokens.
     function showMapWaitingPlaceholder() {
-      document.getElementById('live-map-media').innerHTML = '<p class="text-muted text-sm">Le MJ prépare la scène...</p>';
-      document.getElementById('live-grid-overlay').style.display = 'none';
-      document.getElementById('live-token-layer').innerHTML = '';
+      document.getElementById('live-map-media').innerHTML = '';
+      carteAffichee = false;
+      imageEnErreur = false;
       document.getElementById('live-fog-layer').innerHTML = '';
-      currentTokenPositions = [];
       selectedToken = null;
+      updateGridOverlay();
+      renderTokens([]);
+      renderSceneEtat();
     }
 
-    // ─── Tokens (le joueur ne déplace que le sien, les PNJ sont en lecture seule) ────
+    function renderSceneEtat() {
+      const el = document.getElementById('scene-etat');
+      let html = '';
+      if (!etatRecu) html = '<span class="chargement">Connexion à la séance…</span>';
+      else if (!carteAffichee) html = `
+        <div class="etat-vide">
+          <h2 class="etat-vide__titre">Le MJ prépare la scène…</h2>
+          <p>La carte s'affichera ici dès qu'il la montrera à la table. Le journal et votre fiche restent disponibles.</p>
+        </div>`;
+      else if (imageEnErreur) html = `
+        <div class="etat-vide">
+          <h2 class="etat-vide__titre">Impossible de charger cette carte.</h2>
+          <p>Le fichier est peut-être introuvable. Le journal, les jets et votre fiche restent utilisables ; prévenez le MJ.</p>
+        </div>`;
+      if (el.innerHTML.trim() !== html.trim()) el.innerHTML = html;
+      el.hidden = !html;
+    }
+
+    // ─── Tokens (le joueur ne déplace que les siens ; PNJ, décor et autres joueurs en lecture) ────
     function findTokenEntity(entityId, kind) {
       if (kind === 'npc') return npcRoster.find(n => n.id === entityId);
-      return partyMembers.find(m => m.id === entityId);
+      return partyMembers.find(m => m.id === entityId) || myCharacters.find(m => m.id === entityId);
     }
-
-    let currentTokenPositions = [];
-    let selectedToken = null; // { characterId, kind } — toujours son propre personnage, sélectionné par clic
 
     function currentInitiativeEntry() {
       if (!currentInitiative || !currentInitiative.currentTurnId) return null;
       return currentInitiative.entries.find(e => e.id === currentInitiative.currentTurnId) || null;
+    }
+
+    function estMonPersonnage(p) {
+      return (p.kind || 'character') === 'character' && myCharacters.some(c => c.id === p.characterId);
     }
 
     // Le brouillard masque aussi les tokens des AUTRES (PNJ, autres joueurs, décor) qui se trouvent
@@ -1368,46 +1701,59 @@
     function renderTokens(positions) {
       currentTokenPositions = positions;
       const layer = document.getElementById('live-token-layer');
+      if (!carteAffichee || imageEnErreur) { layer.innerHTML = ''; updatePlaceTokenBar(positions); renderTokenBadges(); return; }
+      const focusId = document.activeElement?.closest?.('#live-token-layer .jeton')?.dataset.characterId;
       const activeTurn = currentInitiativeEntry();
       layer.innerHTML = positions.filter(p => !isTokenHiddenByFog(p)).map(p => {
+        const position = `left:${p.x}%;top:${p.y}%;transform:translate(-50%,-50%) rotate(${p.rotation || 0}deg)`;
         if (p.kind === 'sprite') {
           return `
-            <div class="token sprite-token" data-character-id="${p.characterId}" data-kind="sprite" style="left:${p.x}%;top:${p.y}%;transform:translate(-50%,-50%) rotate(${p.rotation || 0}deg);">
-              <img src="/api/adventures/${adventure.id}/media/${p.spriteMediaId}/file">
+            <div class="jeton jeton--decor jeton--autre" aria-hidden="true" data-character-id="${p.characterId}" data-kind="sprite" style="${position}">
+              <img class="jeton__image" alt="" src="${urlMedia(p.spriteMediaId)}">
             </div>
           `;
         }
         const entity = findTokenEntity(p.characterId, p.kind);
         if (!entity) return '';
         const visual = entity.tokenMediaId
-          ? `<img src="/api/adventures/${adventure.id}/media/${entity.tokenMediaId}/file">`
-          : '';
-        const selected = selectedToken && selectedToken.characterId === p.characterId ? ' selected' : '';
-        const onTurn = activeTurn && activeTurn.entityId === p.characterId && activeTurn.kind === (p.kind || 'character') ? ' initiative-turn' : '';
-        const ko = entity.ko ? ' token-ko' : '';
+          ? `<img class="jeton__image" alt="" src="${urlMedia(entity.tokenMediaId)}">`
+          : initiale(entity.name);
+        const propre = estMonPersonnage(p);
+        const isSelected = !!(propre && selectedToken && selectedToken.characterId === p.characterId);
+        const onTurn = !!(activeTurn && activeTurn.entityId === p.characterId && activeTurn.kind === (p.kind || 'character'));
+        const nomAffiche = [entity.name, entity.ko ? 'KO' : ''].filter(Boolean).join(', ');
+        const label = [entity.name, propre ? 'votre personnage' : '', entity.ko ? 'KO' : '', onTurn ? 'joue' : ''].filter(Boolean).join(', ');
+        const peinture = couleurValide(entity.tokenColor) ? `;--peinture:${entity.tokenColor}` : '';
+        const classes = `jeton${isSelected ? ' est-selectionne' : ''}${onTurn ? ' est-actif' : ''}${entity.ko ? ' est-ko' : ''}${propre ? '' : ' jeton--autre'}`;
+        const interaction = propre
+          ? `role="button" tabindex="0" aria-pressed="${isSelected}" aria-label="${esc(label)}" data-propre="1"`
+          : `role="img" aria-label="${esc(label)}"`;
         return `
-          <div class="token${selected}${onTurn}${ko}" data-character-id="${p.characterId}" data-kind="${p.kind || 'character'}" style="left:${p.x}%;top:${p.y}%;transform:translate(-50%,-50%) rotate(${p.rotation || 0}deg);--token-color:${entity.tokenColor || '#c9a227'};">
+          <div class="${classes}" ${interaction} data-character-id="${p.characterId}" data-kind="${p.kind || 'character'}" style="${position}${peinture}">
             ${visual}
-            <span class="token-label">${esc(entity.name)}</span>
+            <span class="jeton__nom" aria-hidden="true">${esc(nomAffiche)}</span>
           </div>
         `;
       }).join('');
       attachOwnTokenDragHandlers();
       updatePlaceTokenBar(positions);
       renderTokenBadges();
+      if (focusId) document.querySelector(`#live-token-layer .jeton[data-character-id="${focusId}"]`)?.focus({ preventScroll: true });
+      majJetonsCouverts();
     }
 
     // Un ou plusieurs de mes personnages peuvent ne pas encore être placés sur la carte —
-    // un bouton "📍 Placer" par personnage non placé, plutôt qu'un bouton unique.
+    // un bouton « Placer » par personnage non placé, plutôt qu'un bouton unique.
     function updatePlaceTokenBar(positions) {
       const bar = document.getElementById('place-token-bar');
       const placedIds = new Set(positions.map(p => p.characterId));
-      const unplaced = myCharacters.filter(c => !placedIds.has(c.id));
-      if (!unplaced.length) { bar.style.display = 'none'; bar.innerHTML = ''; return; }
-      bar.style.display = 'flex';
+      const unplaced = carteAffichee && !imageEnErreur ? myCharacters.filter(c => !placedIds.has(c.id)) : [];
+      if (!unplaced.length) { bar.hidden = true; bar.innerHTML = ''; return; }
+      bar.hidden = false;
       bar.innerHTML = unplaced.map(c => `
-        <button type="button" class="btn btn-gold btn-sm place-token-chip" onclick="placeMyToken('${c.id}')">📍 ${esc(c.name)}</button>
+        <button type="button" class="bouton" data-focus-id="placer-${c.id}" data-exige="seance" onclick="placeMyToken('${c.id}')">${ic('placer')}Placer ${esc(c.name)}</button>
       `).join('');
+      majDisponibilite();
     }
 
     function placeMyToken(characterId) {
@@ -1417,22 +1763,27 @@
     }
 
     function attachOwnTokenDragHandlers() {
-      const myIds = new Set(myCharacters.map(c => c.id));
-      document.querySelectorAll('#live-token-layer .token').forEach(el => {
-        if (myIds.has(el.dataset.characterId)) el.addEventListener('pointerdown', onTokenPointerDown);
+      document.querySelectorAll('#live-token-layer .jeton[data-propre]').forEach(el => {
+        el.addEventListener('pointerdown', onTokenPointerDown);
+        // Jeton focalisable : Entrée ou Espace sélectionne ou désélectionne.
+        el.addEventListener('keydown', (e) => {
+          if (e.key !== 'Enter' && e.key !== ' ') return;
+          e.preventDefault();
+          const { characterId, kind } = el.dataset;
+          if (selectedToken && selectedToken.characterId === characterId) deselectToken();
+          else selectToken(characterId, kind);
+        });
       });
     }
-
-    let draggingToken = null;
-    let dragMoved = false;
 
     function onTokenPointerDown(e) {
       if (e.button !== 0) return; // laisse le clic droit déclencher le contextmenu (ping) plutôt que le glisser-déposer
       e.preventDefault();
       const el = e.currentTarget;
+      el.focus({ preventScroll: true }); // le clavier du jeton suit le jeton cliqué
       draggingToken = { el, characterId: el.dataset.characterId, kind: el.dataset.kind };
       dragMoved = false;
-      el.classList.add('dragging');
+      el.classList.add('est-deplace');
       el.setPointerCapture(e.pointerId);
       el.addEventListener('pointermove', onTokenPointerMove);
       el.addEventListener('pointerup', onTokenPointerUp);
@@ -1464,7 +1815,7 @@
     }
 
     function onTokenPointerMove(e) {
-      if (!draggingToken) return;
+      if (!draggingToken || !connecte) return;
       dragMoved = true;
       const { x, y } = computePercentFromEvent(e);
       draggingToken.el.style.left = `${x}%`;
@@ -1483,7 +1834,7 @@
         const { col, row } = cellFromPercent(x, y);
         socket.emit('adv:token:drop', { roleplayId: adventure.id, characterId, kind, x, y, col, row });
       }
-      el.classList.remove('dragging');
+      el.classList.remove('est-deplace');
       el.removeEventListener('pointermove', onTokenPointerMove);
       el.removeEventListener('pointerup', onTokenPointerUp);
       el.removeEventListener('pointercancel', onTokenPointerUp);
@@ -1495,7 +1846,7 @@
     }
 
     function updateTokenPosition(characterId, kind, x, y, final, spriteMediaId) {
-      const el = document.querySelector(`#live-token-layer .token[data-character-id="${characterId}"]`);
+      const el = document.querySelector(`#live-token-layer .jeton[data-character-id="${characterId}"]`);
       if (!final) {
         if (el && draggingToken?.characterId !== characterId) {
           el.style.left = `${x}%`;
@@ -1509,53 +1860,112 @@
       renderTokens(currentTokenPositions);
     }
 
-    // ─── Sélection du token : badges de compétences + contrôle clavier ────
-    function selectToken(characterId, kind) {
-      selectedToken = { characterId, kind };
-      renderTokenBadges();
-      const el = document.querySelector(`#live-token-layer .token[data-character-id="${characterId}"]`);
-      document.querySelectorAll('#live-token-layer .token.selected').forEach(t => t.classList.remove('selected'));
-      if (el) el.classList.add('selected');
+    // ─── Sélection du token : barre d'action + contrôle clavier (annoncés, N8) ────
+    function nomJeton(characterId) {
+      return myCharacters.find(c => c.id === characterId)?.name || 'Votre jeton';
     }
 
-    function deselectToken() {
+    function selectToken(characterId, kind) {
+      selectedToken = { characterId, kind };
+      renderTokens(currentTokenPositions);
+      if (selectedToken) annoncerCarte(`${nomJeton(characterId)} sélectionné. Flèches : déplacer, Ctrl + flèches : pivoter, Suppr : retirer, Échap : désélectionner.`);
+    }
+
+    function deselectToken(annoncer = true) {
+      const avant = selectedToken;
       selectedToken = null;
-      renderTokenBadges();
-      document.querySelectorAll('#live-token-layer .token.selected').forEach(t => t.classList.remove('selected'));
+      renderTokens(currentTokenPositions);
+      if (avant && annoncer) annoncerCarte(`${nomJeton(avant.characterId)} : sélection retirée.`);
     }
 
     function renderTokenBadges() {
       const bar = document.getElementById('live-token-badges');
       const character = selectedToken && myCharacters.find(c => c.id === selectedToken.characterId);
-      if (!character) { bar.style.display = 'none'; bar.innerHTML = ''; return; }
+      if (!character || !carteAffichee) { bar.hidden = true; bar.innerHTML = ''; return; }
       const skills = character.skills || [];
-      bar.style.display = '';
+      bar.hidden = false;
+      bar.setAttribute('aria-label', `Actions de ${character.name}`);
       bar.innerHTML = `
-        <div class="token-badges-name">${esc(character.name)}</div>
-        <div class="token-badges-hint">↑↓←→ déplacer · Ctrl+↑↓←→ pivoter · Suppr retirer de la carte</div>
-        <div class="token-badges-list">
-          ${skills.length
-            ? skills.map(s => `<button type="button" class="token-badge-chip" title="${esc(s.description || '')} — 1d100 + 1d${s.diceSides || 6}" onclick="rollSkill('${s.id}','${character.id}')">🎲 ${esc(s.name)}</button>`).join('')
-            : '<span class="text-muted text-sm">Aucune compétence.</span>'}
-        </div>
+        <button type="button" class="barre-jeton__qui" data-focus-id="barre-qui" title="Ouvrir la fiche de ${esc(character.name)}" onclick="ouvrirFichePersonnage('${character.id}')"><span class="pastille"${stylePeinture(character.tokenColor)}></span>${esc(character.name)}</button>
+        ${skills.length
+          ? skills.map(s => `<button type="button" class="bouton bouton--jet" data-focus-id="jet-${s.id}" title="${esc(s.description || '')}" data-exige="seance" onclick="rollSkill('${s.id}','${character.id}')">${ic('de')}${esc(s.name)} <small>1d100 + 1d${s.diceSides || 6}</small></button>`).join('')
+          : '<span class="barre-jeton__aide">Aucune compétence.</span>'}
+        <span class="barre-jeton__aide">Flèches : déplacer, Ctrl + flèches : pivoter, Suppr : retirer</span>
       `;
+      majDisponibilite();
     }
+
+    // ─── N1 : un jeton dont le centre est sous « Ma fiche » sort de l'ordre de tabulation ; s'il
+    // était sélectionné, la sélection est retirée (les flèches le déplaceraient sans qu'on le voie).
+    function panneauSousPoint(x, y) {
+      const fiche = document.getElementById('ma-fiche');
+      if (fiche.hidden) return null;
+      const r = fiche.getBoundingClientRect();
+      return (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) ? fiche : null;
+    }
+    function majJetonsCouverts() {
+      let selectionCouverte = false;
+      const fiche = ficheOuverte();
+      document.querySelectorAll('#live-token-layer .jeton[data-propre]').forEach(j => {
+        let couvert = false;
+        if (fiche) {
+          const b = j.getBoundingClientRect();
+          couvert = !!panneauSousPoint(b.left + b.width / 2, b.top + b.height / 2);
+        }
+        j.tabIndex = couvert ? -1 : 0;
+        if (couvert && selectedToken && j.dataset.characterId === selectedToken.characterId) selectionCouverte = true;
+      });
+      if (selectionCouverte && !draggingToken) {
+        const nom = nomJeton(selectedToken.characterId);
+        const avaitFocus = !!document.activeElement?.closest?.('#live-token-layer .jeton');
+        selectedToken = null;
+        if (avaitFocus) document.getElementById('live-stage-scroll').focus({ preventScroll: true });
+        renderTokens(currentTokenPositions);
+        annoncerCarte(`${nom} : sélection retirée, le jeton est sous votre fiche.`);
+      }
+    }
+    function arriveeSousPanneau(x, y) {
+      const r = document.getElementById('live-zoom-content').getBoundingClientRect();
+      return !!panneauSousPoint(r.left + (x / 100) * r.width, r.top + (y / 100) * r.height);
+    }
+    function planifierJetonsCouverts() {
+      if (majCouvertsPrevue) return;
+      majCouvertsPrevue = true;
+      requestAnimationFrame(() => { majCouvertsPrevue = false; majJetonsCouverts(); });
+    }
+    // La fiche entre en glissant (8 px, 200 ms) : on recalcule aussi à la fin de l'animation.
+    document.getElementById('ma-fiche').addEventListener('animationend', planifierJetonsCouverts);
 
     const TOKEN_MOVE_STEP = 3;
     const TOKEN_ROTATE_STEP = 15;
 
     document.addEventListener('keydown', (e) => {
-      if (!selectedToken) return;
-      const tag = (document.activeElement && document.activeElement.tagName) || '';
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag) || document.activeElement?.isContentEditable) return;
+      if (!selectedToken || !socket) return;
+      // Mêmes touches qu'avant, mais seulement quand le focus est sur la page ou dans la carte :
+      // ailleurs (journal, boutons, fiche), les flèches et Retour arrière gardent leur sens.
+      const actif = document.activeElement;
+      const surCarte = !actif || actif === document.body || actif === document.documentElement || !!actif.closest('#live-map-container');
+      if (!surCarte) return;
+      const tag = (actif && actif.tagName) || '';
+      if (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(tag) || actif?.isContentEditable) return;
       if (document.querySelector('.modal-overlay.open')) return;
 
       const { characterId, kind } = selectedToken;
 
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        deselectToken();
+        return;
+      }
+
+      if (!connecte) return;
+
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
         socket.emit('adv:token:remove', { roleplayId: adventure.id, characterId, kind });
-        deselectToken();
+        const nom = nomJeton(characterId);
+        deselectToken(false);
+        annoncerCarte(`${nom} retiré de la carte.`);
         return;
       }
 
@@ -1565,7 +1975,7 @@
 
       const current = currentTokenPositions.find(p => p.characterId === characterId);
       if (!current) return;
-      const el = document.querySelector(`#live-token-layer .token[data-character-id="${characterId}"]`);
+      const el = document.querySelector(`#live-token-layer .jeton[data-character-id="${characterId}"]`);
 
       if (e.ctrlKey || e.metaKey) {
         const dir = (e.key === 'ArrowRight' || e.key === 'ArrowDown') ? 1 : -1;
@@ -1581,6 +1991,9 @@
         let x = Math.min(100, Math.max(0, current.x + dx * stepX));
         let y = Math.min(100, Math.max(0, current.y + dy * stepY));
         if (gridVisible) ({ x, y } = snapToGrid(x, y));
+        // S3 : une case d'arrivée sous « Ma fiche » est refusée (rien n'est émis) : le jeton et le focus
+        // resteraient cachés sous le panneau.
+        if (arriveeSousPanneau(x, y)) { annoncerCarte('Bord de la zone visible : fermez votre fiche pour aller plus loin.'); return; }
         current.x = x; current.y = y;
         if (el) { el.style.left = `${x}%`; el.style.top = `${y}%`; }
         const { col, row } = cellFromPercent(x, y);
@@ -1588,29 +2001,39 @@
       }
     });
 
-    // ─── Musique de la séance (voir js/music-sync.js) ───────────────
+    // ─── Musique de la séance (voir js/music-sync.js) ────
     // Le serveur décide de ce qui joue ; ici on ne gère que l'affichage et le volume local du joueur.
     const MUSIC_VOLUME_KEY = 'rolemaster.music.volume';
     const liveAudio = document.getElementById('live-audio');
+    const liveUnlock = document.getElementById('live-music-unlock');
+    const liveMute = document.getElementById('live-music-mute');
     liveAudio.volume = Number(localStorage.getItem(MUSIC_VOLUME_KEY) ?? 0.7);
     document.getElementById('live-music-volume').value = liveAudio.volume;
 
+    function majBoutonMuet() {
+      const muet = liveAudio.muted || liveAudio.volume === 0;
+      liveMute.setAttribute('aria-pressed', String(liveAudio.muted));
+      liveMute.querySelector('use').setAttribute('href', `/icones.svg#i-${muet ? 'muet' : 'volume'}`);
+    }
+
     const liveMusic = createMusicSync(liveAudio, {
       onState: (state) => {
-        const active = state.track && state.status !== 'stopped';
-        document.getElementById('live-music-bar').style.display = active ? '' : 'none';
-        document.getElementById('live-music-title').textContent = active ? `${state.track.title}${state.status === 'paused' ? ' (en pause)' : ''}` : '';
-        if (!active) document.getElementById('live-music-unlock').style.display = 'none';
+        const active = !!(state && state.track && state.status !== 'stopped');
+        document.getElementById('live-musique').hidden = !active;
+        const titre = active ? `${state.track.title}${state.loading ? ' (en préparation)' : state.status === 'paused' ? ' (en pause)' : ''}` : '';
+        const el = document.getElementById('live-music-title');
+        el.textContent = titre;
+        el.title = titre;
+        if (!active) liveUnlock.hidden = true;
       },
-      // Les navigateurs interdisent de lancer du son avant un geste de l'utilisateur : on propose un bouton.
-      onBlocked: () => { document.getElementById('live-music-unlock').style.display = ''; },
+      onBlocked: () => { liveUnlock.hidden = false; },
       onError: () => showToast('La musique n\'a pas pu être lue.', 'error')
     });
 
-    liveAudio.addEventListener('playing', () => { document.getElementById('live-music-unlock').style.display = 'none'; });
+    liveAudio.addEventListener('playing', () => { liveUnlock.hidden = true; });
 
-    document.getElementById('live-music-unlock').addEventListener('click', () => {
-      document.getElementById('live-music-unlock').style.display = 'none';
+    liveUnlock.addEventListener('click', () => {
+      liveUnlock.hidden = true;
       liveMusic.retry();
       socket.emit('adv:music:request', { roleplayId: adventure.id }); // se recale sur la position actuelle
     });
@@ -1618,34 +2041,67 @@
     document.getElementById('live-music-volume').addEventListener('input', (ev) => {
       liveAudio.volume = Number(ev.target.value);
       liveAudio.muted = false;
-      document.getElementById('live-music-mute').textContent = liveAudio.volume === 0 ? '🔇' : '🔊';
+      majBoutonMuet();
       localStorage.setItem(MUSIC_VOLUME_KEY, String(liveAudio.volume));
     });
-    document.getElementById('live-music-mute').addEventListener('click', (ev) => {
+    liveMute.addEventListener('click', () => {
       liveAudio.muted = !liveAudio.muted;
-      ev.currentTarget.textContent = liveAudio.muted ? '🔇' : '🔊';
+      majBoutonMuet();
     });
+    majBoutonMuet();
 
-
-
-    // ─── Utils ───────────────────────────────────────
-    function esc(s) {
-      return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-    }
-    // Badge de modificateur de stat (ex: "+2") — vide si le MJ n'a pas activé les modificateurs
-    // pour cette aventure, ou si la stat n'en a pas.
-    function statModifierBadge(mod) {
-      if (!adventure?.statModifiersEnabled || !mod) return '';
-      return ` <span class="stat-modifier-badge">${mod > 0 ? '+' : ''}${mod}</span>`;
-    }
-    function showToast(msg, type = 'info') {
-      const c = document.getElementById('toast-container');
+    // ─── G7 : avis (jamais cliquables) et annonces ────
+    // Régions permanentes : #toast-container (séance, sur la carte) ou #avis-page (hors séance) pour
+    // l'information, #avis-alerte (alert) pour les erreurs ; l'avis visible d'une erreur est masqué
+    // aux lecteurs d'écran pour qu'elle ne soit lue qu'une fois.
+    function showToast(msg, type = 'info', icone) {
+      const enSeance = !document.getElementById('screen-live').hidden;
+      const c = document.getElementById(enSeance ? 'toast-container' : 'avis-page');
       const t = document.createElement('div');
-      t.className = `toast ${type}`;
-      t.textContent = msg;
+      const erreur = type === 'error';
+      t.className = `avis${erreur ? ' avis--erreur' : ''}`;
+      if (erreur) t.setAttribute('aria-hidden', 'true');
+      t.innerHTML = `${ic(icone || (erreur ? 'attention' : (type === 'success' ? 'valide' : 'info')))}<span></span>`;
       c.appendChild(t);
-      setTimeout(() => t.remove(), 3200);
+      placerAvis(c);
+      const alerte = document.getElementById('avis-alerte');
+      setTimeout(() => {
+        t.querySelector('span').textContent = msg;
+        placerAvis(c);
+        if (erreur) alerte.textContent = msg;
+      }, 60);
+      setTimeout(() => { t.remove(); if (erreur && alerte.textContent === msg) alerte.textContent = ''; }, 3260);
     }
+
+    // G7 : un avis ne passe jamais devant la commande qui a le focus (WCAG 2.4.11). Si un avis
+    // visible touche l'élément focalisé, la pile passe au bord opposé de la fenêtre (.est-inverse).
+    // --hauteur-avis : hauteur de la pile, réservée au défilement sous 1024 px (composants.css).
+    function placerAvis(c) {
+      c.classList.remove('est-inverse');
+      const avis = [...c.children].filter(a => a.getClientRects().length);
+      if (!avis.length) return;
+      document.documentElement.style.setProperty('--hauteur-avis', `${Math.ceil(c.getBoundingClientRect().height)}px`);
+      const f = document.activeElement;
+      if (!f || f === document.body) return;
+      const b = f.getBoundingClientRect();
+      const touche = avis.some(a => { const r = a.getBoundingClientRect(); return r.left < b.right && b.left < r.right && r.top < b.bottom && b.top < r.bottom; });
+      c.classList.toggle('est-inverse', touche);
+    }
+    document.addEventListener('focusin', () => document.querySelectorAll('.avis-pile').forEach(placerAvis));
+
+    // Région d'annonce de la carte : vidée puis remplie (pour qu'un même texte soit relu),
+    // puis vidée après quelques secondes pour ne jamais garder un état périmé (N8).
+    function annoncerCarte(texte) {
+      const el = document.getElementById('annonce-carte');
+      el.textContent = '';
+      clearTimeout(annonceMinuterie);
+      annonceMinuterie = setTimeout(() => {
+        el.textContent = texte;
+        annonceMinuterie = setTimeout(() => { if (el.textContent === texte) el.textContent = ''; }, 5000);
+      }, 60);
+    }
+
+    updateGridOverlay();
   </script>
 </body>
 </html>

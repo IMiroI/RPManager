@@ -23,13 +23,14 @@ PORT=3003
 ### 2. Installer les dépendances
 
 ```bash
-npm install
+corepack enable   # une seule fois par poste
+pnpm install
 ```
 
 ### 3. Démarrer l'application
 
 ```bash
-npm start
+pnpm start
 # → http://localhost:3003
 ```
 

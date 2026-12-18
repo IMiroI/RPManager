@@ -1,0 +1,5 @@
+# Quarantaine : refuse toute version publiée depuis moins de 7 jours (10080 min).
+minimumReleaseAge: 10080
+# Aucune dépendance de ce projet n'a de script d'installation (vérifié via `pnpm install`),
+# donc pas de bloc allowBuilds. Si pnpm en réclame un un jour, c'est qu'une dépendance a changé :
+# vérifier le paquet avant de l'autoriser.

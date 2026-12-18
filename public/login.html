@@ -4,201 +4,207 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Connexion — RPManager</title>
-  <link rel="stylesheet" href="/css/style.css">
-  <style>
-    body {
-      background:
-        radial-gradient(ellipse 800px 420px at 50% -140px, rgba(143, 121, 224, 0.16), transparent 70%),
-        radial-gradient(ellipse 540px 280px at 50% -60px, rgba(217, 180, 91, 0.07), transparent 70%),
-        var(--bg);
-    }
-    .auth-wrap {
-      min-height: 100vh;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: 24px;
-      gap: 28px;
-    }
-    .auth-brand {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 12px;
-      text-decoration: none;
-    }
-    .auth-brand:hover { text-decoration: none; }
-    .auth-brand .brand-mono {
-      width: 52px;
-      height: 52px;
-      border-radius: 14px;
-      font-size: 1.5rem;
-    }
-    .auth-brand .brand-name { font-size: 1.35rem; }
-    .auth-tagline {
-      font-size: 0.82rem;
-      color: var(--text-muted);
-      letter-spacing: 0.14em;
-      text-transform: uppercase;
-    }
-    .auth-card {
-      width: 100%;
-      max-width: 390px;
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 32px;
-      box-shadow: var(--shadow-lg);
-      position: relative;
-      overflow: hidden;
-    }
-    .auth-card::before {
-      content: "";
-      position: absolute;
-      top: 0;
-      left: 24px;
-      right: 24px;
-      height: 2px;
-      border-radius: 2px;
-      background: linear-gradient(90deg, transparent, var(--gold), transparent);
-      opacity: 0.7;
-    }
-    .auth-title {
-      font-family: var(--font-display);
-      font-size: 1.45rem;
-      font-weight: 700;
-      letter-spacing: 0.03em;
-      margin-bottom: 4px;
-      text-align: center;
-    }
-    .auth-sub {
-      color: var(--text-muted);
-      font-size: 0.85rem;
-      text-align: center;
-      margin-bottom: 24px;
-    }
-    .auth-error {
-      display: none;
-      background: rgba(224,101,78,0.15);
-      border: 1px solid var(--danger);
-      color: #f0a08f;
-      border-radius: var(--radius-sm);
-      padding: 10px 14px;
-      font-size: 0.85rem;
-      margin-bottom: 16px;
-    }
-    .auth-footer {
-      text-align: center;
-      margin-top: 20px;
-      font-size: 0.85rem;
-      color: var(--text-muted);
-    }
-    .auth-step { display: none; }
-    .auth-step.visible { display: block; }
-    .auth-step p { font-size: 0.85rem; color: var(--text-muted); text-align: center; margin-bottom: 18px; }
-  </style>
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/css/composants.css">
+  <link rel="stylesheet" href="/css/accueil.css">
 </head>
-<body>
-  <main class="auth-wrap">
-    <a href="/" class="auth-brand">
-      <div class="brand-mono">R</div>
-      <span class="brand-name">RPManager</span>
-      <span class="auth-tagline">Vos histoires vous attendent</span>
-    </a>
+<body class="etain corps-accueil">
+  <div class="page-app">
+    <!-- G13 : en-tête d'application (pas encore connecté : la marque seule) -->
+    <header class="entete-app">
+      <a class="entete-app__marque" href="/">RPManager</a>
+    </header>
 
-    <div class="auth-card">
-      <div class="auth-title">Connexion</div>
-      <div class="auth-sub">Accédez à vos roleplays via VGAMES</div>
+    <main class="connexion">
+      <div class="connexion__carte">
+        <div>
+          <h1 class="titre-page">Connexion</h1>
+          <p class="connexion__texte">Accédez à vos roleplays via VGAMES.</p>
+        </div>
 
-      <div class="auth-error" id="auth-error"></div>
+        <div class="connexion__erreur" id="auth-error" role="alert" hidden></div>
+        <!-- Annonces : étape trouvée au chargement (Mo4), envoi en cours (Mo3) -->
+        <p class="lecteur-seul" id="connexion-statut" role="status"></p>
 
-      <!-- Pas de session VGAMES détectée -->
-      <div class="auth-step" id="step-connect">
-        <p>Connectez-vous d'abord sur VGAMES, le portail commun à tous les jeux.</p>
-        <a id="vgames-login-link" href="#" class="btn btn-gold" style="width:100%;justify-content:center;">Se connecter avec VGAMES</a>
+        <!-- Vérification de la session VGAMES -->
+        <div class="connexion__etape" id="step-loading">
+          <p class="chargement">Vérification de votre session VGAMES…</p>
+        </div>
+
+        <!-- Pas de session VGAMES détectée -->
+        <div class="connexion__etape" id="step-connect" hidden>
+          <p class="connexion__texte">Connectez-vous d'abord sur VGAMES, le portail commun à tous les jeux.</p>
+          <a id="vgames-login-link" href="#" class="bouton bouton--campagne bouton--large">Se connecter avec VGAMES</a>
+        </div>
+
+        <!-- Session VGAMES active, pas encore de compte RPManager lié -->
+        <div class="connexion__etape" id="step-choice" hidden>
+          <p class="connexion__texte">Compte VGAMES détecté. Première visite sur RPManager ?</p>
+          <button type="button" id="provision-btn" class="bouton bouton--campagne bouton--large">Créer mon compte RPManager</button>
+          <button type="button" id="show-link-form" class="bouton bouton--large">J'ai déjà un compte RPManager</button>
+        </div>
+
+        <!-- Liaison d'un ancien compte nom d'utilisateur / mot de passe -->
+        <div class="connexion__etape" id="step-link" hidden>
+          <p class="connexion__texte">Entrez les identifiants de votre ancien compte RPManager pour le lier à VGAMES.</p>
+          <form id="link-form" class="connexion__champs" novalidate>
+            <div>
+              <label class="libelle" for="legacy-username">Ancien nom d'utilisateur</label>
+              <input type="text" class="champ" id="legacy-username" autocomplete="username" required aria-describedby="legacy-username-erreur">
+              <p class="champ-erreur" id="legacy-username-erreur" hidden></p>
+            </div>
+            <div>
+              <label class="libelle" for="legacy-password">Ancien mot de passe</label>
+              <input type="password" class="champ" id="legacy-password" autocomplete="current-password" required aria-describedby="legacy-password-erreur">
+              <p class="champ-erreur" id="legacy-password-erreur" hidden></p>
+            </div>
+            <button type="submit" id="link-submit" class="bouton bouton--campagne bouton--large">Lier mon compte</button>
+            <button type="button" id="link-back" class="bouton bouton--discret bouton--large">Retour</button>
+          </form>
+        </div>
       </div>
+    </main>
 
-      <!-- Session VGAMES active, pas encore de compte RoleMaster lié -->
-      <div class="auth-step" id="step-choice">
-        <p>Compte VGAMES détecté. Première visite sur RoleMaster ?</p>
-        <button type="button" id="provision-btn" class="btn btn-gold" style="width:100%;justify-content:center;margin-bottom:10px;">Créer mon compte RoleMaster</button>
-        <button type="button" id="show-link-form" class="btn" style="width:100%;justify-content:center;">J'ai déjà un compte RoleMaster</button>
-      </div>
-
-      <!-- Liaison d'un ancien compte username/mot de passe -->
-      <div class="auth-step" id="step-link">
-        <p>Entrez les identifiants de votre ancien compte RoleMaster pour le lier à VGAMES.</p>
-        <form id="link-form">
-          <div class="form-group">
-            <label class="form-label">Ancien nom d'utilisateur</label>
-            <input type="text" class="form-input" id="legacy-username" autocomplete="username" required autofocus>
-          </div>
-          <div class="form-group">
-            <label class="form-label">Ancien mot de passe</label>
-            <input type="password" class="form-input" id="legacy-password" autocomplete="current-password" required>
-          </div>
-          <button type="submit" class="btn btn-gold" style="width:100%;justify-content:center;">Lier mon compte</button>
-        </form>
-      </div>
-    </div>
-
-    <div class="auth-footer">
-      <a href="/legal">Mentions légales &amp; confidentialité</a>
-    </div>
-  </main>
+    <footer class="pied-app">
+      <a class="lien-discret" href="/legal">Mentions légales et confidentialité</a>
+    </footer>
+  </div>
 
   <script>
+    const $ = (id) => document.getElementById(id);
     const steps = {
-      connect: document.getElementById('step-connect'),
-      choice: document.getElementById('step-choice'),
-      link: document.getElementById('step-link'),
+      loading: $('step-loading'),
+      connect: $('step-connect'),
+      choice: $('step-choice'),
+      link: $('step-link'),
     };
-    const errorBox = document.getElementById('auth-error');
+    const errorBox = $('auth-error');
+    const ic = (nom) => `<svg class="icone" aria-hidden="true"><use href="/icones.svg#i-${nom}"/></svg>`;
 
-    function showStep(name) {
-      Object.values(steps).forEach((el) => el.classList.remove('visible'));
-      steps[name].classList.add('visible');
+    // Destination après connexion : `next` seulement s'il désigne un chemin de ce site
+    // (commence par « / », ni « // » ni « /\ », même origine une fois résolu), sinon « / ».
+    // Aucune redirection ouverte.
+    function destination() {
+      const next = new URLSearchParams(window.location.search).get('next');
+      if (!next || next[0] !== '/' || next[1] === '/' || next[1] === '\\') return '/';
+      try {
+        const u = new URL(next, window.location.origin);
+        // Contrôle sur la valeur RECONSTRUITE : « /.//evil.example » se normalise en
+        // pathname « //evil.example », que le navigateur lirait comme un autre hôte.
+        if (u.origin !== window.location.origin || u.pathname.startsWith('//')) return '/';
+        return u.pathname + u.search + u.hash;
+      } catch { return '/'; }
+    }
+
+    function showStep(name, focus) {
+      Object.entries(steps).forEach(([k, el]) => { el.hidden = k !== name; });
+      if (focus) focus.focus();
     }
 
     function showError(message) {
-      errorBox.textContent = message;
-      errorBox.style.display = 'block';
+      errorBox.innerHTML = `${ic('attention')}<span></span>`;
+      errorBox.querySelector('span').textContent = message;
+      errorBox.hidden = false;
     }
+    function hideError() { errorBox.hidden = true; errorBox.textContent = ''; }
+
+    // Pendant l'envoi, le bouton reste focalisable (aria-disabled et non disabled : le focus ne tombe
+    // pas sur la page) et un second appui est ignoré ; l'état est annoncé par #connexion-statut.
+    function occupe(btn, libelle) {
+      btn.dataset.libelle = btn.textContent;
+      btn.textContent = libelle;
+      btn.setAttribute('aria-busy', 'true');
+      btn.setAttribute('aria-disabled', 'true');
+      annoncer(libelle);
+    }
+    function libre(btn) {
+      if (!btn.dataset.libelle) return;
+      btn.textContent = btn.dataset.libelle;
+      delete btn.dataset.libelle;
+      btn.removeAttribute('aria-busy');
+      btn.removeAttribute('aria-disabled');
+      annoncer('');
+    }
+    const estOccupe = (btn) => btn.getAttribute('aria-busy') === 'true';
+    function annoncer(texte) { $('connexion-statut').textContent = texte; }
 
     async function init() {
-      const res = await fetch('/api/auth/vgames-status');
-      const data = await res.json();
+      let data;
+      try {
+        const res = await fetch('/api/auth/vgames-status');
+        data = await res.json();
+      } catch {
+        steps.loading.hidden = true;
+        showError('Impossible de vérifier votre session VGAMES. Rechargez la page pour réessayer.');
+        return;
+      }
 
       if (!data.vgamesAuthenticated) {
-        document.getElementById('vgames-login-link').href = `${data.vgamesUrl}/login`;
+        $('vgames-login-link').href = `${data.vgamesUrl}/login`;
         showStep('connect');
+        annoncer('Aucune session VGAMES : connectez-vous d\'abord sur VGAMES.');
         return;
       }
 
       // Si un compte était déjà lié, le serveur nous aurait déjà redirigés vers "/".
       showStep('choice');
+      annoncer('Compte VGAMES détecté : créez votre compte RPManager ou liez un ancien compte.');
     }
 
-    document.getElementById('provision-btn').addEventListener('click', async () => {
-      errorBox.style.display = 'none';
+    $('provision-btn').addEventListener('click', async () => {
+      const btn = $('provision-btn');
+      if (estOccupe(btn)) return;
+      hideError();
+      occupe(btn, 'Création du compte…');
       try {
         const res = await fetch('/api/auth/vgames-provision', { method: 'POST' });
         const data = await res.json();
-        if (!res.ok) return showError(data.error || 'Erreur lors de la création du compte.');
-        window.location.href = '/';
+        if (!res.ok) { libre(btn); btn.focus(); return showError(data.error || 'Erreur lors de la création du compte.'); }
+        window.location.href = destination();
       } catch {
+        libre(btn);
+        btn.focus();
         showError('Impossible de contacter le serveur.');
       }
     });
 
-    document.getElementById('show-link-form').addEventListener('click', () => showStep('link'));
+    $('show-link-form').addEventListener('click', () => { hideError(); showStep('link', $('legacy-username')); });
+    $('link-back').addEventListener('click', () => { hideError(); showStep('choice', $('show-link-form')); });
 
-    document.getElementById('link-form').addEventListener('submit', async (e) => {
+    // Erreurs reliées aux champs (aria-invalid + message lu par aria-describedby)
+    function erreurChamp(champ, message) {
+      const p = $(`${champ.id}-erreur`);
+      if (message) {
+        champ.setAttribute('aria-invalid', 'true');
+        p.innerHTML = `${ic('attention')}<span></span>`;
+        p.querySelector('span').textContent = message;
+        p.hidden = false;
+      } else {
+        champ.removeAttribute('aria-invalid');
+        p.hidden = true;
+        p.textContent = '';
+      }
+    }
+    ['legacy-username', 'legacy-password'].forEach(id => {
+      $(id).addEventListener('input', () => { if ($(id).value !== '') erreurChamp($(id), null); });
+    });
+
+    $('link-form').addEventListener('submit', async (e) => {
       e.preventDefault();
-      errorBox.style.display = 'none';
-      const username = document.getElementById('legacy-username').value.trim();
-      const password = document.getElementById('legacy-password').value;
+      if (estOccupe($('link-submit'))) return;
+      hideError();
+      const champU = $('legacy-username');
+      const champP = $('legacy-password');
+      // Même règle que l'ancien attribut required : un champ vide bloque l'envoi
+      erreurChamp(champU, champU.value === '' ? 'Saisissez votre ancien nom d\'utilisateur.' : null);
+      erreurChamp(champP, champP.value === '' ? 'Saisissez votre ancien mot de passe.' : null);
+      const premierVide = [champU, champP].find(c => c.value === '');
+      if (premierVide) { premierVide.focus(); return; }
+
+      const username = champU.value.trim();
+      const password = champP.value;
+      const btn = $('link-submit');
+      occupe(btn, 'Liaison…');
 
       try {
         const res = await fetch('/api/auth/link-legacy', {
@@ -207,9 +213,21 @@
           body: JSON.stringify({ username, password }),
         });
         const data = await res.json();
-        if (!res.ok) return showError(data.error || 'Identifiants incorrects.');
-        window.location.href = '/';
+        if (!res.ok) {
+          libre(btn);
+          showError(data.error || 'Identifiants incorrects.');
+          // L'erreur du serveur porte sur les identifiants : elle est reliée aux deux champs
+          [champU, champP].forEach(c => {
+            c.setAttribute('aria-invalid', 'true');
+            c.setAttribute('aria-describedby', `${c.id}-erreur auth-error`);
+          });
+          champU.focus();
+          return;
+        }
+        window.location.href = destination();
       } catch {
+        libre(btn);
+        btn.focus();
         showError('Impossible de contacter le serveur.');
       }
     });

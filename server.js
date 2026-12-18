@@ -57,6 +57,19 @@ function generateCode() {
 
 // ─── Middleware ──────────────────────────────────────
 app.use(helmet({ contentSecurityPolicy: false }));
+// D12 : les fichiers statiques non HTML de public/ (feuilles, scripts, polices, icônes)
+// sont servis AVANT le limiteur et ne consomment plus le quota. Liste blanche d'extensions
+// testée sur le chemin décodé : les pages HTML (/, /login, /legal, *.html…), l'API et tout
+// fichier absent continuent de passer par le limiteur ci-dessous (même seuil, même message).
+const servirPublic = express.static(path.join(__dirname, 'public'));
+const EXTENSIONS_STATIQUES = /\.(css|js|mjs|map|svg|woff2?|ttf|otf|png|jpe?g|gif|webp|ico|txt)$/i;
+app.use((req, res, next) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+  let chemin;
+  try { chemin = decodeURIComponent(req.path); } catch { return next(); }
+  if (!EXTENSIONS_STATIQUES.test(chemin)) return next();
+  servirPublic(req, res, next);
+});
 app.use(rateLimit({
   windowMs: 1 * 60 * 1000,
   max: 100,
@@ -110,7 +123,7 @@ async function syncVgamesSession(req, res, next) {
 }
 app.use(syncVgamesSession);
 
-app.use(express.static(path.join(__dirname, 'public')));
+app.use(servirPublic);
 
 // ─── API Auth ────────────────────────────────────────
 app.use('/api/auth', authRouter);

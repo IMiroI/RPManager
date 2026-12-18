@@ -1,0 +1,343 @@
+/* =====================================================================
+   editeur.css — gabarit d'éditeur (G14), commun aux deux éditeurs :
+   préparation d'aventure (public/aventure-editor.html) et OneShot
+   (public/editor.html). Charger après tokens.css et composants.css.
+   Valeurs : tokens seulement ; les deux mesures propres au gabarit
+   (navigation 200 px, contenu 880 px) sont documentées dans DESIGN.md.
+   ===================================================================== */
+
+/* Contrôles natifs (case, couleur, nombre, lecteur audio) dans l'ambiance sombre */
+body.corps-editeur { color-scheme: dark; }
+
+.page-editeur { display: flex; flex-direction: column; min-height: 100vh; }
+
+/* ---------- En-tête G13 : contexte de la page ---------- */
+.entete-app__contexte {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-proche);
+  min-width: 0;
+  padding-left: var(--espace-bloc);
+  border-left: 1px solid var(--filet);
+}
+.entete-app__titre {
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--police-noms);
+  font-size: var(--taille-bloc);
+  font-weight: var(--graisse-forte);
+  line-height: var(--interligne-serre);
+}
+
+/* ---------- Gabarit : navigation de sections | section courante ---------- */
+.editeur {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  flex: 1;
+}
+.editeur__nav {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  max-height: 100vh;
+  overflow: auto;
+  padding: var(--espace-bloc) var(--espace-proche);
+}
+.editeur-nav { display: flex; flex-direction: column; gap: 2px; list-style: none; margin: 0; padding: 0; }
+.editor-nav-item {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-proche);
+  width: 100%;
+  min-height: var(--hauteur-commande);
+  padding: var(--espace-serre) var(--espace-proche);
+  border: 0;
+  border-radius: var(--rayon-commande);
+  background: transparent;
+  color: var(--texte-2);
+  font-weight: var(--graisse-moyenne);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--duree-reflexe) var(--courbe-sortie);
+}
+.editor-nav-item:hover { background: var(--voile-survol); color: var(--texte); }
+.editor-nav-item[aria-current="true"] { background: var(--etain-releve); color: var(--texte); font-weight: var(--graisse-forte); }
+.editor-nav-item[aria-disabled="true"] { background: transparent; color: var(--texte-inerte); cursor: not-allowed; }
+.editeur-nav__compte { margin-left: auto; color: var(--texte-3); font-size: var(--taille-legende); font-weight: var(--graisse-moyenne); }
+.editor-nav-item[aria-disabled="true"] .editeur-nav__compte { color: var(--texte-inerte); }
+.editeur-nav__verrou {
+  display: flex;
+  gap: var(--espace-serre);
+  margin-top: var(--espace-interne);
+  padding: 0 var(--espace-proche);
+  color: var(--texte-2);
+  font-size: var(--taille-legende);
+}
+.editeur-nav__verrou .icone { margin-top: 1px; }
+
+.editeur__principal {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: var(--espace-zone) var(--espace-zone) 0;
+  background: var(--etain-fond);
+  border-left: 1px solid var(--filet);
+}
+.editor-section { padding-bottom: var(--espace-zone); }
+/* Mesure de lecture : 880 px ; la barre d'enregistrement, elle, occupe toute la largeur de la zone */
+.editor-section > :not(.barre-enregistrement) { max-width: 880px; }
+.editeur__chargement { margin-bottom: var(--espace-section); }
+
+/* Tête de section : titre et phrase à gauche, action principale à droite */
+.section-tete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--espace-interne) var(--espace-bloc);
+  margin-bottom: var(--espace-section);
+}
+.section-tete > div { flex: 1 1 320px; min-width: 0; }
+.section-tete__aide { margin-top: var(--espace-serre); max-width: 65ch; color: var(--texte-2); }
+.sous-titre {
+  font-family: var(--police-noms);
+  font-size: var(--taille-bloc);
+  font-weight: var(--graisse-forte);
+  line-height: var(--interligne-serre);
+}
+
+/* ---------- Champs du formulaire ---------- */
+.champs { display: flex; flex-direction: column; gap: var(--espace-section); }
+.champs > fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.rangee-champs { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--espace-bloc) var(--espace-section); }
+.obligatoire { color: var(--texte-3); font-weight: var(--graisse-normale); }
+/* Nombres courts (joueurs, budget) : un champ à leur mesure, pas toute la largeur */
+.champ-bloc > .champ--nombre { max-width: 8rem; }
+.champ-bloc .aide { color: var(--texte-2); }
+legend.libelle { padding: 0; }
+.legende-ligne { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--espace-proche) var(--espace-bloc); margin-bottom: var(--espace-interne); }
+/* Le <legend> reste le premier enfant du <fieldset> (nom du groupe) ; l'aide et le bouton suivent */
+.legende-ligne > .aide { flex: 1 1 280px; min-width: 0; margin-top: 0; }
+
+/* Couleur : pastille native + saisie hexadécimale */
+.couleur-saisie { display: flex; align-items: center; gap: var(--espace-proche); }
+.couleur-saisie > .champ:not(.champ--couleur) { width: 11ch; }
+.apercu-campagne { display: flex; align-items: center; gap: var(--espace-proche); margin-top: var(--espace-proche); color: var(--texte-2); font-size: var(--taille-legende); }
+
+/* Statistiques définies par le MJ : un champ par ligne, retirer à droite */
+.liste-stats { display: flex; flex-direction: column; gap: var(--espace-proche); list-style: none; margin: 0; padding: 0; }
+.liste-stats > li { display: flex; align-items: center; gap: var(--espace-proche); }
+.liste-stats .champ { max-width: 360px; }
+.liste-stats__vide { color: var(--texte-2); }
+
+/* Lien d'invitation : le code en chiffres lisibles, sans chasse fixe */
+.lien-invitation { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espace-proche) var(--espace-bloc); }
+.lien-invitation__code { font-size: var(--taille-aventure); font-weight: var(--graisse-forte); letter-spacing: 0.04em; }
+.lien-invitation__url { color: var(--texte-2); overflow-wrap: anywhere; }
+
+/* ---------- Barre d'enregistrement : collée en bas de la section qui l'a ---------- */
+.barre-enregistrement {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--espace-proche) var(--espace-bloc);
+  margin: var(--espace-zone) calc(-1 * var(--espace-zone)) 0;
+  padding: var(--espace-interne) var(--espace-zone);
+  background: var(--etain-plateau);
+  border-top: 1px solid var(--filet);
+}
+.barre-enregistrement__statut { display: flex; align-items: center; gap: var(--espace-serre); min-width: 0; color: var(--texte-2); }
+.barre-enregistrement__statut[data-etat="modifie"] { color: var(--texte); font-weight: var(--graisse-moyenne); }
+.barre-enregistrement__statut[data-etat="erreur"] { color: var(--echec); font-weight: var(--graisse-moyenne); }
+/* Barre commune à tout l'éditeur (OneShot : un seul enregistrement pour les trois sections) :
+   poussée en bas de la zone quand le contenu est court, jamais au milieu de l'écran */
+.editeur__principal > .barre-enregistrement { margin-top: auto; }
+/* Le focus clavier ne passe jamais sous la barre collante (WCAG 2.4.11) : la page garde en bas
+   la hauteur réelle de la barre (--hauteur-barre, mesurée par le JS, 0 quand elle est cachée). */
+html:has(> body.corps-editeur) { scroll-padding-bottom: calc(var(--hauteur-barre, 0px) + var(--espace-proche)); }
+
+/* ---------- Listes à lignes : PNJ, chapitres, personnages, musiques ---------- */
+.liste-editeur { list-style: none; margin: 0; padding: 0; border-bottom: 1px solid var(--filet); }
+.ligne-editeur {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espace-proche) var(--espace-interne);
+  min-height: 52px;
+  padding: var(--espace-proche);
+  border-top: 1px solid var(--filet);
+}
+.ligne-editeur[data-cliquable] { cursor: pointer; }
+.ligne-editeur[data-cliquable]:hover { background: var(--voile-survol); }
+.ligne-editeur__visuel {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  overflow: hidden;
+  border-radius: var(--rayon-rond);
+  background: var(--peinture, var(--etain-releve));
+  box-shadow: 0 0 0 2px var(--anneau-sombre), 0 0 0 3px var(--anneau-clair);
+  color: var(--encre-jeton, var(--encre-claire));
+  font-weight: var(--graisse-forte);
+}
+.ligne-editeur__visuel img { width: 100%; height: 100%; object-fit: cover; }
+.ligne-editeur__numero { flex-shrink: 0; min-width: 24px; color: var(--texte-3); text-align: right; }
+.ligne-editeur__texte { display: flex; flex-direction: column; flex: 1 1 200px; min-width: 0; }
+.ligne-editeur__nom {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--police-noms);
+  font-size: var(--taille-bloc);
+  font-weight: var(--graisse-forte);
+  line-height: var(--interligne-serre);
+}
+.ligne-editeur__meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espace-serre) var(--espace-proche); color: var(--texte-2); font-size: var(--taille-legende); }
+.ligne-editeur__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espace-serre); margin-left: auto; }
+.ligne-editeur audio { height: var(--hauteur-commande); max-width: 100%; }
+.liste-editeur__erreur { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espace-proche); padding: var(--espace-bloc) 0; color: var(--texte); }
+.liste-editeur__erreur .icone { color: var(--echec); }
+
+/* ---------- Médiathèque ---------- */
+.zones-depot { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--espace-bloc); margin-bottom: var(--espace-zone); }
+.zone-depot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--espace-proche);
+  padding: var(--espace-bloc);
+  border: 1px dashed var(--bord-champ);
+  border-radius: var(--rayon-commande);
+  cursor: pointer;
+  transition: background-color var(--duree-reflexe) var(--courbe-sortie);
+}
+.zone-depot:hover { background: var(--voile-survol); }
+.zone-depot.est-survolee { background: var(--voile-appui); border-style: solid; border-color: var(--texte-2); }
+.zone-depot__titre { display: flex; align-items: center; gap: var(--espace-proche); color: var(--texte); font-weight: var(--graisse-forte); }
+.zone-depot__aide { color: var(--texte-2); font-size: var(--taille-legende); }
+.zone-depot__etat { color: var(--texte-2); font-size: var(--taille-legende); overflow-wrap: anywhere; }
+.zone-depot__etat:empty { display: none; }
+.zone-depot__etat[data-etat="erreur"] { color: var(--echec); font-weight: var(--graisse-moyenne); }
+
+.bloc-media + .bloc-media { margin-top: var(--espace-zone); }
+.bloc-media > .sous-titre { margin-bottom: var(--espace-serre); }
+.bloc-media__aide { margin-bottom: var(--espace-interne); color: var(--texte-2); }
+.bloc-media > .sous-titre + .vignettes,
+.bloc-media > .sous-titre + .liste-editeur { margin-top: var(--espace-interne); }
+
+/* Cartes et décor : contenu visuel, la grille de vignettes est justifiée ici */
+.vignettes { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: var(--espace-bloc); list-style: none; margin: 0; padding: 0; }
+.vignette { display: flex; flex-direction: column; gap: var(--espace-serre); min-width: 0; }
+.vignette__image {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: var(--rayon-commande);
+  background: var(--etain-creux);
+  box-shadow: inset 0 0 0 1px var(--filet);
+}
+.vignette--decor .vignette__image { object-fit: contain; padding: var(--espace-proche); }
+.vignette__nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--texte); font-weight: var(--graisse-moyenne); }
+.vignette__pied { display: flex; align-items: center; justify-content: space-between; gap: var(--espace-proche); color: var(--texte-2); font-size: var(--taille-legende); }
+.liste-vide { padding: var(--espace-interne) 0; color: var(--texte-2); }
+
+/* ---------- Modales de formulaire (PNJ, chapitre, personnage) ---------- */
+.modale__section + .modale__section { margin-top: var(--espace-section); padding-top: var(--espace-section); border-top: 1px solid var(--filet); }
+.modale__section > .sous-titre { margin-bottom: var(--espace-interne); color: var(--texte); }
+.modale__section .champs { gap: var(--espace-bloc); }
+.modale__aide { margin-bottom: var(--espace-interne); color: var(--texte-2); }
+.modale__pied .modale__statut { margin-right: auto; align-self: center; color: var(--texte-2); font-size: var(--taille-legende); }
+.modale__statut[data-etat="erreur"] { color: var(--echec); font-weight: var(--graisse-moyenne); }
+.modale__pied { flex-wrap: wrap; }
+
+/* Jeton d'un PNJ : aperçu peint, image, couleur du contour */
+.jeton-edition { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espace-proche) var(--espace-interne); }
+.jeton-apercu {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 48px;
+  height: 48px;
+  overflow: hidden;
+  border-radius: var(--rayon-rond);
+  background: var(--etain-creux);
+  box-shadow: 0 0 0 2px var(--anneau-sombre), 0 0 0 4px var(--peinture, var(--texte-3));
+}
+.jeton-apercu img { width: 100%; height: 100%; object-fit: cover; }
+.jeton-edition__couleur { display: flex; align-items: center; gap: var(--espace-proche); }
+.jeton-edition__couleur .libelle { margin: 0; }
+
+/* Statistiques d'un PNJ ou d'un personnage : nom | valeur | (modificateur) */
+.fiche-stats--edition { grid-template-columns: minmax(0, 1fr) 72px; max-width: 360px; gap: var(--espace-serre) var(--espace-proche); }
+.fiche-stats--edition.fiche-stats--avec-modif { grid-template-columns: minmax(0, 1fr) 72px 72px; max-width: 440px; }
+.fiche-stats--edition .fiche-stats__entete:first-child { text-align: left; }
+
+/* Compétences à saisir : en-têtes de colonnes au-dessus des lignes */
+.bloc-competences { padding: var(--espace-bloc); border-radius: var(--rayon-commande); box-shadow: inset 0 0 0 1px var(--filet); }
+.bloc-competences + .bloc-competences { margin-top: var(--espace-bloc); }
+.bloc-competences__tete { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espace-proche); margin-bottom: var(--espace-proche); }
+.bloc-competences__tete .sous-titre { color: var(--texte); }
+.bloc-competences__tete .bouton { margin-left: auto; }
+.bloc-competences__aide { margin-bottom: var(--espace-proche); color: var(--texte-2); }
+.bloc-competences__vide { padding: var(--espace-proche) 0; color: var(--texte-2); }
+.bloc-competences__vide:not(:only-child) { display: none; }
+/* Cachées : la hachure dit « aucun joueur ne voit ceci » (G11) ; texte permis dessus : --texte, --texte-2 */
+.bloc-competences--cachees { background-image: var(--hachure); }
+.competence-edition--sans-de { grid-template-columns: minmax(0, 1fr) auto; }
+
+/* Listes à cocher filtrables (chapitre) : la sélection survit au filtre */
+.liste-a-cocher {
+  max-height: 184px;
+  overflow: auto;
+  margin-top: var(--espace-proche);
+  padding: var(--espace-serre) var(--espace-proche);
+  border-radius: var(--rayon-commande);
+  background: var(--etain-plateau);
+  box-shadow: inset 0 0 0 1px var(--filet);
+  color: var(--texte-2);
+}
+.liste-a-cocher__vide { padding: var(--espace-proche) 0; color: var(--texte-2); }
+.libelle-ligne { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--espace-proche); }
+.libelle-ligne__compte { color: var(--texte-2); font-size: var(--taille-legende); }
+.ligne-envoi { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espace-proche); margin-bottom: var(--espace-proche); }
+
+/* ---------- Scénario (OneShot) : étapes numérotées ---------- */
+.etapes { list-style: none; margin: 0; padding: 0; }
+.etape {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  gap: var(--espace-proche);
+  padding: var(--espace-interne) 0;
+  border-top: 1px solid var(--filet);
+}
+.etape:last-child { border-bottom: 1px solid var(--filet); }
+.etape__numero { padding-top: 6px; color: var(--texte-3); text-align: right; }
+.etape__champs { display: flex; flex-direction: column; gap: var(--espace-proche); min-width: 0; }
+
+/* ---------- Erreur bloquante (aventure ou roleplay introuvable) ---------- */
+.etat-erreur__titre:focus { outline: none; }
+
+/* ---------- Zoom 200 % et plus (moins de 1024 px CSS) : une colonne, rien ne déborde ---------- */
+@media (max-width: 1023.98px) {
+  .editeur { grid-template-columns: minmax(0, 1fr); }
+  .editeur__nav { position: static; max-height: none; padding: var(--espace-proche) var(--espace-interne); border-bottom: 1px solid var(--filet); }
+  .editeur-nav { flex-direction: row; flex-wrap: wrap; }
+  .editor-nav-item { width: auto; }
+  .editeur-nav__compte { margin-left: var(--espace-serre); }
+  .editeur__principal { padding: var(--espace-section) var(--espace-bloc) 0; border-left: 0; }
+  .barre-enregistrement { margin-inline: calc(-1 * var(--espace-bloc)); padding: var(--espace-proche) var(--espace-bloc); }
+  .entete-app__contexte { padding-left: 0; border-left: 0; }
+  .entete-app__titre { max-width: 100%; }
+  .voile { padding: var(--espace-proche); }
+  .modale { max-height: calc(100vh - 16px); }
+  .modale__tete { padding: var(--espace-interne) var(--espace-proche) var(--espace-proche) var(--espace-bloc); }
+  .modale__corps { padding: 0 var(--espace-bloc) var(--espace-interne); }
+  .modale__pied { padding: var(--espace-proche) var(--espace-bloc); }
+}

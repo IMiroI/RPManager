@@ -4,61 +4,36 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Mentions légales &amp; confidentialité — RPManager</title>
-  <link rel="stylesheet" href="/css/style.css">
-  <style>
-    .legal-wrap {
-      max-width: 760px;
-      margin: 0 auto;
-      padding: 48px 24px 80px;
-    }
-    .legal-brand {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      text-decoration: none;
-      margin-bottom: 32px;
-    }
-    .legal-brand:hover { text-decoration: none; }
-    .legal-brand .brand-mono { width: 40px; height: 40px; border-radius: 11px; font-size: 1.2rem; }
-    .legal-section { margin-bottom: 40px; }
-    .legal-section h1 {
-      font-family: var(--font-display);
-      font-size: 1.6rem;
-      margin-bottom: 6px;
-    }
-    .legal-section h2 {
-      font-family: var(--font-display);
-      font-size: 1.2rem;
-      margin: 28px 0 10px;
-      color: var(--gold-light);
-    }
-    .legal-section p, .legal-section li { color: var(--text-muted); font-size: 0.92rem; line-height: 1.6; }
-    .legal-section ul { padding-left: 20px; margin: 8px 0; }
-    .legal-updated { font-size: 0.8rem; color: var(--text-muted); margin-bottom: 24px; }
-    .legal-back { display: inline-block; margin-top: 8px; }
-  </style>
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/css/composants.css">
+  <link rel="stylesheet" href="/css/accueil.css">
 </head>
-<body>
-  <div class="legal-wrap">
-    <a href="/" class="legal-brand">
-      <div class="brand-mono">R</div>
-      <span class="brand-name">RPManager</span>
-    </a>
+<body class="etain corps-accueil">
+  <div class="page-app">
+    <!-- G13 : en-tête d'application -->
+    <header class="entete-app">
+      <a class="entete-app__marque" href="/">RPManager</a>
+      <div class="entete-app__droite">
+        <a class="bouton bouton--discret" href="/">Retour à l'accueil</a>
+      </div>
+    </header>
 
-    <section class="legal-section" id="mentions-legales">
-      <h1>Mentions légales</h1>
-      <div class="legal-updated">Dernière mise à jour : 17 juillet 2026</div>
+    <main class="document-legal">
+    <h1 class="lecteur-seul">Mentions légales et confidentialité</h1>
+    <section id="mentions-legales" aria-labelledby="titre-mentions-legales">
+      <h2 class="titre-page" id="titre-mentions-legales">Mentions légales</h2>
+      <p class="document-legal__date">Dernière mise à jour : 17 juillet 2026</p>
 
-      <h2>Éditeur du site</h2>
+      <h3>Éditeur du site</h3>
       <p>
         Ce site est édité à titre personnel et non professionnel par Miro_,
         joignable à l'adresse : <a href="mailto:givaudan.matthieu@gmail.com">givaudan.matthieu@gmail.com</a>.
       </p>
 
-      <h2>Directeur de la publication</h2>
+      <h3>Directeur de la publication</h3>
       <p>Miro_, en sa qualité d'éditeur du site.</p>
 
-      <h2>Hébergement</h2>
+      <h3>Hébergement</h3>
       <p>
         RPManager fait partie de la suite <a href="https://vgames.fr" target="_blank" rel="noopener">VGAMES</a>
         et est hébergé, comme l'ensemble de ses applications, sur un unique serveur chez
@@ -71,7 +46,7 @@
         aucune donnée n'est confiée à un service tiers de base de données.
       </p>
 
-      <h2>Propriété intellectuelle</h2>
+      <h3>Propriété intellectuelle</h3>
       <p>
         Le contenu créé par les utilisateurs (roleplays, personnages, textes, images et musiques
         importées) reste la propriété de son auteur. RPManager n'en revendique aucun droit et ne
@@ -79,14 +54,14 @@
       </p>
     </section>
 
-    <section class="legal-section" id="confidentialite">
-      <h1>Politique de confidentialité</h1>
-      <div class="legal-updated">Dernière mise à jour : 17 juillet 2026</div>
+    <section id="confidentialite" aria-labelledby="titre-confidentialite">
+      <h2 class="titre-page" id="titre-confidentialite">Politique de confidentialité</h2>
+      <p class="document-legal__date">Dernière mise à jour : 17 juillet 2026</p>
 
-      <h2>Responsable du traitement</h2>
+      <h3>Responsable du traitement</h3>
       <p>Miro_ — <a href="mailto:givaudan.matthieu@gmail.com">givaudan.matthieu@gmail.com</a>.</p>
 
-      <h2>Données collectées</h2>
+      <h3>Données collectées</h3>
       <ul>
         <li><strong>Compte</strong> : nom d'utilisateur et, pour un compte créé localement, mot de
           passe — jamais stocké en clair, seule son empreinte chiffrée (hachage bcrypt) est
@@ -100,14 +75,14 @@
       </ul>
       <p>Aucune donnée de santé, financière ou sensible n'est demandée ni collectée.</p>
 
-      <h2>Finalité et base légale</h2>
+      <h3>Finalité et base légale</h3>
       <p>
         Ces données sont utilisées exclusivement pour faire fonctionner le service : créer votre
         compte, sauvegarder vos parties et vous permettre d'y rejouer. Le traitement repose sur
         l'exécution du service que vous demandez en créant un compte.
       </p>
 
-      <h2>Cookies</h2>
+      <h3>Cookies</h3>
       <p>
         RPManager ne dépose qu'un seul cookie : <code>connect.sid</code>, qui garde votre session
         connectée. Ce cookie est strictement nécessaire au fonctionnement du site — sans lui,
@@ -117,14 +92,14 @@
         au site.
       </p>
 
-      <h2>Conservation des données</h2>
+      <h3>Conservation des données</h3>
       <p>
         Vos données sont conservées tant que votre compte existe. Vous pouvez demander la
         suppression de votre compte et de son contenu à tout moment en écrivant à
         <a href="mailto:givaudan.matthieu@gmail.com">givaudan.matthieu@gmail.com</a>.
       </p>
 
-      <h2>Destinataires et hébergement</h2>
+      <h3>Destinataires et hébergement</h3>
       <p>
         Vos données ne sont partagées avec aucun tiers, ni vendues, ni utilisées à des fins
         publicitaires. L'application et sa base de données tournent toutes deux sur un même serveur
@@ -132,7 +107,7 @@
         donc jamais l'Union européenne.
       </p>
 
-      <h2>Vos droits</h2>
+      <h3>Vos droits</h3>
       <p>
         Conformément au Règlement Général sur la Protection des Données (RGPD), vous disposez d'un
         droit d'accès, de rectification, d'effacement, de limitation et de portabilité de vos
@@ -142,7 +117,9 @@
       </p>
     </section>
 
-    <a href="/" class="legal-back">← Retour à l'accueil</a>
+
+    <p class="document-legal__retour"><a href="/">Retour à l'accueil</a></p>
+    </main>
   </div>
 </body>
 </html>

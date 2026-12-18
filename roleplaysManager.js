@@ -4,6 +4,7 @@
 
 const { randomBytes } = require('crypto');
 const Roleplay = require('./models/Roleplay');
+const AdventureCharacter = require('./models/AdventureCharacter');
 
 const TYPES = ['oneshot', 'aventure'];
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -52,6 +53,18 @@ async function getAllRoleplays(userId) {
     $or: [{ owner: userId }, { type: 'aventure', members: userId }]
   }).sort({ updatedAt: -1 });
 
+  // D2 : une Aventure compte ses AdventureCharacter (une seule requête groupée) ;
+  // un OneShot garde son champ `characters`.
+  const aventureIds = docs.filter(doc => doc.type === 'aventure').map(doc => doc._id);
+  const personnagesParAventure = new Map();
+  if (aventureIds.length) {
+    const lignes = await AdventureCharacter.aggregate([
+      { $match: { roleplay: { $in: aventureIds } } },
+      { $group: { _id: '$roleplay', n: { $sum: 1 } } }
+    ]);
+    for (const l of lignes) personnagesParAventure.set(l._id.toString(), l.n);
+  }
+
   return docs.map(doc => {
     const role = doc.owner.toString() === userId.toString() ? 'gm' : 'player';
     const rp = doc.toJSON();
@@ -62,7 +75,9 @@ async function getAllRoleplays(userId) {
       name: rp.name,
       description: rp.description,
       themeColor: rp.themeColor,
-      characterCount: rp.characters?.length || 0,
+      characterCount: rp.type === 'aventure'
+        ? (personnagesParAventure.get(doc._id.toString()) || 0)
+        : (rp.characters?.length || 0),
       maxPlayers: rp.maxPlayers,
       inviteCode: rp.inviteCode,
       npcCount: rp.npcs?.length || 0,

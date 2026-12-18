@@ -1,0 +1,175 @@
+/* =====================================================================
+   seance-joueur.css — séance Aventure côté joueur (public/adventure.html)
+   Écrans hors séance (vos personnages, création) et ce qui est propre au
+   joueur en séance (fiche en lecture, commandes « Placer », colonne sans
+   commandes d'initiative). Le gabarit de séance commun au MJ (en-tête,
+   carte, fiche, colonne, zoom 200 %) vient de composants.css (§ 15 ter).
+   ===================================================================== */
+
+/* ---------- Écrans hors séance ---------- */
+.page-app { min-height: 100vh; }
+.retour { margin: 0 0 var(--espace-bloc) calc(-1 * var(--espace-interne)); }
+
+.aventure-tete { display: flex; flex-direction: column; gap: var(--espace-proche); margin-bottom: var(--espace-zone); }
+.aventure-tete__nom { display: flex; align-items: center; gap: var(--espace-proche); color: var(--texte-2); font-weight: var(--graisse-moyenne); }
+.aventure-tete__titre { display: flex; align-items: baseline; gap: var(--espace-interne); }
+.aventure-tete__titre .marque-campagne { align-self: center; }
+.aventure-tete__desc { max-width: 65ch; color: var(--texte-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.aventure-tete__desc:empty { display: none; }
+
+.bloc { padding-top: var(--espace-section); border-top: 1px solid var(--filet); }
+.bloc + .bloc { margin-top: var(--espace-zone); }
+.bloc__tete { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espace-proche) var(--espace-bloc); margin-bottom: var(--espace-interne); }
+.bloc__titre {
+  font-family: var(--police-noms);
+  font-size: var(--taille-bloc);
+  font-weight: var(--graisse-forte);
+  line-height: var(--interligne-serre);
+}
+.bloc__tete .bouton:last-child { margin-left: auto; }
+.bloc__aide { margin-bottom: var(--espace-interne); color: var(--texte-2); }
+
+/* État de la séance (avant de rejoindre) : l'information d'abord, l'action ensuite */
+.etat-attente { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espace-proche) var(--espace-interne); }
+.etat-attente .etat-seance { padding-left: 0; white-space: normal; }
+.etat-attente__actions { display: flex; flex-wrap: wrap; gap: var(--espace-proche); margin-left: auto; }
+.message-seance {
+  display: flex;
+  gap: var(--espace-proche);
+  margin-bottom: var(--espace-interne);
+  padding: var(--espace-proche) var(--espace-interne);
+  border-radius: var(--rayon-commande);
+  background: var(--etain-plateau);
+  color: var(--texte);
+}
+.message-seance .icone { margin-top: 1px; color: var(--texte-2); }
+
+/* Vos personnages : une ligne par personnage, qui ouvre sa fiche */
+.perso-ligne {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-interne);
+  width: 100%;
+  min-height: 56px;
+  padding: var(--espace-proche);
+  border: 0;
+  border-radius: var(--rayon-commande);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.perso-ligne:hover { background: var(--voile-survol); }
+.perso-ligne__texte { display: flex; flex-direction: column; min-width: 0; }
+.perso-ligne__nom { font-family: var(--police-noms); font-size: var(--taille-bloc); font-weight: var(--graisse-forte); line-height: var(--interligne-serre); overflow-wrap: anywhere; }
+.perso-ligne__histoire { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--texte-2); }
+.liste-persos > li + li { border-top: 1px solid var(--filet); }
+
+/* Création : formulaire en une colonne, compteur de points collant */
+.creation { display: flex; flex-direction: column; gap: var(--espace-section); }
+.creation fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.creation__jeton { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espace-proche) var(--espace-interne); }
+.creation__jeton legend { float: left; width: 100%; }
+.creation__couleur { display: inline-flex; align-items: center; gap: var(--espace-proche); color: var(--texte-2); font-weight: var(--graisse-moyenne); }
+.creation__facultatif { color: var(--texte-3); font-weight: var(--graisse-normale); }
+.compteur-points {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espace-serre) var(--espace-proche);
+  margin-bottom: var(--espace-interne);
+  padding: var(--espace-proche) var(--espace-interne);
+  border: 1px solid var(--filet-fort);
+  border-radius: var(--rayon-commande);
+  background: var(--etain-plateau);
+  color: var(--texte);
+  font-weight: var(--graisse-moyenne);
+}
+.compteur-points b { font-size: var(--taille-bloc); font-weight: var(--graisse-forte); }
+.compteur-points[data-etat="depasse"] { border-color: var(--echec); color: var(--echec); }
+.compteur-points[data-etat="depasse"] .icone { color: var(--echec); }
+.creation-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--espace-interne) var(--espace-bloc); }
+.creation-stat { display: flex; align-items: center; justify-content: space-between; gap: var(--espace-proche); color: var(--texte-2); font-weight: var(--graisse-moyenne); }
+.creation-stat > span { min-width: 0; overflow-wrap: anywhere; }
+.creation-stat .champ { width: 64px; flex-shrink: 0; }
+.creation .competence-edition { grid-template-columns: minmax(0, 1fr) 64px auto; }
+.creation__pied { display: flex; flex-direction: column; align-items: stretch; gap: var(--espace-interne); padding-top: var(--espace-bloc); border-top: 1px solid var(--filet); }
+
+/* Titres qui reçoivent le focus par programme (arrivée sur un écran) : pas d'anneau (DESIGN.md §9) */
+.titre-page[tabindex="-1"]:focus,
+.entete-seance__aventure[tabindex="-1"]:focus { outline: none; }
+
+/* ---------- Séance ---------- */
+/* Le joueur n'a ni rail ni bande « À la table » : la fiche descend jusqu'en bas. */
+.seance-joueur .ma-fiche-bouton[aria-expanded="true"] { background: var(--etain-releve); border-color: var(--texte-3); }
+
+/* Bas de la carte : « Placer » au-dessus de la barre du jeton sélectionné */
+.scene__bas {
+  position: absolute;
+  z-index: 7;
+  left: calc(var(--espace-proche) + var(--masque-gauche));
+  right: calc(var(--espace-proche) + var(--masque-droite));
+  bottom: var(--espace-proche);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--espace-proche);
+  pointer-events: none;
+}
+.scene__bas > * { pointer-events: auto; }
+.scene__bas > .barre-jeton { align-self: stretch; max-height: calc(2 * var(--hauteur-commande) + 3 * var(--espace-proche)); overflow: auto; }
+.scene__bas > .barre-jeton--placer { align-self: flex-start; max-width: 100%; }
+
+/* Jetons des autres (PNJ, autres joueurs) : visibles, pas manipulables */
+.plateau__couche .jeton--autre { cursor: default; }
+
+/* Fiche du joueur : lecture et jets */
+.sommaire-fiche { display: flex; flex-wrap: wrap; gap: var(--espace-proche) var(--espace-interne); margin-bottom: var(--espace-bloc); }
+.sommaire-fiche a { display: inline-flex; align-items: center; min-height: 24px; color: var(--texte-2); font-size: var(--taille-legende); text-decoration: underline; text-underline-offset: 3px; }
+.sommaire-fiche a:hover { color: var(--texte); }
+.fiche__section { scroll-margin-top: var(--espace-interne); }
+.choix-perso { margin-bottom: var(--espace-bloc); }
+.choix-perso:empty { display: none; }
+.choix-perso .champ + .selecteur { margin-top: var(--espace-serre); }
+.inventaire { list-style: none; margin: 0 0 var(--espace-proche); padding: 0; }
+.inventaire li { padding: var(--espace-serre) 0; border-bottom: 1px solid var(--filet); color: var(--texte-2); overflow-wrap: anywhere; }
+.notes-mj { list-style: none; margin: 0; padding: 0; }
+.notes-mj > li { padding: var(--espace-proche) 0; border-bottom: 1px solid var(--filet); }
+.notes-mj__meta { color: var(--texte-3); font-size: var(--taille-legende); }
+.notes-mj__texte { color: var(--texte-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.notes-mj__texte + .documents { margin-top: var(--espace-serre); }
+.competence__desc { display: block; color: var(--texte-2); }
+.apparence { border-top: 1px solid var(--filet); }
+.apparence > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-proche);
+  min-height: var(--hauteur-ligne);
+  list-style: none;
+  cursor: pointer;
+  font-family: var(--police-noms);
+  font-size: var(--taille-bloc);
+  font-weight: var(--graisse-forte);
+}
+.apparence > summary::-webkit-details-marker { display: none; }
+.apparence > summary::before {
+  content: "";
+  flex-shrink: 0;
+  width: 5px;
+  height: 5px;
+  border-right: 1.6px solid currentColor;
+  border-bottom: 1.6px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform var(--duree-reflexe) var(--courbe-sortie);
+}
+.apparence[open] > summary::before { transform: rotate(45deg); }
+.apparence__corps { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espace-proche) var(--espace-interne); padding: var(--espace-proche) 0 var(--espace-bloc); }
+
+/* Colonne : initiative en lecture seule (pas de commande de retrait), musique, aide du journal */
+.seance-joueur .init-ligne { grid-template-columns: 28px 12px minmax(0, 1fr) auto; }
+.colonne-musique { display: flex; align-items: center; gap: var(--espace-proche); padding: var(--espace-serre) var(--espace-bloc); border-top: 1px solid var(--filet); color: var(--texte-2); }
+.colonne-seance > .colonne-musique { flex-shrink: 0; }
+.journal__aide { margin-top: calc(-1 * var(--espace-proche)); padding: 0 var(--espace-interne) var(--espace-interne); color: var(--texte-2); font-size: var(--taille-legende); }
