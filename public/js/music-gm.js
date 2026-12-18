@@ -533,7 +533,20 @@
   volumeEl.addEventListener('input', () => {
     audio.volume = Number(volumeEl.value);
     localStorage.setItem(VOLUME_KEY, String(audio.volume));
+    if (audio.muted && audio.volume > 0) audio.muted = false;
+    majMuet();
   });
+
+  // Muet : local au MJ (n'affecte pas la table), icône haut-parleur barrée d'une croix quand coupé
+  const muteEl = $('mp-mute');
+  function majMuet() {
+    const muet = audio.muted || audio.volume === 0;
+    muteEl.setAttribute('aria-pressed', String(audio.muted));
+    muteEl.setAttribute('aria-label', audio.muted ? 'Rétablir le son pour vous' : 'Couper le son pour vous');
+    setIcon(muteEl, muet ? 'muet' : 'volume');
+  }
+  muteEl.addEventListener('click', () => { audio.muted = !audio.muted; majMuet(); });
+  majMuet();
 
   // ─── Intégration avec la page ──────────────────────
   socket.on('adv:music:state', (state) => sync.apply(state));

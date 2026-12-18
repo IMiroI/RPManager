@@ -8,8 +8,9 @@
    ===================================================================== */
 
 /* ─── Barre d'outils et recherche du tiroir ─────────────────────────── */
-.musique-outils { display: flex; gap: var(--espace-proche); margin-bottom: var(--espace-proche); }
-.musique-outils .bouton { flex: 1; }
+.musique-outils { display: flex; flex-wrap: wrap; gap: var(--espace-proche); margin-bottom: var(--espace-proche); }
+/* Le tiroir fait 300 px : les deux boutons passent l'un sous l'autre plutôt que de déborder */
+.musique-outils .bouton { flex: 1 1 auto; justify-content: center; }
 .musique-recherche { margin-bottom: var(--espace-interne); }
 
 /* ─── Dossiers ───────────────────────────────────────────────────────── */
@@ -110,8 +111,7 @@
   font-variant-numeric: lining-nums tabular-nums;
 }
 .lecteur__commandes { display: flex; align-items: center; justify-content: center; gap: var(--espace-serre); }
-.lecteur__volume { display: flex; align-items: center; gap: var(--espace-proche); color: var(--texte-2); }
-.lecteur__volume .bouton { margin-left: auto; }
+.lecteur__volume { width: 100%; }
 .lecteur.est-inactif .lecteur__titre { color: var(--texte-2); font-weight: var(--graisse-normale); }
 
 /* Curseurs (position, volume) : natifs, teintés d'étain poli comme le zoom de la carte */

@@ -157,17 +157,15 @@
               <span class="chiffres" id="mp-duration">--:--</span>
             </div>
             <div class="lecteur__commandes">
-              <button type="button" class="bouton bouton--discret bouton--icone" id="mp-shuffle" aria-pressed="false" aria-label="Lecture aléatoire" data-exige="seance" data-explication="expl-musique"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-aleatoire"/></svg></button>
-              <button type="button" class="bouton bouton--discret bouton--icone" id="mp-prev" aria-label="Musique précédente" data-exige="seance" data-explication="expl-musique"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-precedent"/></svg></button>
-              <button type="button" class="bouton bouton--campagne bouton--icone" id="mp-play" aria-label="Lecture" data-exige="seance" data-explication="expl-musique"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-lecture"/></svg></button>
-              <button type="button" class="bouton bouton--discret bouton--icone" id="mp-next" aria-label="Musique suivante" data-exige="seance" data-explication="expl-musique"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-suivant"/></svg></button>
-              <button type="button" class="bouton bouton--discret bouton--icone" id="mp-loop" aria-label="Boucle : désactivée" data-exige="seance" data-explication="expl-musique"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-boucle"/></svg></button>
+              <button type="button" class="bouton bouton--discret bouton--icone bouton--petit" id="mp-shuffle" aria-pressed="false" aria-label="Lecture aléatoire" data-exige="seance" data-explication="expl-musique"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-aleatoire"/></svg></button>
+              <button type="button" class="bouton bouton--discret bouton--icone bouton--petit" id="mp-prev" aria-label="Musique précédente" data-exige="seance" data-explication="expl-musique"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-precedent"/></svg></button>
+              <button type="button" class="bouton bouton--campagne bouton--icone bouton--petit" id="mp-play" aria-label="Lecture" data-exige="seance" data-explication="expl-musique"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-lecture"/></svg></button>
+              <button type="button" class="bouton bouton--discret bouton--icone bouton--petit" id="mp-next" aria-label="Musique suivante" data-exige="seance" data-explication="expl-musique"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-suivant"/></svg></button>
+              <button type="button" class="bouton bouton--discret bouton--icone bouton--petit" id="mp-loop" aria-label="Boucle : désactivée" data-exige="seance" data-explication="expl-musique"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-boucle"/></svg></button>
+              <button type="button" class="bouton bouton--discret bouton--icone bouton--petit" id="mp-stop" aria-label="Arrêter la musique" data-exige="seance" data-explication="expl-musique"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-arret"/></svg></button>
+              <button type="button" class="bouton bouton--discret bouton--icone bouton--petit" id="mp-mute" aria-pressed="false" aria-label="Couper le son pour vous"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-volume"/></svg></button>
             </div>
-            <div class="lecteur__volume">
-              <svg class="icone" aria-hidden="true"><use href="/icones.svg#i-volume"/></svg>
-              <input type="range" class="curseur" id="mp-volume" min="0" max="1" step="0.05" value="0.7" aria-label="Volume, pour vous seulement">
-              <button type="button" class="bouton bouton--petit" id="mp-stop" data-exige="seance" data-explication="expl-musique"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-arret"/></svg>Arrêter</button>
-            </div>
+            <input type="range" class="curseur lecteur__volume" id="mp-volume" min="0" max="1" step="0.05" value="0.7" aria-label="Volume, pour vous seulement">
           </section>
         </div>
       </aside>
