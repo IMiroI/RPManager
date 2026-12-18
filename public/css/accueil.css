@@ -92,7 +92,12 @@ body.corps-accueil { color-scheme: dark; }
   line-height: var(--interligne-serre);
 }
 .ligne-rp__meta { display: flex; flex-wrap: wrap; gap: var(--espace-serre) var(--espace-interne); color: var(--texte-2); }
-.ligne-rp__desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--texte-2); }
+/* Description : passe à la ligne ; au-dessus de 640 px, limitée à 2 lignes (Mo1). En dessous (zoom 200 %
+   et plus), rien n'est coupé : le texte entier reste lisible sans pointeur. */
+.ligne-rp__desc { color: var(--texte-2); overflow-wrap: anywhere; }
+@media (min-width: 640.02px) {
+  .ligne-rp__desc { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+}
 .ligne-rp__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espace-proche); }
 .ligne-rp__supprimer { margin-left: auto; }
 .ligne-rp__jeton {
@@ -154,6 +159,7 @@ body.corps-accueil { color-scheme: dark; }
 .partie__actions { display: flex; flex-wrap: wrap; gap: var(--espace-proche); }
 .message-erreur { display: flex; align-items: flex-start; gap: var(--espace-proche); color: var(--echec); }
 .message-erreur .icone { margin-top: 1px; }
+.confirmation__erreur:not(:empty) { margin-top: var(--espace-interne); }
 
 /* ---------- Pied de page ---------- */
 .pied-app {
@@ -198,7 +204,7 @@ body.corps-accueil { color-scheme: dark; }
 /* ---------- Mentions légales : colonne de lecture ---------- */
 .document-legal {
   width: 100%;
-  max-width: calc(70ch + 2 * var(--espace-bloc));
+  max-width: calc(25em + 2 * var(--espace-bloc)); /* environ 70 caractères mesurés par ligne (mi8) */
   margin: 0 auto;
   padding: var(--espace-zone) var(--espace-bloc);
   font-size: var(--taille-bloc);
@@ -230,3 +236,8 @@ body.corps-accueil { color-scheme: dark; }
   .connexion__carte { padding: var(--espace-bloc); }
 }
 .accueil__compte:empty { display: none; }
+
+/* Couleurs forcées : la vue courante garde un repère (son fond disparaît) */
+@media (forced-colors: active) {
+  .etain .accueil-nav__lien[aria-current="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
+}

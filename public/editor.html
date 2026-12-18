@@ -57,7 +57,7 @@
           </div>
           <div class="champs">
             <div class="champ-bloc">
-              <label class="libelle" for="rp-name">Nom de l'aventure <span class="obligatoire">(obligatoire)</span></label>
+              <label class="libelle" for="rp-name">Nom du roleplay <span class="obligatoire">(obligatoire)</span></label>
               <input type="text" class="champ" id="rp-name" placeholder="Ex. : La Quête de Merlin" maxlength="80">
               <p class="champ-erreur" id="rp-name-erreur" hidden></p>
             </div>
@@ -186,25 +186,25 @@
           <h3 class="sous-titre lecteur-seul" id="char-competences-titre">Compétences</h3>
           <div class="bloc-competences">
             <div class="bloc-competences__tete">
-              <h3 class="sous-titre">Compétences visibles</h3>
+              <h3 class="sous-titre" id="visibles-titre">Compétences visibles</h3>
               <button type="button" class="bouton bouton--petit" onclick="addSkill('visible')"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-ajouter"/></svg>Ajouter une compétence visible</button>
             </div>
             <p class="bloc-competences__aide">Révélées dès que le joueur retourne la carte.</p>
-            <div class="competences-liste" id="visible-skills-list" data-vide="Aucune compétence visible."></div>
+            <div class="competences-liste" id="visible-skills-list" role="group" aria-labelledby="visibles-titre" data-vide="Aucune compétence visible."></div>
           </div>
           <div class="bloc-competences bloc-competences--cachees">
             <div class="bloc-competences__tete">
-              <h3 class="sous-titre">Compétences cachées</h3>
-              <span class="etiquette etiquette--mj-seul"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-cache"/></svg>MJ seul</span>
+              <h3 class="sous-titre" id="cachees-titre">Compétences cachées</h3>
+              <span class="etiquette etiquette--mj-seul" id="cachees-mj-seul"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-cache"/></svg>MJ seul</span>
               <button type="button" class="bouton bouton--petit" onclick="addSkill('hidden')"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-ajouter"/></svg>Ajouter une compétence cachée</button>
             </div>
             <p class="bloc-competences__aide">Aucun joueur ne les voit tant que vous ne les révélez pas pendant la partie.</p>
-            <div class="competences-liste" id="hidden-skills-list" data-vide="Aucune compétence cachée."></div>
+            <div class="competences-liste" id="hidden-skills-list" role="group" aria-labelledby="cachees-titre cachees-mj-seul" data-vide="Aucune compétence cachée."></div>
           </div>
         </section>
       </div>
       <div class="modale__pied">
-        <p class="modale__statut">Le roleplay s'enregistre ensuite avec « Enregistrer le roleplay ».</p>
+        <p class="modale__statut" id="char-modal-statut" role="status" data-defaut="Le roleplay s'enregistre ensuite avec « Enregistrer le roleplay ».">Le roleplay s'enregistre ensuite avec « Enregistrer le roleplay ».</p>
         <button type="button" class="bouton bouton--discret" onclick="closeCharModal()">Annuler</button>
         <button type="button" class="bouton bouton--campagne" onclick="saveCharacter()">Valider le personnage</button>
       </div>
@@ -229,6 +229,7 @@
   <!-- G7 : régions d'annonce permanentes ; le texte y est inséré après coup -->
   <div class="avis-pile avis-pile--page" id="toast-container" role="status" aria-live="polite"></div>
   <div class="lecteur-seul" id="avis-alerte" role="alert"></div>
+  <div class="lecteur-seul" id="annonce-statut" role="status"></div>
 
   <script>
     // ─── Utilitaires d'interface ─────────────────────
@@ -291,6 +292,15 @@
       aide.hidden = !remplacee;
       aide.textContent = remplacee ? `${Number.isNaN(n) ? 'Champ vide' : 'Valeur nulle'} : ${valeurParDefaut} sera enregistré.` : '';
       if (remplacee) ajouterDescription(champ, aide.id); else retirerDescription(champ, aide.id);
+      if (remplacee) annoncerSortie(aide.textContent, false);
+    }
+    // Un message apparu à la sortie d'un champ (le focus est déjà ailleurs) est aussi annoncé (Mo2) :
+    // erreur dans #avis-alerte, remplacement dans #annonce-statut. Le texte reste sous le champ.
+    function annoncerSortie(texte, erreur) {
+      const region = $(erreur ? 'avis-alerte' : 'annonce-statut');
+      region.textContent = '';
+      setTimeout(() => { region.textContent = texte; }, 60);
+      setTimeout(() => { if (region.textContent === texte) region.textContent = ''; }, 5000);
     }
     // Couleur : la saisie hexadécimale suit le sélecteur ; une saisie invalide est signalée sous le champ.
     function lierCouleur(idSelecteur, idTexte, surChangement) {
@@ -309,6 +319,7 @@
       $(idTexte).addEventListener('change', e => {
         if (/^#[0-9a-fA-F]{6}$/.test(e.target.value)) return;
         signalerErreur(e.target, `« ${e.target.value} » n'est pas une couleur : écrivez # puis 6 chiffres hexadécimaux (ex. #8b6914). La couleur retenue reste ${$(idSelecteur).value}.`);
+        annoncerSortie($(`${e.target.id}-erreur`).textContent, true);
       });
     }
 
@@ -613,11 +624,13 @@
     // ─── Skills ──────────────────────────────────────
     function ligneCompetence(type, i, s) {
       const nom = s?.name || '';
+      const genre = type === 'hidden' ? 'cachée' : 'visible';
+      const qui = esc(nom) || `la compétence ${genre} ${i + 1}`;
       return `
         <div class="competence-edition competence-edition--sans-de" id="${type}-skill-${i}">
-          <input type="text" class="champ champ--petit" placeholder="Nom de la compétence" value="${esc(nom)}" data-type="${type}" data-field="name" data-index="${i}" aria-label="Nom de la compétence">
+          <input type="text" class="champ champ--petit" placeholder="Nom de la compétence" value="${esc(nom)}" data-type="${type}" data-field="name" data-index="${i}" aria-label="Nom de la compétence ${genre} ${i + 1}">
           <button type="button" class="bouton bouton--discret bouton--petit bouton--icone skill-remove" aria-label="Retirer ${esc(nom) || 'cette compétence'}" onclick="removeSkill('${type}', ${i})">${ic('retirer')}</button>
-          <input type="text" class="champ champ--petit champ--description" placeholder="Description de la compétence" value="${esc(s?.description || '')}" data-type="${type}" data-field="desc" data-index="${i}" aria-label="Description de la compétence">
+          <input type="text" class="champ champ--petit champ--description" placeholder="Description de la compétence" value="${esc(s?.description || '')}" data-type="${type}" data-field="desc" data-index="${i}" aria-label="Description de ${qui}">
         </div>`;
     }
 
@@ -650,6 +663,7 @@
         item.id = `${type}-skill-${i}`;
         item.querySelectorAll('[data-index]').forEach(el => el.dataset.index = i);
         item.querySelector('.skill-remove').setAttribute('onclick', `removeSkill('${type}', ${i})`);
+        nommerLigneCompetence(item, type, i);
       });
       // Focus : la compétence suivante, sinon la précédente, sinon le bouton d'ajout
       const restantes = container.querySelectorAll('.competence-edition');
@@ -657,11 +671,22 @@
       (cible ? cible.querySelector('[data-field="name"]') : container.closest('.bloc-competences').querySelector('.bloc-competences__tete .bouton'))?.focus();
     }
 
-    // Le bouton « Retirer » suit le nom saisi
+    // Le bouton « Retirer » et la description suivent le nom saisi
     document.querySelectorAll('.competences-liste').forEach(c => c.addEventListener('input', (e) => {
       if (e.target.dataset.field !== 'name') return;
       e.target.parentElement.querySelector('.skill-remove')?.setAttribute('aria-label', `Retirer ${e.target.value.trim() || 'cette compétence'}`);
+      nommerLigneCompetence(e.target.parentElement, e.target.dataset.type, Number(e.target.dataset.index));
     }));
+
+    // Noms par ligne (Mo3) : le numéro et le type pour le nom, le nom saisi pour le dé et la description.
+    function nommerLigneCompetence(ligne, type, i) {
+      const genre = type === 'hidden' ? 'cachée' : 'visible';
+      const qui = ligne.querySelector('[data-field="name"]').value.trim() || `la compétence ${genre} ${i + 1}`;
+      ligne.querySelector('[data-field="name"]').setAttribute('aria-label', `Nom de la compétence ${genre} ${i + 1}`);
+      ligne.querySelector('[data-field="dice"]')?.setAttribute('aria-label', `Dé de ${qui} (1d100 + 1dX)`);
+      ligne.querySelector('[data-field="desc"]')?.setAttribute('aria-label', `Description de ${qui}`);
+    }
+
 
     function collectSkills(type) {
       const container = $(`${type}-skills-list`);
@@ -725,8 +750,8 @@
       const name = champNom.value.trim();
       if (!name) {
         afficherSection('infos');
-        signalerErreur(champNom, 'Le nom de l\'aventure est obligatoire.');
-        majStatut('Non enregistré : le nom de l\'aventure est obligatoire (section Informations).', 'erreur');
+        signalerErreur(champNom, 'Le nom du roleplay est obligatoire.');
+        majStatut('Non enregistré : le nom du roleplay est obligatoire (section Informations).', 'erreur');
         champNom.focus();
         return;
       }
@@ -798,14 +823,33 @@
     function elementsFocalisables(racine) {
       return [...racine.querySelectorAll('button, a[href], input, select, textarea, summary, [tabindex]:not([tabindex="-1"])')].filter(el => !el.disabled && !el.closest('[hidden]') && !el.closest('details:not([open]) > :not(summary)') && el.getClientRects().length);
     }
+
+    // mi9 : comme le voile, Échap ne ferme pas une fiche modifiée (la saisie n'est jamais perdue d'une
+    // touche) ; il le dit dans le statut de la fiche. « Annuler » et « Fermer sans enregistrer » ferment.
+    const instantanes = new Map();
+    function etatFormulaire(overlay) {
+      const champs = [...overlay.querySelectorAll('input:not([type="checkbox"]):not([type="search"]):not([type="file"]), select, textarea')].map(el => el.value);
+      champs.push(...[...overlay.querySelectorAll('input[type="checkbox"]')].map(el => el.checked));
+      return JSON.stringify(champs);
+    }
+    function ficheModifiee(overlay) { return instantanes.has(overlay) && instantanes.get(overlay) !== etatFormulaire(overlay); }
+    const MESSAGE_ECHAP = 'Modifications non enregistrées : Échap ne ferme pas la fiche. Enregistrez, ou choisissez « Annuler » pour les abandonner.';
+    // Mo4 : la page derrière une modale est inerte (lecteur d'écran compris) ; les régions d'annonce sont dehors.
+    function majInerte() { $('page-editeur').inert = !!document.querySelector('.modal-overlay.open'); }
     function ouvrirModale(overlay, focusInitial) {
       if (!overlay.classList.contains('open')) modaleRetour.set(overlay, document.activeElement);
       overlay.classList.add('open');
+      majInerte();
+      const statut = overlay.querySelector('.modale__statut[data-defaut]');
+      if (statut) statut.textContent = statut.dataset.defaut;
+      if (overlay.id !== 'confirm-modal') instantanes.set(overlay, etatFormulaire(overlay));
       overlay.querySelector('.modale__corps').scrollTop = 0;
       (focusInitial || elementsFocalisables(overlay)[0])?.focus();
     }
     function fermerModale(overlay) {
       overlay.classList.remove('open');
+      instantanes.delete(overlay);
+      majInerte();
       const retour = modaleRetour.get(overlay);
       modaleRetour.delete(overlay);
       if (retour && estVisible(retour)) { retour.focus(); return; }
@@ -831,6 +875,7 @@
       const haut = modales[modales.length - 1];
       if (!haut) return;
       e.preventDefault();
+      if (ficheModifiee(haut)) { $('char-modal-statut').textContent = MESSAGE_ECHAP; return; }
       fermerModale(haut);
     });
 
@@ -868,13 +913,31 @@
       if (erreur) t.setAttribute('aria-hidden', 'true');
       t.innerHTML = `${ic(erreur ? 'attention' : (type === 'success' ? 'valide' : 'info'))}<span></span>`;
       c.appendChild(t);
+      placerAvis(c);
       const alerte = $('avis-alerte');
       setTimeout(() => {
         t.querySelector('span').textContent = msg;
+        placerAvis(c);
         if (erreur) alerte.textContent = msg;
       }, 60);
       setTimeout(() => { t.remove(); if (erreur && alerte.textContent === msg) alerte.textContent = ''; }, 3260);
     }
+
+    // G7 : un avis ne passe jamais devant la commande qui a le focus (WCAG 2.4.11). Si un avis
+    // visible touche l'élément focalisé, la pile passe au bord opposé de la fenêtre (.est-inverse).
+    // --hauteur-avis : hauteur de la pile, réservée au défilement sous 1024 px (composants.css).
+    function placerAvis(c) {
+      c.classList.remove('est-inverse');
+      const avis = [...c.children].filter(a => a.getClientRects().length);
+      if (!avis.length) return;
+      document.documentElement.style.setProperty('--hauteur-avis', `${Math.ceil(c.getBoundingClientRect().height)}px`);
+      const f = document.activeElement;
+      if (!f || f === document.body) return;
+      const b = f.getBoundingClientRect();
+      const touche = avis.some(a => { const r = a.getBoundingClientRect(); return r.left < b.right && b.left < r.right && r.top < b.bottom && b.top < r.bottom; });
+      c.classList.toggle('est-inverse', touche);
+    }
+    document.addEventListener('focusin', () => document.querySelectorAll('.avis-pile').forEach(placerAvis));
   </script>
 </body>
 </html>

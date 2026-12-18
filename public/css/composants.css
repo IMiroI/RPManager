@@ -4,10 +4,8 @@
    Toutes les valeurs viennent de tokens.css ; aucune valeur brute ici,
    sauf les dimensions propres à un composant (documentées dans DESIGN.md).
 
-   Coexistence avec les anciennes feuilles : les règles de base ne
-   s'appliquent que sous body.etain, et aucun nom de classe ne reprend
-   un nom de style.css, cards.css ou aventure.css. Une page qui charge
-   ces deux feuilles sans la classe .etain ne change pas.
+   Les règles de base ne s'appliquent que sous body.etain. Les anciennes
+   feuilles (style.css, cards.css, aventure.css) ont été retirées au lot 5.
    ===================================================================== */
 
 /* ---------------------------------------------------------------------
@@ -661,6 +659,9 @@ textarea.champ { height: auto; min-height: 88px; padding: var(--espace-proche); 
 .tiroir__titre:focus { outline: none; }
 .tiroir__titre:focus-visible { outline: var(--focus-epaisseur) solid var(--focus); outline-offset: var(--focus-ecart); }
 .tiroir__contexte { color: var(--texte-3); font-size: var(--taille-legende); }
+/* État de connexion redit dans la tête d'un tiroir qui couvre le bandeau (zoom 200 %) */
+.tiroir__etat { display: flex; align-items: flex-start; gap: var(--espace-serre); margin-top: var(--espace-serre); color: var(--texte); font-size: var(--taille-legende); }
+.tiroir__etat .icone { margin-top: 1px; color: var(--echec); }
 .tiroir__fermer { margin-left: auto; }
 .tiroir__corps { flex: 1; min-height: 0; overflow: auto; padding: var(--espace-interne) var(--espace-bloc); }
 .tiroir__pied { padding: var(--espace-interne) var(--espace-bloc); border-top: 1px solid var(--filet); }
@@ -1257,7 +1258,7 @@ textarea.champ { height: auto; min-height: 88px; padding: var(--espace-proche); 
 
 /* ---------------------------------------------------------------------
    15 bis. Plateau : couches de la carte tactique (séance MJ et joueur)
-   La géométrie est celle de l'ancien plateau (aventure.css) : le JS pose la
+   La géométrie est celle de l'ancien plateau (retiré au lot 5) : le JS pose la
    taille de .plateau__contenu (zoom local) et --cell-size ; les positions
    des jetons sont en %. Aucune marge, bordure ni rembourrage à l'intérieur
    du conteneur de la carte (audit §7.8).
@@ -1496,10 +1497,7 @@ body:has(> .page-seance:not([hidden])) { overflow: auto; }
   left: calc(50% + (var(--masque-gauche) - var(--masque-droite)) / 2);
   z-index: 30;
 }
-/* Sous 1024 px, la colonne-tiroir (z-index 45) passe sur la carte : les avis restent au-dessus (S4) */
-@media (max-width: 1023.98px) {
-  .scene__carte > .avis-pile { z-index: 46; }
-}
+/* Sous 1024 px, la pile passe en bas de la fenêtre, au-dessus de la colonne-tiroir (§ 15, fin). */
 
 /* ---------- Fiche : contenus communs ---------- */
 .fiche__tete .fiche__nom:focus { outline: none; }
@@ -1630,6 +1628,53 @@ body:has(> .page-seance:not([hidden])) { overflow: auto; }
 }
 /* Avis des pages sans carte : en haut et au centre de la fenêtre */
 .avis-pile--page { position: fixed; top: calc(var(--hauteur-entete) + var(--espace-interne)); }
+
+/* G7 : un avis ne passe jamais devant la commande qui a le focus (WCAG 2.4.11).
+   Si la pile la toucherait, le JS des pages (placerAvis) la passe au bord opposé (.est-inverse). */
+.avis-pile--page.est-inverse { top: auto; bottom: calc(var(--hauteur-barre, 0px) + var(--espace-interne)); }
+.scene__carte > .avis-pile.est-inverse { top: auto; bottom: var(--espace-interne); }
+/* Sous 1024 px (zoom 200 % et plus) : la pile quitte la carte et le haut de la page pour le bas de
+   la fenêtre, au-dessus de la barre d'enregistrement des éditeurs (--hauteur-barre), et ne montre
+   que l'avis le plus récent. Tant qu'un avis est affiché, la page réserve sa hauteur au défilement
+   (--hauteur-avis, mesurée par placerAvis) : le navigateur n'amène pas le focus dessous. */
+@media (max-width: 1023.98px) {
+  .avis-pile--page,
+  .scene__carte > .avis-pile {
+    position: fixed;
+    z-index: 46;
+    top: auto;
+    bottom: calc(var(--hauteur-barre, 0px) + var(--espace-interne));
+    left: 50%;
+  }
+  .avis-pile--page.est-inverse,
+  .scene__carte > .avis-pile.est-inverse { top: var(--espace-interne); bottom: auto; }
+  .avis-pile > .avis:not(:last-child) { display: none; }
+  html:has(.avis-pile > .avis) {
+    scroll-padding-bottom: calc(var(--hauteur-barre, 0px) + var(--hauteur-avis, 0px) + 2 * var(--espace-interne));
+  }
+}
+
+/* ---------------------------------------------------------------------
+   15 quater. Couleurs forcées (contraste élevé de Windows) : les états portés par un fond ou une
+   ombre, que le navigateur retire, sont redits avec les couleurs du système.
+   --------------------------------------------------------------------- */
+@media (forced-colors: active) {
+  .onglet[aria-selected="true"] { font-weight: var(--graisse-forte); }
+  .onglet[aria-selected="true"]::after { background: CanvasText; forced-color-adjust: none; }
+  /* Interrupteur : curseur plein, piste en surbrillance quand il est activé */
+  .interrupteur__piste { forced-color-adjust: none; border-color: CanvasText; background: Canvas; }
+  .interrupteur__piste::after { background: CanvasText; }
+  .interrupteur[aria-checked="true"] .interrupteur__piste { border-color: Highlight; background: Highlight; }
+  .interrupteur[aria-checked="true"] .interrupteur__piste::after { background: HighlightText; }
+  .interrupteur:is(:disabled, [aria-disabled="true"]) .interrupteur__piste { border-color: GrayText; background: Canvas; }
+  .interrupteur:is(:disabled, [aria-disabled="true"]) .interrupteur__piste::after { background: GrayText; }
+  /* Jetons : l'anneau (box-shadow) disparaît ; sélection en trait plein, tour en tirets.
+     .etain : passe devant « :focus:not(:focus-visible) { outline: none } » (jeton choisi à la souris) */
+  .etain .jeton.est-selectionne { outline: 3px solid Highlight; outline-offset: 2px; }
+  .etain .jeton.est-actif { outline: 3px dashed CanvasText; outline-offset: 3px; }
+  .etain .jeton.est-actif.est-selectionne { outline: 3px dashed Highlight; }
+  .modale { border: 1px solid CanvasText; }
+}
 
 /* ---------------------------------------------------------------------
    16. Mouvement

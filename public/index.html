@@ -73,6 +73,7 @@
       </div>
       <div class="modale__corps">
         <p id="confirm-texte">Voulez-vous vraiment supprimer <strong id="confirm-name"></strong> ? Cette action est irréversible.</p>
+        <div class="confirmation__erreur" id="confirm-erreur" role="alert"></div>
       </div>
       <div class="modale__pied">
         <button type="button" class="bouton bouton--discret" id="confirm-annuler" onclick="closeConfirm()">Annuler</button>
@@ -271,7 +272,7 @@
             <span class="etiquette etiquette--contour">${rp.role === 'player' ? 'Joueur' : 'MJ'}</span>
           </div>
           <p class="ligne-rp__meta chiffres"><span>${rp.maxPlayers} joueurs max</span><span>${pluriel(n, 'personnage')}</span></p>
-          ${rp.description ? `<p class="ligne-rp__desc" title="${escHtml(rp.description)}">${escHtml(rp.description)}</p>` : ''}
+          ${rp.description ? `<p class="ligne-rp__desc">${escHtml(rp.description)}</p>` : ''}
           <div class="ligne-rp__actions">${actionsRoleplay(rp)}</div>
         </li>`;
       }).join('')}</ul>`, $('titre-roleplays'));
@@ -431,8 +432,20 @@
       pendingDeleteId = id;
       $('confirm-titre').textContent = `Supprimer « ${name} » ?`;
       $('confirm-name').textContent = name;
-      $('confirm-btn').onclick = () => deleteRoleplay(id);
+      $('confirm-btn').onclick = () => deleteRoleplay(id, name);
+      erreurSuppression(null);
       ouvrirModale($('confirm-modal'), $('confirm-annuler'));
+    }
+
+    // Échec : la modale reste ouverte avec un message durable, annoncé et relié au dialogue (Mo2) ;
+    // « Supprimer le roleplay » sert alors à réessayer.
+    function erreurSuppression(texte) {
+      const zone = $('confirm-erreur');
+      const dialogue = $('confirm-modal').querySelector('[role="dialog"]');
+      if (!texte) { zone.textContent = ''; dialogue.setAttribute('aria-describedby', 'confirm-texte'); return; }
+      zone.innerHTML = `<p class="message-erreur">${ic('attention')}<span></span></p>`;
+      zone.querySelector('span').textContent = texte;
+      dialogue.setAttribute('aria-describedby', 'confirm-texte confirm-erreur');
     }
 
     function closeConfirm() {
@@ -451,7 +464,7 @@
       btn.textContent = 'Supprimer le roleplay';
     }
 
-    async function deleteRoleplay(id) {
+    async function deleteRoleplay(id, name) {
       const overlay = $('confirm-modal');
       const btn = $('confirm-btn');
       overlay.dataset.envoi = 'true';
@@ -459,20 +472,24 @@
       btn.textContent = 'Suppression…';
       $('confirm-annuler').focus();
       btn.disabled = true;
+      erreurSuppression(null);
+      const echec = (raison) => {
+        finSuppression();
+        erreurSuppression(`« ${name} » n'a pas été supprimé : ${String(raison).replace(/\.$/, '')}. Réessayez.`);
+        btn.focus();
+      };
       try {
         const res = await fetch(`/api/roleplays/${id}`, { method: 'DELETE' });
         const data = await res.json();
+        if (!res.ok) { echec(data.error || 'erreur du serveur'); return; }
         finSuppression();
-        if (!res.ok) { showToast(data.error || 'Erreur lors de la suppression', 'error'); closeConfirm(); return; }
         showToast('Roleplay supprimé', 'success');
         // La ligne disparaît : le focus revient au titre de la liste, pas sur le document
         modaleRetour.set(overlay, $('titre-roleplays'));
         closeConfirm();
         loadRoleplays();
       } catch {
-        finSuppression();
-        showToast('Impossible de contacter le serveur.', 'error');
-        closeConfirm();
+        echec('le serveur ne répond pas');
       }
     }
 
@@ -487,13 +504,31 @@
       if (erreur) t.setAttribute('aria-hidden', 'true');
       t.innerHTML = `${ic(erreur ? 'attention' : (type === 'success' ? 'valide' : 'info'))}<span></span>`;
       c.appendChild(t);
+      placerAvis(c);
       const alerte = $('avis-alerte');
       setTimeout(() => {
         t.querySelector('span').textContent = msg;
+        placerAvis(c);
         if (erreur) alerte.textContent = msg;
       }, 60);
       setTimeout(() => { t.remove(); if (erreur && alerte.textContent === msg) alerte.textContent = ''; }, 3260);
     }
+
+    // G7 : un avis ne passe jamais devant la commande qui a le focus (WCAG 2.4.11). Si un avis
+    // visible touche l'élément focalisé, la pile passe au bord opposé de la fenêtre (.est-inverse).
+    // --hauteur-avis : hauteur de la pile, réservée au défilement sous 1024 px (composants.css).
+    function placerAvis(c) {
+      c.classList.remove('est-inverse');
+      const avis = [...c.children].filter(a => a.getClientRects().length);
+      if (!avis.length) return;
+      document.documentElement.style.setProperty('--hauteur-avis', `${Math.ceil(c.getBoundingClientRect().height)}px`);
+      const f = document.activeElement;
+      if (!f || f === document.body) return;
+      const b = f.getBoundingClientRect();
+      const touche = avis.some(a => { const r = a.getBoundingClientRect(); return r.left < b.right && b.left < r.right && r.top < b.bottom && b.top < r.bottom; });
+      c.classList.toggle('est-inverse', touche);
+    }
+    document.addEventListener('focusin', () => document.querySelectorAll('.avis-pile').forEach(placerAvis));
 
     function escHtml(s) {
       return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g, '&#39;');

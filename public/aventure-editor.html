@@ -97,12 +97,10 @@
               <p class="aide" id="rp-point-budget-aide" hidden></p>
             </div>
 
-            <fieldset>
+            <fieldset aria-describedby="stats-aide">
+              <legend class="libelle">Statistiques des personnages</legend>
               <div class="legende-ligne">
-                <div>
-                  <legend class="libelle">Statistiques des personnages</legend>
-                  <p class="aide" id="stats-aide">Toutes facultatives : gardez celles qui vous servent, renommez-les ou inventez-en. Une statistique sans nom n'est pas enregistrée.</p>
-                </div>
+                <p class="aide" id="stats-aide">Toutes facultatives : gardez celles qui vous servent, renommez-les ou inventez-en. Une statistique sans nom n'est pas enregistrée.</p>
                 <button type="button" class="bouton" id="btn-add-stat" onclick="addStatDefinition()"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-ajouter"/></svg>Ajouter une statistique</button>
               </div>
               <ul class="liste-stats" id="stat-definitions-list"></ul>
@@ -154,6 +152,7 @@
             </div>
             <button type="button" class="bouton bouton--campagne" id="btn-add-chapter" onclick="openChapterModal()"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-ajouter"/></svg>Ajouter un chapitre</button>
           </div>
+          <div id="chapitres-erreur" role="alert"></div>
           <ol class="liste-editeur" id="chapters-list"></ol>
         </section>
 
@@ -270,20 +269,20 @@
           <h3 class="sous-titre lecteur-seul" id="npc-competences-titre">Compétences</h3>
           <div class="bloc-competences">
             <div class="bloc-competences__tete">
-              <h3 class="sous-titre">Compétences visibles</h3>
+              <h3 class="sous-titre" id="npc-visibles-titre">Compétences visibles</h3>
               <button type="button" class="bouton bouton--petit" onclick="addNpcSkill('visible')"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-ajouter"/></svg>Ajouter une compétence visible</button>
             </div>
             <p class="bloc-competences__aide">Chaque compétence se lance en 1d100 + 1dX, X étant son dé.</p>
-            <div class="competences-liste" id="npc-visible-skills-list" data-vide="Aucune compétence visible."></div>
+            <div class="competences-liste" id="npc-visible-skills-list" role="group" aria-labelledby="npc-visibles-titre" data-vide="Aucune compétence visible."></div>
           </div>
           <div class="bloc-competences bloc-competences--cachees">
             <div class="bloc-competences__tete">
-              <h3 class="sous-titre">Compétences cachées</h3>
-              <span class="etiquette etiquette--mj-seul"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-cache"/></svg>MJ seul</span>
+              <h3 class="sous-titre" id="npc-cachees-titre">Compétences cachées</h3>
+              <span class="etiquette etiquette--mj-seul" id="npc-cachees-mj-seul"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-cache"/></svg>MJ seul</span>
               <button type="button" class="bouton bouton--petit" onclick="addNpcSkill('hidden')"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-ajouter"/></svg>Ajouter une compétence cachée</button>
             </div>
             <p class="bloc-competences__aide">Aucun joueur ne les voit, ni leurs jets.</p>
-            <div class="competences-liste" id="npc-hidden-skills-list" data-vide="Aucune compétence cachée."></div>
+            <div class="competences-liste" id="npc-hidden-skills-list" role="group" aria-labelledby="npc-cachees-titre npc-cachees-mj-seul" data-vide="Aucune compétence cachée."></div>
           </div>
         </section>
       </div>
@@ -365,7 +364,7 @@
         <h2 class="modale__titre" id="confirm-titre"></h2>
         <button type="button" class="bouton bouton--discret bouton--icone" aria-label="Fermer" onclick="fermerModale(document.getElementById('confirm-modal'))"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-fermer"/></svg></button>
       </div>
-      <div class="modale__corps"><p id="confirm-texte"></p></div>
+      <div class="modale__corps"><p id="confirm-texte"></p><div id="confirm-erreur" role="alert"></div></div>
       <div class="modale__pied">
         <button type="button" class="bouton bouton--discret" id="confirm-annuler" onclick="fermerModale(document.getElementById('confirm-modal'))">Annuler</button>
         <button type="button" class="bouton bouton--danger" id="confirm-action"></button>
@@ -376,6 +375,7 @@
   <!-- G7 : régions d'annonce permanentes ; le texte y est inséré après coup -->
   <div class="avis-pile avis-pile--page" id="toast-container" role="status" aria-live="polite"></div>
   <div class="lecteur-seul" id="avis-alerte" role="alert"></div>
+  <div class="lecteur-seul" id="annonce-statut" role="status"></div>
 
   <script>
     // ─── Utilitaires d'interface ─────────────────────
@@ -442,6 +442,15 @@
       aide.hidden = !remplacee;
       aide.textContent = remplacee ? `${Number.isNaN(n) ? 'Champ vide' : 'Valeur nulle'} : ${valeurParDefaut} sera enregistré.` : '';
       if (remplacee) ajouterDescription(champ, aide.id); else retirerDescription(champ, aide.id);
+      if (remplacee) annoncerSortie(aide.textContent, false);
+    }
+    // Un message apparu à la sortie d'un champ (le focus est déjà ailleurs) est aussi annoncé (Mo2) :
+    // erreur dans #avis-alerte, remplacement dans #annonce-statut. Le texte reste sous le champ.
+    function annoncerSortie(texte, erreur) {
+      const region = $(erreur ? 'avis-alerte' : 'annonce-statut');
+      region.textContent = '';
+      setTimeout(() => { region.textContent = texte; }, 60);
+      setTimeout(() => { if (region.textContent === texte) region.textContent = ''; }, 5000);
     }
 
     // ─── Auth ────────────────────────────────────────
@@ -683,6 +692,7 @@
     $('rp-color-text').addEventListener('change', e => {
       if (/^#[0-9a-fA-F]{6}$/.test(e.target.value)) return;
       signalerErreur(e.target, `« ${e.target.value} » n'est pas une couleur : écrivez # puis 6 chiffres hexadécimaux (ex. #8b6914). La couleur enregistrée reste ${$('rp-color').value}.`);
+      annoncerSortie($(`${e.target.id}-erreur`).textContent, true);
     });
 
     $('rp-max-players').addEventListener('change', e => noterRemplacement(e.target, 10));
@@ -896,12 +906,14 @@
     // Une compétence : nom, dé, retirer, puis description sur toute la largeur
     function ligneCompetenceNpc(type, i, s) {
       const nom = s?.name || '';
+      const genre = type === 'hidden' ? 'cachée' : 'visible';
+      const qui = esc(nom) || `la compétence ${genre} ${i + 1}`;
       return `
         <div class="competence-edition" id="npc-${type}-skill-${i}">
-          <input type="text" class="champ champ--petit" placeholder="Nom" value="${esc(nom)}" data-type="${type}" data-field="name" data-index="${i}" aria-label="Nom de la compétence">
-          <input type="number" class="champ champ--petit champ--nombre" placeholder="Dé" value="${s ? (s.diceSides || 6) : 6}" data-type="${type}" data-field="dice" data-index="${i}" min="2" max="1000" aria-label="Dé de la compétence (1d100 + 1dX)" title="Taille du dé de compétence (1d100 + 1dX)">
+          <input type="text" class="champ champ--petit" placeholder="Nom" value="${esc(nom)}" data-type="${type}" data-field="name" data-index="${i}" aria-label="Nom de la compétence ${genre} ${i + 1}">
+          <input type="number" class="champ champ--petit champ--nombre" placeholder="Dé" value="${s ? (s.diceSides || 6) : 6}" data-type="${type}" data-field="dice" data-index="${i}" min="2" max="1000" aria-label="Dé de ${qui} (1d100 + 1dX)" title="Taille du dé de compétence (1d100 + 1dX)">
           <button type="button" class="bouton bouton--discret bouton--petit bouton--icone skill-remove" aria-label="Retirer ${esc(nom) || 'cette compétence'}" onclick="removeNpcSkill('${type}', ${i})">${ic('retirer')}</button>
-          <input type="text" class="champ champ--petit champ--description" placeholder="Description" value="${esc(s?.description || '')}" data-type="${type}" data-field="desc" data-index="${i}" aria-label="Description de la compétence">
+          <input type="text" class="champ champ--petit champ--description" placeholder="Description" value="${esc(s?.description || '')}" data-type="${type}" data-field="desc" data-index="${i}" aria-label="Description de ${qui}">
         </div>`;
     }
 
@@ -935,6 +947,7 @@
         item.id = `npc-${type}-skill-${i}`;
         item.querySelectorAll('[data-index]').forEach(el => el.dataset.index = i);
         item.querySelector('.skill-remove').setAttribute('onclick', `removeNpcSkill('${type}', ${i})`);
+        nommerLigneCompetence(item, type, i);
       });
       // Focus : la compétence suivante, sinon la précédente, sinon le bouton d'ajout
       const restantes = container.querySelectorAll('.competence-edition');
@@ -942,11 +955,22 @@
       (cible ? cible.querySelector('[data-field="name"]') : container.closest('.bloc-competences').querySelector('.bloc-competences__tete .bouton'))?.focus();
     }
 
-    // Le bouton « Retirer » suit le nom saisi
+    // Le bouton « Retirer », le dé et la description suivent le nom saisi
     document.querySelectorAll('.competences-liste').forEach(c => c.addEventListener('input', (e) => {
       if (e.target.dataset.field !== 'name') return;
       e.target.parentElement.querySelector('.skill-remove')?.setAttribute('aria-label', `Retirer ${e.target.value.trim() || 'cette compétence'}`);
+      nommerLigneCompetence(e.target.parentElement, e.target.dataset.type, Number(e.target.dataset.index));
     }));
+
+    // Noms par ligne (Mo3) : le numéro et le type pour le nom, le nom saisi pour le dé et la description.
+    function nommerLigneCompetence(ligne, type, i) {
+      const genre = type === 'hidden' ? 'cachée' : 'visible';
+      const qui = ligne.querySelector('[data-field="name"]').value.trim() || `la compétence ${genre} ${i + 1}`;
+      ligne.querySelector('[data-field="name"]').setAttribute('aria-label', `Nom de la compétence ${genre} ${i + 1}`);
+      ligne.querySelector('[data-field="dice"]')?.setAttribute('aria-label', `Dé de ${qui} (1d100 + 1dX)`);
+      ligne.querySelector('[data-field="desc"]')?.setAttribute('aria-label', `Description de ${qui}`);
+    }
+
 
     function collectNpcSkills(type) {
       const container = $(`npc-${type}-skills-list`);
@@ -1011,8 +1035,19 @@
         }
         const savedNpc = await res.json();
 
-        if (selectedNpcTokenFile) {
-          await uploadNpcToken(savedNpc.id, selectedNpcTokenFile);
+        if (selectedNpcTokenFile && !(await uploadNpcToken(savedNpc.id, selectedNpcTokenFile))) {
+          // Le PNJ est enregistré, pas son image : la fiche reste ouverte, désormais sur ce PNJ
+          // (un nouvel essai le met à jour au lieu d'en créer un second), avec un message durable (Mo6).
+          editingNpcId = savedNpc.id;
+          // Titre (et nom du dialogue, relié par aria-labelledby) et instantané suivent : la fiche
+          // montre désormais un PNJ enregistré ; Échap la ferme sans prétendre à une perte.
+          $('npc-modal-title').textContent = `Modifier ${name}`;
+          instantanes.set(overlay, etatFormulaire(overlay));
+          const texte = 'PNJ enregistré, mais l\'image du jeton n\'a pas été envoyée. Réessayez avec « Enregistrer le PNJ », ou fermez pour garder le PNJ sans image.';
+          statutModale('npc-modal-statut', texte, 'erreur');
+          showToast(texte, 'error');
+          await loadNpcs();
+          return;
         }
 
         etatEnvoiModale(overlay, bouton, false, 'Enregistrer le PNJ');
@@ -1027,14 +1062,15 @@
       }
     }
 
+    // Vrai si l'image du jeton est envoyée ; l'échec est dit par saveNpc, dans la fiche.
     async function uploadNpcToken(npcId, file) {
       const formData = new FormData();
       formData.append('file', file);
       try {
         const res = await fetch(`/api/adventures/${roleplaysId}/npcs/${npcId}/token`, { method: 'POST', body: formData });
-        if (!res.ok) { showToast('Erreur lors de l\'upload du token', 'error'); }
+        return res.ok;
       } catch {
-        showToast('Impossible de contacter le serveur.', 'error');
+        return false;
       }
     }
 
@@ -1044,10 +1080,13 @@
         titre: `Supprimer ${n ? n.name : 'ce PNJ'} ?`,
         texte: 'Le PNJ et sa fiche sont supprimés de l\'aventure. Cette action est définitive.',
         action: 'Supprimer le PNJ',
-        surConfirmation: async () => {
+        echec: `${n ? n.name : 'Le PNJ'} n'a pas été supprimé`,
+        envoi: async () => {
           let res;
           try { res = await fetch(`/api/adventures/${roleplaysId}/npcs/${id}`, { method: 'DELETE' }); } catch { res = null; }
-          if (!res || !res.ok) { showToast('Erreur lors de la suppression', 'error'); return; }
+          return !!res && res.ok;
+        },
+        apres: async () => {
           showToast('PNJ supprimé.', 'success');
           await loadNpcs();
         }
@@ -1284,10 +1323,13 @@
         titre: `Supprimer ${c ? `« ${c.title} »` : 'ce chapitre'} ?`,
         texte: 'Le chapitre et ses notes sont supprimés. Les PNJ et les médias liés restent dans l\'aventure. Cette action est définitive.',
         action: 'Supprimer le chapitre',
-        surConfirmation: async () => {
+        echec: `${c ? `Le chapitre « ${c.title} »` : 'Le chapitre'} n'a pas été supprimé`,
+        envoi: async () => {
           let res;
           try { res = await fetch(`/api/adventures/${roleplaysId}/chapters/${id}`, { method: 'DELETE' }); } catch { res = null; }
-          if (!res || !res.ok) { showToast('Erreur lors de la suppression', 'error'); return; }
+          return !!res && res.ok;
+        },
+        apres: async () => {
           showToast('Chapitre supprimé.', 'success');
           await loadChapters();
         }
@@ -1297,7 +1339,15 @@
     async function setCurrentChapter(id) {
       let res;
       try { res = await fetch(`/api/adventures/${roleplaysId}/chapters/${id}/set-current`, { method: 'POST' }); } catch { res = null; }
-      if (!res || !res.ok) { showToast('Erreur', 'error'); return; }
+      // Échec : message durable au-dessus de la liste (Mo6), effacé au prochain succès
+      const zone = $('chapitres-erreur');
+      if (!res || !res.ok) {
+        const c = chapters.find(x => x.id === id);
+        zone.innerHTML = `<p class="champ-erreur">${ic('attention', 'icone icone--petite')}<span></span></p>`;
+        zone.querySelector('span').textContent = `${c ? `« ${c.title} »` : 'Ce chapitre'} n'est pas devenu le chapitre actuel : le serveur a refusé ou ne répond pas. Réessayez.`;
+        return;
+      }
+      zone.textContent = '';
       showToast('Chapitre actuel mis à jour.', 'success');
       await loadChapters();
     }
@@ -1416,10 +1466,13 @@
         titre: `Supprimer ${m ? `« ${m.originalName} »` : 'ce média'} ?`,
         texte: 'Le fichier est supprimé de la médiathèque. Cette action est définitive.',
         action: 'Supprimer le média',
-        surConfirmation: async () => {
+        echec: `${m ? `« ${m.originalName} »` : 'Le média'} n'a pas été supprimé`,
+        envoi: async () => {
           let res;
           try { res = await fetch(`/api/adventures/${roleplaysId}/media/${id}`, { method: 'DELETE' }); } catch { res = null; }
-          if (!res || !res.ok) { showToast('Erreur lors de la suppression', 'error'); return; }
+          return !!res && res.ok;
+        },
+        apres: async () => {
           showToast('Média supprimé.', 'success');
           await loadMedia();
         }
@@ -1431,14 +1484,33 @@
     function elementsFocalisables(racine) {
       return [...racine.querySelectorAll('button, a[href], input, select, textarea, audio[controls], summary, [tabindex]:not([tabindex="-1"])')].filter(el => !el.disabled && !el.closest('[hidden]') && !el.closest('details:not([open]) > :not(summary)') && el.getClientRects().length);
     }
+
+    // mi9 : comme le voile, Échap ne ferme pas une fiche modifiée (la saisie n'est jamais perdue d'une
+    // touche) ; il le dit dans le statut de la fiche. « Annuler » et « Fermer sans enregistrer » ferment.
+    const instantanes = new Map();
+    function etatFormulaire(overlay) {
+      const champs = [...overlay.querySelectorAll('input:not([type="checkbox"]):not([type="search"]):not([type="file"]), select, textarea')].map(el => el.value);
+      champs.push(...[...overlay.querySelectorAll('input[type="checkbox"]')].map(el => el.checked));
+      if (overlay.id === 'npc-modal') champs.push(selectedNpcTokenFile?.name || '');
+      if (overlay.id === 'chapter-modal') champs.push([...chapterNpcSelected].sort().join(), [...chapterMediaSelected].sort().join());
+      return JSON.stringify(champs);
+    }
+    function ficheModifiee(overlay) { return instantanes.has(overlay) && instantanes.get(overlay) !== etatFormulaire(overlay); }
+    const MESSAGE_ECHAP = 'Modifications non enregistrées : Échap ne ferme pas la fiche. Enregistrez, ou choisissez « Annuler » pour les abandonner.';
+    // Mo4 : la page derrière une modale est inerte (lecteur d'écran compris) ; les régions d'annonce sont dehors.
+    function majInerte() { $('page-editeur').inert = !!document.querySelector('.modal-overlay.open'); }
     function ouvrirModale(overlay, focusInitial) {
       if (!overlay.classList.contains('open')) modaleRetour.set(overlay, document.activeElement);
       overlay.classList.add('open');
+      majInerte();
+      if (overlay.id !== 'confirm-modal') instantanes.set(overlay, etatFormulaire(overlay));
       overlay.querySelector('.modale__corps').scrollTop = 0;
       (focusInitial || elementsFocalisables(overlay)[0])?.focus();
     }
     function fermerModale(overlay) {
       overlay.classList.remove('open');
+      instantanes.delete(overlay);
+      majInerte();
       const retour = modaleRetour.get(overlay);
       modaleRetour.delete(overlay);
       if (retour && estVisible(retour)) { retour.focus(); return; }
@@ -1465,22 +1537,43 @@
       const haut = modales[modales.length - 1];
       if (!haut || haut.dataset.envoi === 'true') return;
       e.preventDefault();
+      if (ficheModifiee(haut)) { statutModale(haut.querySelector('.modale__statut').id, MESSAGE_ECHAP, ''); return; }
       fermerModale(haut);
     });
 
+    // Suppression : la requête part modale ouverte. Succès : la modale se ferme, puis la liste est
+    // rechargée. Échec : la modale reste ouverte avec un message durable et annoncé (Mo6), le bouton
+    // de l'action sert à réessayer. envoi() renvoie vrai si le serveur a accepté.
     let confirmationEnCours = null;
-    function demanderConfirmation({ titre, texte, action, surConfirmation }) {
+    function demanderConfirmation({ titre, texte, action, envoi, apres, echec }) {
       $('confirm-titre').textContent = titre;
       $('confirm-texte').textContent = texte;
       $('confirm-action').textContent = action;
-      confirmationEnCours = surConfirmation;
+      erreurConfirmation(null);
+      confirmationEnCours = { action, envoi, apres, echec };
       ouvrirModale($('confirm-modal'), $('confirm-annuler'));
     }
-    $('confirm-action').addEventListener('click', () => {
-      const action = confirmationEnCours;
+    function erreurConfirmation(texte) {
+      const zone = $('confirm-erreur');
+      const dialogue = $('confirm-modal').querySelector('[role="dialog"]');
+      if (!texte) { zone.textContent = ''; dialogue.setAttribute('aria-describedby', 'confirm-texte'); return; }
+      zone.innerHTML = `<p class="champ-erreur">${ic('attention', 'icone icone--petite')}<span></span></p>`;
+      zone.querySelector('span').textContent = texte;
+      dialogue.setAttribute('aria-describedby', 'confirm-texte confirm-erreur');
+    }
+    $('confirm-action').addEventListener('click', async () => {
+      const overlay = $('confirm-modal');
+      const c = confirmationEnCours;
+      if (!c || overlay.dataset.envoi === 'true') return;
+      const bouton = $('confirm-action');
+      erreurConfirmation(null);
+      etatEnvoiModale(overlay, bouton, true, 'Suppression…');
+      const ok = await c.envoi();
+      etatEnvoiModale(overlay, bouton, false, c.action);
+      if (!ok) { erreurConfirmation(`${c.echec} : le serveur a refusé ou ne répond pas. Réessayez.`); bouton.focus(); return; }
       confirmationEnCours = null;
-      fermerModale($('confirm-modal'));
-      if (action) action();
+      fermerModale(overlay);
+      await c.apres();
     });
 
     // ─── Utils ───────────────────────────────────────
@@ -1501,13 +1594,31 @@
       if (erreur) t.setAttribute('aria-hidden', 'true');
       t.innerHTML = `${ic(erreur ? 'attention' : (type === 'success' ? 'valide' : 'info'))}<span></span>`;
       c.appendChild(t);
+      placerAvis(c);
       const alerte = $('avis-alerte');
       setTimeout(() => {
         t.querySelector('span').textContent = msg;
+        placerAvis(c);
         if (erreur) alerte.textContent = msg;
       }, 60);
       setTimeout(() => { t.remove(); if (erreur && alerte.textContent === msg) alerte.textContent = ''; }, 3260);
     }
+
+    // G7 : un avis ne passe jamais devant la commande qui a le focus (WCAG 2.4.11). Si un avis
+    // visible touche l'élément focalisé, la pile passe au bord opposé de la fenêtre (.est-inverse).
+    // --hauteur-avis : hauteur de la pile, réservée au défilement sous 1024 px (composants.css).
+    function placerAvis(c) {
+      c.classList.remove('est-inverse');
+      const avis = [...c.children].filter(a => a.getClientRects().length);
+      if (!avis.length) return;
+      document.documentElement.style.setProperty('--hauteur-avis', `${Math.ceil(c.getBoundingClientRect().height)}px`);
+      const f = document.activeElement;
+      if (!f || f === document.body) return;
+      const b = f.getBoundingClientRect();
+      const touche = avis.some(a => { const r = a.getBoundingClientRect(); return r.left < b.right && b.left < r.right && r.top < b.bottom && b.top < r.bottom; });
+      c.classList.toggle('est-inverse', touche);
+    }
+    document.addEventListener('focusin', () => document.querySelectorAll('.avis-pile').forEach(placerAvis));
   </script>
 </body>
 </html>

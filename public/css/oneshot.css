@@ -132,6 +132,9 @@ body.corps-oneshot { color-scheme: dark; }
 .competences-cachees { display: flex; flex-direction: column; gap: var(--espace-serre); list-style: none; }
 .competence-cachee { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espace-serre) var(--espace-proche); min-height: var(--hauteur-commande-petite); }
 .competence-cachee__nom { color: var(--texte); font-weight: var(--graisse-moyenne); overflow-wrap: anywhere; }
+/* Nom, puis description sous le nom (Mo4 : plus de bulle au survol) */
+.competence-cachee__texte { display: flex; flex: 1 1 12rem; flex-direction: column; min-width: 0; }
+.competence__desc { color: var(--texte-2); overflow-wrap: anywhere; }
 .competence-cachee.est-revelee .competence-cachee__nom { color: var(--texte-2); font-weight: var(--graisse-normale); }
 
 .apercu-messages { list-style: none; }
@@ -383,4 +386,9 @@ body.corps-oneshot { color-scheme: dark; }
   .partie-commandes__danger { margin-left: 0; }
   .ajout-objet__ligne { flex-wrap: wrap; }
   .rejoindre { padding: var(--espace-bloc); }
+}
+
+/* Couleurs forcées : l'étape en cours garde un repère (son fond disparaît ; le mot « En cours » reste) */
+@media (forced-colors: active) {
+  .etain .etape-ligne[aria-current="step"] { outline: 2px solid Highlight; outline-offset: -2px; }
 }

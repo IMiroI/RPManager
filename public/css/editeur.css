@@ -117,8 +117,8 @@ body.corps-editeur { color-scheme: dark; }
 .champ-bloc .aide { color: var(--texte-2); }
 legend.libelle { padding: 0; }
 .legende-ligne { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--espace-proche) var(--espace-bloc); margin-bottom: var(--espace-interne); }
-.legende-ligne > div { flex: 1 1 280px; min-width: 0; }
-.legende-ligne .libelle { margin-bottom: 0; }
+/* Le <legend> reste le premier enfant du <fieldset> (nom du groupe) ; l'aide et le bouton suivent */
+.legende-ligne > .aide { flex: 1 1 280px; min-width: 0; margin-top: 0; }
 
 /* Couleur : pastille native + saisie hexadécimale */
 .couleur-saisie { display: flex; align-items: center; gap: var(--espace-proche); }

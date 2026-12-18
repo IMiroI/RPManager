@@ -246,13 +246,16 @@
         if ($('join-btn').getAttribute('aria-busy') === 'true') { finAttenteJoin(); showJoinError('Connexion au serveur impossible. Réessayez dans un instant.'); }
         return;
       }
-      if (connecte) showToast('Connexion perdue, reconnexion…', 'error', true);
+      if (connecte) avisCoupure = showToast('Connexion perdue, reconnexion…', 'error', true);
       connecte = false;
       renderConnexion();
     }
 
+    // L'avis « Connexion perdue… » disparaît dès que la connexion revient (il ne dit plus vrai).
+    let avisCoupure = null;
     function renderConnexion() {
       const etat = $('etat-connexion');
+      if (connecte && avisCoupure) { avisCoupure.remove(); avisCoupure = null; }
       $('bandeau-connexion').hidden = connecte;
       if (!connecte) { etat.dataset.etat = 'perdue'; etat.textContent = 'Connexion perdue, reconnexion…'; }
       else { etat.dataset.etat = 'ouverte'; etat.textContent = 'Connecté'; }
@@ -498,14 +501,16 @@
       if (!state.character) return;
       const c = state.character;
 
-      // Character header
+      // Character header (le nom peut avoir reçu le focus au lancement de la partie : il le garde)
+      const nomFocalise = document.activeElement?.id === 'char-name';
       $('char-header').innerHTML = `
         ${portrait(c)}
         <div class="volet__identite">
-          <span class="volet__nom" id="char-name">${esc(c.name)}</span>
+          <span class="volet__nom" id="char-name" tabindex="-1">${esc(c.name)}</span>
           ${c.title ? `<span class="volet__role">${esc(c.title)}</span>` : ''}
         </div>
       `;
+      if (nomFocalise) $('char-name').focus({ preventScroll: true });
 
       // Stats
       $('stats-display').innerHTML = statsOrder.map(([key, label]) => `
@@ -572,7 +577,7 @@
       const peinture = couleurValide(currentState?.character?.color) ? ` style="--peinture:${currentState.character.color}"` : '';
       list.innerHTML = '<ol class="fil-messages__liste">' + messages.map(m => {
         const isGM = (m.from || 'gm') === 'gm';
-        const time = m.timestamp ? new Date(m.timestamp).toLocaleTimeString() : '';
+        const time = m.timestamp ? new Date(m.timestamp).toLocaleTimeString('fr-FR') : '';
         return `
           <li class="entree">
             <span class="pastille${isGM ? ' pastille--mj' : ''}"${isGM ? '' : peinture} aria-hidden="true"></span>
@@ -596,7 +601,7 @@
     socket.on('player:diceResult', (result) => {
       const history = $('dice-history');
       if (!history) return;
-      const time = new Date(result.timestamp).toLocaleTimeString();
+      const time = new Date(result.timestamp).toLocaleTimeString('fr-FR');
       const notation = `${result.count}d${result.sides}`;
       const isSingle = result.rolls.length === 1;
       const entry = document.createElement('li');
@@ -734,9 +739,21 @@
     }
 
     // ─── Utils ───────────────────────────────────────
+    // Changement d'écran (phase) : si l'écran quitté avait le focus, il passe au titre du nouvel
+    // écran, après son rendu (Mo1). Sinon (focus dans le champ de message…), rien ne bouge.
     function showScreen(name) {
+      const quitte = document.querySelector('.screen:not([hidden])');
+      const avaitFocus = quitte && quitte.id !== `screen-${name}` && quitte.contains(document.activeElement);
       document.querySelectorAll('.screen').forEach(s => { s.hidden = s.id !== `screen-${name}`; });
       if (name === 'playing') appliquerMode();
+      if (avaitFocus) queueMicrotask(() => titreEcran(name)?.focus());
+    }
+    function titreEcran(name) {
+      if (name === 'lobby') return $('lobby-name');
+      if (name === 'selection') return $('titre-cartes');
+      if (name === 'erreur') return $('erreur-titre');
+      if (name === 'playing') return etroit.matches ? onglets.find(o => o.getAttribute('aria-selected') === 'true') : $('char-name');
+      return null;
     }
 
     showScreen('join');
@@ -797,13 +814,32 @@
       if (erreur || visuelSeul) t.setAttribute('aria-hidden', 'true');
       t.innerHTML = `${ic(type === 'error' ? 'attention' : (type === 'success' ? 'valide' : 'info'))}<span></span>`;
       c.appendChild(t);
+      placerAvis(c);
       const alerte = $('avis-alerte');
       setTimeout(() => {
         t.querySelector('span').textContent = msg;
+        placerAvis(c);
         if (erreur) alerte.textContent = msg;
       }, 60);
       setTimeout(() => { t.remove(); if (erreur && alerte.textContent === msg) alerte.textContent = ''; }, 3560);
+      return t;
     }
+
+    // G7 : un avis ne passe jamais devant la commande qui a le focus (WCAG 2.4.11). Si un avis
+    // visible touche l'élément focalisé, la pile passe au bord opposé de la fenêtre (.est-inverse).
+    // --hauteur-avis : hauteur de la pile, réservée au défilement sous 1024 px (composants.css).
+    function placerAvis(c) {
+      c.classList.remove('est-inverse');
+      const avis = [...c.children].filter(a => a.getClientRects().length);
+      if (!avis.length) return;
+      document.documentElement.style.setProperty('--hauteur-avis', `${Math.ceil(c.getBoundingClientRect().height)}px`);
+      const f = document.activeElement;
+      if (!f || f === document.body) return;
+      const b = f.getBoundingClientRect();
+      const touche = avis.some(a => { const r = a.getBoundingClientRect(); return r.left < b.right && b.left < r.right && r.top < b.bottom && b.top < r.bottom; });
+      c.classList.toggle('est-inverse', touche);
+    }
+    document.addEventListener('focusin', () => document.querySelectorAll('.avis-pile').forEach(placerAvis));
 
     function esc(s) {
       return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g, '&#39;');

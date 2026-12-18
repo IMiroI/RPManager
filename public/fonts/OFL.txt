@@ -7,7 +7,6 @@ Polices servies par RPManager (dossier public/fonts)
 
 Licence vérifiée dans la table « name » de chaque fichier (identifiant 14 : http://scripts.sil.org/OFL).
 Les deux familles sont distribuées sous la SIL Open Font License, version 1.1, texte officiel reproduit ci-dessous (source : github.com/google/fonts, ofl/alegreya et ofl/alegreyasans).
-cinzel-700.woff2 appartient à l'ancien thème et sera retiré à la clôture de la refonte.
 
 -----------------------------------------------------------
 Copyright 2013 The Alegreya Sans Project Authors (https://github.com/huertatipografica/Alegreya-Sans)

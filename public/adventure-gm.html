@@ -2847,13 +2847,31 @@
       if (erreur) t.setAttribute('aria-hidden', 'true');
       t.innerHTML = `${ic(icone || (erreur ? 'attention' : (type === 'success' ? 'valide' : 'info')))}<span></span>`;
       c.appendChild(t);
+      placerAvis(c);
       const alerte = document.getElementById('avis-alerte');
       setTimeout(() => {
         t.querySelector('span').textContent = msg;
+        placerAvis(c);
         if (erreur) alerte.textContent = msg;
       }, 60);
       setTimeout(() => { t.remove(); if (erreur && alerte.textContent === msg) alerte.textContent = ''; }, 3260);
     }
+
+    // G7 : un avis ne passe jamais devant la commande qui a le focus (WCAG 2.4.11). Si un avis
+    // visible touche l'élément focalisé, la pile passe au bord opposé de la fenêtre (.est-inverse).
+    // --hauteur-avis : hauteur de la pile, réservée au défilement sous 1024 px (composants.css).
+    function placerAvis(c) {
+      c.classList.remove('est-inverse');
+      const avis = [...c.children].filter(a => a.getClientRects().length);
+      if (!avis.length) return;
+      document.documentElement.style.setProperty('--hauteur-avis', `${Math.ceil(c.getBoundingClientRect().height)}px`);
+      const f = document.activeElement;
+      if (!f || f === document.body) return;
+      const b = f.getBoundingClientRect();
+      const touche = avis.some(a => { const r = a.getBoundingClientRect(); return r.left < b.right && b.left < r.right && r.top < b.bottom && b.top < r.bottom; });
+      c.classList.toggle('est-inverse', touche);
+    }
+    document.addEventListener('focusin', () => document.querySelectorAll('.avis-pile').forEach(placerAvis));
 
     // Région d'annonce de la carte : vidée puis remplie (pour qu'un même texte soit relu),
     // puis vidée après quelques secondes pour ne jamais garder un état périmé (N8).

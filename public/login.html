@@ -23,6 +23,8 @@
         </div>
 
         <div class="connexion__erreur" id="auth-error" role="alert" hidden></div>
+        <!-- Annonces : étape trouvée au chargement (Mo4), envoi en cours (Mo3) -->
+        <p class="lecteur-seul" id="connexion-statut" role="status"></p>
 
         <!-- Vérification de la session VGAMES -->
         <div class="connexion__etape" id="step-loading">
@@ -106,19 +108,25 @@
     }
     function hideError() { errorBox.hidden = true; errorBox.textContent = ''; }
 
+    // Pendant l'envoi, le bouton reste focalisable (aria-disabled et non disabled : le focus ne tombe
+    // pas sur la page) et un second appui est ignoré ; l'état est annoncé par #connexion-statut.
     function occupe(btn, libelle) {
       btn.dataset.libelle = btn.textContent;
       btn.textContent = libelle;
       btn.setAttribute('aria-busy', 'true');
-      btn.disabled = true;
+      btn.setAttribute('aria-disabled', 'true');
+      annoncer(libelle);
     }
     function libre(btn) {
       if (!btn.dataset.libelle) return;
       btn.textContent = btn.dataset.libelle;
       delete btn.dataset.libelle;
       btn.removeAttribute('aria-busy');
-      btn.disabled = false;
+      btn.removeAttribute('aria-disabled');
+      annoncer('');
     }
+    const estOccupe = (btn) => btn.getAttribute('aria-busy') === 'true';
+    function annoncer(texte) { $('connexion-statut').textContent = texte; }
 
     async function init() {
       let data;
@@ -134,15 +142,18 @@
       if (!data.vgamesAuthenticated) {
         $('vgames-login-link').href = `${data.vgamesUrl}/login`;
         showStep('connect');
+        annoncer('Aucune session VGAMES : connectez-vous d\'abord sur VGAMES.');
         return;
       }
 
       // Si un compte était déjà lié, le serveur nous aurait déjà redirigés vers "/".
       showStep('choice');
+      annoncer('Compte VGAMES détecté : créez votre compte RPManager ou liez un ancien compte.');
     }
 
     $('provision-btn').addEventListener('click', async () => {
       const btn = $('provision-btn');
+      if (estOccupe(btn)) return;
       hideError();
       occupe(btn, 'Création du compte…');
       try {
@@ -180,6 +191,7 @@
 
     $('link-form').addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (estOccupe($('link-submit'))) return;
       hideError();
       const champU = $('legacy-username');
       const champP = $('legacy-password');
