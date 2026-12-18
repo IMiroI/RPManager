@@ -1,0 +1,132 @@
+/* =====================================================================
+   musique.css — Bibliothèque musicale et lecteur de séance (« Étain »)
+   MJ (adventure-gm.html) : tiroir Musique = bibliothèque + mini-lecteur
+   en pied ; modales d'import et de dossier.
+   Joueur (adventure.html) : ligne « Musique » de la colonne (titre,
+   volume local, bouton pour débloquer le son).
+   Ne charge que des tokens de tokens.css ; à charger après composants.css.
+   ===================================================================== */
+
+/* ─── Barre d'outils et recherche du tiroir ─────────────────────────── */
+.musique-outils { display: flex; flex-wrap: wrap; gap: var(--espace-proche); margin-bottom: var(--espace-proche); }
+/* Le tiroir fait 300 px : les deux boutons passent l'un sous l'autre plutôt que de déborder */
+.musique-outils .bouton { flex: 1 1 auto; justify-content: center; }
+.musique-recherche { margin-bottom: var(--espace-interne); }
+
+/* ─── Dossiers ───────────────────────────────────────────────────────── */
+.musique-dossier + .musique-dossier { margin-top: var(--espace-serre); }
+.musique-dossier__tete {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-serre);
+  min-height: var(--hauteur-ligne);
+  padding: 0 var(--espace-serre);
+  border-radius: var(--rayon-commande);
+  border: 1px solid transparent;
+}
+.musique-dossier__tete:hover { background: var(--voile-survol); }
+/* Cible d'un glisser-déposer : contour, jamais de couleur de campagne */
+.musique-dossier__tete.est-cible { border-color: var(--texte-3); background: var(--etain-releve); }
+.musique-dossier__bascule {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-serre);
+  flex: 1;
+  min-width: 0;
+  height: var(--hauteur-commande-petite);
+  padding: 0 var(--espace-serre);
+  border: 0;
+  border-radius: var(--rayon-commande);
+  background: transparent;
+  color: var(--texte);
+  font: inherit;
+  font-weight: var(--graisse-moyenne);
+  text-align: left;
+  cursor: pointer;
+}
+.musique-dossier__bascule .icone--petite { transition: transform var(--duree-reflexe) var(--courbe-sortie); color: var(--texte-2); }
+.musique-dossier__bascule[aria-expanded="true"] .icone--petite { transform: rotate(90deg); }
+.musique-dossier__bascule--racine { cursor: default; padding-left: var(--espace-proche); }
+.musique-dossier__nom { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.musique-dossier__compte { color: var(--texte-3); font-size: var(--taille-legende); font-weight: var(--graisse-normale); }
+.musique-dossier__corps { padding-left: var(--espace-interne); }
+.musique-dossier__vide { padding: var(--espace-serre) var(--espace-proche); color: var(--texte-3); font-size: var(--taille-legende); }
+
+/* ─── Pistes ─────────────────────────────────────────────────────────── */
+.musique-piste {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-serre);
+  min-height: var(--hauteur-ligne);
+  padding: 0 var(--espace-serre);
+  border-radius: var(--rayon-commande);
+}
+.musique-piste:hover { background: var(--voile-survol); }
+/* Piste en cours : fond relevé, comme toute ligne « en cours » (aria-current) */
+.musique-piste[aria-current="true"] { background: var(--etain-releve); }
+.musique-piste__lancer {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-proche);
+  flex: 1;
+  min-width: 0;
+  padding: var(--espace-serre);
+  border: 0;
+  border-radius: var(--rayon-commande);
+  background: transparent;
+  color: var(--texte);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.musique-piste__lancer .icone--petite { flex-shrink: 0; color: var(--texte-2); }
+.musique-piste__texte { display: flex; flex-direction: column; min-width: 0; }
+.musique-piste__titre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.musique-piste[aria-current="true"] .musique-piste__titre { font-weight: var(--graisse-moyenne); }
+.musique-piste__meta { color: var(--texte-3); font-size: var(--taille-legende); font-variant-numeric: lining-nums tabular-nums; }
+.musique-piste[aria-current="true"] .musique-piste__meta { color: var(--texte-2); }
+/* Actions secondaires : discrètes au repos, toujours atteignables au clavier et au toucher */
+.musique-piste__actions, .musique-dossier__actions { display: flex; flex-shrink: 0; opacity: 0; transition: opacity var(--duree-reflexe); }
+.musique-piste:hover .musique-piste__actions, .musique-piste:focus-within .musique-piste__actions,
+.musique-dossier__tete:hover .musique-dossier__actions, .musique-dossier__tete:focus-within .musique-dossier__actions { opacity: 1; }
+@media (hover: none) { .musique-piste__actions, .musique-dossier__actions { opacity: 1; } }
+.musique-renommer { flex: 1; min-width: 0; }
+.musique-deplacer { flex: 1; min-width: 0; }
+
+/* Anciennes musiques liées aux chapitres */
+.musique-anciennes { margin-top: var(--espace-section); }
+.musique-anciennes > summary { cursor: pointer; color: var(--texte-2); font-size: var(--taille-legende); padding: var(--espace-serre) 0; }
+.musique-anciennes > summary:hover { color: var(--texte); }
+
+/* ─── Mini-lecteur (pied du tiroir Musique) ─────────────────────────── */
+.lecteur { display: flex; flex-direction: column; gap: var(--espace-serre); }
+.lecteur__titre { font-weight: var(--graisse-moyenne); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lecteur__sous-titre { color: var(--texte-2); font-size: var(--taille-legende); min-height: 1.45em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lecteur__position {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-proche);
+  color: var(--texte-2);
+  font-size: var(--taille-legende);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.lecteur__commandes { display: flex; align-items: center; justify-content: center; gap: var(--espace-serre); }
+.lecteur__volume { width: 100%; }
+.lecteur.est-inactif .lecteur__titre { color: var(--texte-2); font-weight: var(--graisse-normale); }
+
+/* Curseurs (position, volume) : natifs, teintés d'étain poli comme le zoom de la carte */
+.curseur { flex: 1; min-width: 0; accent-color: var(--etain-poli); cursor: pointer; }
+.curseur:disabled { cursor: not-allowed; opacity: 0.5; }
+
+/* ─── Modales d'import ───────────────────────────────────────────────── */
+/* Choix de la source : deux bascules (aria-pressed), pas des onglets (réservés au OneShot joueur) */
+.import-musique__source { display: flex; gap: var(--espace-proche); margin-bottom: var(--espace-bloc); }
+.import-musique .champ-bloc { display: flex; flex-direction: column; gap: var(--espace-serre); }
+.import-musique .champ-bloc + .champ-bloc { margin-top: var(--espace-interne); }
+.import-musique .case, .import-musique .texte-aide { margin-top: var(--espace-interne); }
+
+/* ─── Joueur : ligne « Musique » de la colonne ──────────────────────── */
+.colonne-musique { flex-wrap: wrap; }
+.colonne-musique__titre { flex: 1; min-width: 0; color: var(--texte); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.colonne-musique .curseur { flex: 0 0 88px; }
+.colonne-musique__activer { flex-basis: 100%; }

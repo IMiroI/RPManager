@@ -74,6 +74,7 @@ Fichiers :
 | `public/css/editeur.css` | Gabarit d'éditeur (G14), commun à `aventure-editor.html` et `editor.html` (lot 2). |
 | `public/css/accueil.css` | Pages d'entrée : tableau de bord (`index.html`), connexion (`login.html`), mentions légales (`legal.html`) (lot 3). |
 | `public/css/oneshot.css` | Parties OneShot en direct : MJ (`gm.html`) et joueur (`player.html`) (lot 4). |
+| `public/css/musique.css` | Bibliothèque musicale et lecteur de séance : tiroir Musique du MJ (`adventure-gm.html`), ligne « Musique » du joueur (`adventure.html`). |
 | `public/icones.svg` | Sprite d'icônes au trait. |
 | `public/fonts/alegreya-variable.woff2` + `OFL.txt` | Alegreya (titres et noms), licence OFL 1.1 vérifiée dans le fichier. |
 
@@ -248,13 +249,13 @@ Aucune autre ombre. Pas de flou d'arrière-plan.
 
 ## 7. Icônes
 
-Sprite local `public/icones.svg` : 36 symboles dessinés pour le produit, grille 24, trait 1,6 posé par `.icone`, `currentColor`. Tailles : 18 px (`.icone`), 20 px dans le rail (`.icone--rail`), 14 px dans les étiquettes (`.icone--petite`).
+Sprite local `public/icones.svg` : 44 symboles dessinés pour le produit, grille 24, trait 1,6 posé par `.icone`, `currentColor`. Tailles : 18 px (`.icone`), 20 px dans le rail (`.icone--rail`), 14 px dans les étiquettes (`.icone--petite`).
 
 ```html
 <svg class="icone" aria-hidden="true"><use href="/icones.svg#i-de"/></svg>
 ```
 
-**Toujours avec un libellé visible.** Exceptions, avec `aria-label` obligatoire et nommant l'objet (« Retirer Kirua de l'initiative ») : fermer, ajouter, plus d'actions, envoyer, retirer, lancer dans une ligne du tableau des statistiques.
+**Toujours avec un libellé visible.** Exceptions, avec `aria-label` obligatoire et nommant l'objet (« Retirer Kirua de l'initiative ») : fermer, ajouter, plus d'actions, envoyer, retirer, lancer dans une ligne du tableau des statistiques, commandes du lecteur de musique (lecture/pause, précédente, suivante, aléatoire, boucle, couper le son) et actions d'une ligne de la bibliothèque musicale (renommer, ranger, supprimer, jouer un dossier au hasard).
 
 | Icône | Usage |
 |---|---|
@@ -281,6 +282,9 @@ Sprite local `public/icones.svg` : 36 symboles dessinés pour le produit, grille
 | `i-document` | Document d'inventaire |
 | `i-recharger` | « Vérifier à nouveau » (joueur qui attend l'ouverture) |
 | `i-lecture`, `i-arret` | « Lancer pour tous », « Arrêter » (musique) |
+| `i-pause`, `i-precedent`, `i-suivant`, `i-aleatoire`, `i-boucle`, `i-boucle-une` | Commandes du lecteur de musique ; `i-aleatoire` aussi pour « jouer un dossier au hasard » |
+| `i-volume`, `i-muet` | Couper le son pour soi (MJ et joueur) : `i-muet` = `i-volume` barré d’une croix ; `i-volume` marque aussi la piste qui joue |
+| `i-dossier`, `i-chevron` | Dossiers de la bibliothèque musicale (nouveau, ranger, déplier) |
 | `i-deconnexion` | « Déconnexion » |
 | `i-info`, `i-attention`, `i-valide` | Avis d'information, erreur ou connexion perdue, « Enregistré » |
 
@@ -420,6 +424,15 @@ Tous dans `public/css/composants.css`. États communs à tout élément interact
 - **Partie en cours** : `.table-joueur` (**1200 px**) > `__colonnes` : `__perso` (Personnage, Compétences, Inventaire) | `__mj` (Messages du MJ, Dés), chaque section `.volet` (`__perso`, `__tete`, `__titre`, `__texte`, `__vide`). Statistiques en lecture `.stats-lecture` (`dl`, 3 colonnes, valeur 16 px 700). **Sous 1024 px** : une colonne et les cinq `.onglets` (`role="tablist"`, flèches/Début/Fin seulement quand le focus est dans la liste ; ils passent à la ligne au lieu de défiler) ; au-delà, pas d'onglets, tout est visible. Nouveautés : `.compteur` sur l'onglet (ids `#char-badge`, `#skills-badge`, `#inv-badge`, `#msg-badge`) **et** sur le titre de la section (`[data-compteur]`) ; effacé après 2 s de visibilité de la section.
 - **Côté joueur, aucune hachure** (comme en Aventure) : une compétence cachée est « Compétence à découvrir » + étiquette « Cachée », puis « Débloquée ».
 - Moins de 1024 px : une colonne partout, aucun défilement horizontal ; moins de 520 px : statistiques sur 2 colonnes.
+
+### Bibliothèque musicale et lecteur — `public/css/musique.css` (`adventure-gm.html`, `adventure.html`)
+- **Bibliothèque** (tiroir Musique du MJ, rendue par `public/js/music-gm.js`) : personnelle au MJ, commune à toutes ses aventures. `.musique-outils` (« Ajouter des pistes », « Nouveau dossier »), recherche `.champ.musique-recherche`, dossiers `.musique-dossier` (`__tete` cible de glisser-déposer, `.est-cible` : contour `--texte-3` + fond relevé ; `__bascule[aria-expanded]` avec `i-chevron` tourné ; `__compte` ; « Sans dossier » toujours en dernier), pistes `.musique-piste` (`__lancer` : tout le texte lance la piste pour la table ; `__meta` source et durée ; piste en cours : `aria-current="true"`, fond relevé, titre 500). Actions de ligne `__actions` en `.bouton--discret.bouton--icone.bouton--petit`, visibles au survol et au focus, toujours visibles sans survol (tactile). Renommer : `.champ--petit` en place (Entrée valide, Échap annule sans fermer le tiroir). Supprimer : confirmation G6 (`demanderConfirmation`).
+- **Anciennes musiques** (médiathèque de l'aventure) : `<details class="musique-anciennes">` replié en fin de tiroir, affiché seulement s'il en existe ; plus d'ajout.
+- **Mini-lecteur** `.lecteur` dans le **pied** du tiroir Musique : titre, `__sous-titre` (`role="status"` : dossier, rang, aléatoire, pause, préparation), `__position` (temps tabulaires + `.curseur`), `__commandes` sur **une seule ligne** de boutons `--petit` icône seule : aléatoire, précédente, lecture/pause (**la** `.bouton--campagne` du tiroir), suivante, boucle, arrêter, couper le son (local au MJ, sans `data-exige`) ; aléatoire, boucle et muet par `aria-pressed`, la boucle dit son mode dans `aria-label`), puis `__volume` (curseur de volume local du MJ, pleine largeur). `.est-inactif` sans musique. Les commandes qui agissent sur la table portent `data-exige="seance"`.
+- **Curseur** `.curseur` : `input[type=range]` natif, `accent-color: --etain-poli` (comme le zoom de la carte).
+- **Import** : modale G6 `.import-musique` ; source YouTube / fichiers par deux bascules `aria-pressed` (`.import-musique__source`), **pas** des onglets ; champs `.champ-bloc` + `.libelle` ; cases `.case`. Nouveau dossier : modale à un champ.
+- **Joueur** : ligne `.colonne-musique` de la colonne (titre tronqué, couper le son `aria-pressed` avec `i-volume`/`i-muet`, volume local) ; si le navigateur bloque le son, `.colonne-musique__activer` « Activer la musique de la séance » sur toute la largeur.
+- **Ne pas** : afficher un lecteur `<audio controls>` natif (le serveur pilote la position) ; colorer de campagne une piste ou un dossier en cours.
 
 ### Champ couleur et valeur en lecture — `.champ--couleur`, `.fiche-stats__valeur`
 - `.champ--couleur` : `<input type="color" class="champ champ--couleur">`, 48 × 32 px, pastille sans bordure interne (peinture d'un personnage).

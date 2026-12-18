@@ -171,6 +171,5 @@
 /* Colonne : initiative en lecture seule (pas de commande de retrait), musique, aide du journal */
 .seance-joueur .init-ligne { grid-template-columns: 28px 12px minmax(0, 1fr) auto; }
 .colonne-musique { display: flex; align-items: center; gap: var(--espace-proche); padding: var(--espace-serre) var(--espace-bloc); border-top: 1px solid var(--filet); color: var(--texte-2); }
-.colonne-musique audio { flex: 1; min-width: 0; height: 32px; }
 .colonne-seance > .colonne-musique { flex-shrink: 0; }
 .journal__aide { margin-top: calc(-1 * var(--espace-proche)); padding: 0 var(--espace-interne) var(--espace-interne); color: var(--texte-2); font-size: var(--taille-legende); }

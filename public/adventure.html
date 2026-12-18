@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/composants.css">
   <link rel="stylesheet" href="/css/seance-joueur.css">
+  <link rel="stylesheet" href="/css/musique.css">
 </head>
 <body class="etain seance-joueur">
 
@@ -223,7 +224,13 @@
 
         <div class="colonne-musique" id="live-musique" hidden>
           <span>Musique</span>
-          <audio id="live-audio" controls aria-label="Musique de la séance (volume pour vous seulement)"></audio>
+          <!-- Lecture pilotée par le MJ via le serveur (js/music-sync.js) : le joueur ne règle que son volume -->
+          <audio id="live-audio" preload="auto" hidden></audio>
+          <span class="colonne-musique__titre" id="live-music-title"></span>
+          <button type="button" class="bouton bouton--discret bouton--icone bouton--petit" id="live-music-mute" aria-pressed="false" aria-label="Couper la musique pour moi"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-volume"/></svg></button>
+          <input type="range" class="curseur" id="live-music-volume" min="0" max="1" step="0.05" value="0.7" aria-label="Volume de la musique, pour vous seulement">
+          <!-- Les navigateurs refusent le son avant un geste de l'utilisateur : ce bouton est ce geste -->
+          <button type="button" class="bouton bouton--petit colonne-musique__activer" id="live-music-unlock" hidden><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-volume"/></svg>Activer la musique de la séance</button>
         </div>
 
         <section class="journal" aria-labelledby="journal-titre">
@@ -275,6 +282,7 @@
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/music-sync.js"></script>
   <script>
     // ─── État de la page ────
     let statDefs = [];
@@ -873,7 +881,7 @@
           renderTokens(state.tokenPositions || []);
           renderInitiativeList(state.initiative);
         });
-        if (state.nowPlaying) applyNowPlaying(state.nowPlaying);
+        if (state.music) liveMusic.apply(state.music);
         majDisponibilite();
         if (premier) {
           applyZoom();
@@ -919,12 +927,7 @@
 
       socket.on('adv:player:nowShowing', applyNowShowing);
       socket.on('adv:player:mapHidden', () => preserverFocus(showMapWaitingPlaceholder));
-      socket.on('adv:player:nowPlaying', applyNowPlaying);
-      socket.on('adv:player:musicPaused', () => {
-        const audio = document.getElementById('live-audio');
-        audio.pause();
-        document.getElementById('live-musique').hidden = true;
-      });
+      socket.on('adv:music:state', (state) => liveMusic.apply(state));
 
       // Séance fermée par le MJ : retour à « Vos personnages », avec un message qui reste affiché.
       socket.on('adv:player:seanceClosed', () => quitterSeance('Le MJ a fermé la séance.'));
@@ -975,8 +978,7 @@
       if (colonneModale()) fermerColonne(false);
       journalEntries = [];
       selectedToken = null;
-      document.getElementById('live-audio').pause();
-      document.getElementById('live-musique').hidden = true;
+      liveMusic.apply({ status: 'stopped', track: null });
       finAttenteRejoindre();
       showCharactersScreen();
       messageSeance(message);
@@ -1999,15 +2001,54 @@
       }
     });
 
-    // ─── Musique de la séance (volume local) ────
-    function applyNowPlaying({ url, startedAt }) {
-      const audio = document.getElementById('live-audio');
-      audio.src = url;
-      document.getElementById('live-musique').hidden = false;
-      const offsetSeconds = Math.max(0, (Date.now() - startedAt) / 1000);
-      audio.currentTime = offsetSeconds;
-      audio.play().catch(() => {});
+    // ─── Musique de la séance (voir js/music-sync.js) ────
+    // Le serveur décide de ce qui joue ; ici on ne gère que l'affichage et le volume local du joueur.
+    const MUSIC_VOLUME_KEY = 'rolemaster.music.volume';
+    const liveAudio = document.getElementById('live-audio');
+    const liveUnlock = document.getElementById('live-music-unlock');
+    const liveMute = document.getElementById('live-music-mute');
+    liveAudio.volume = Number(localStorage.getItem(MUSIC_VOLUME_KEY) ?? 0.7);
+    document.getElementById('live-music-volume').value = liveAudio.volume;
+
+    function majBoutonMuet() {
+      const muet = liveAudio.muted || liveAudio.volume === 0;
+      liveMute.setAttribute('aria-pressed', String(liveAudio.muted));
+      liveMute.querySelector('use').setAttribute('href', `/icones.svg#i-${muet ? 'muet' : 'volume'}`);
     }
+
+    const liveMusic = createMusicSync(liveAudio, {
+      onState: (state) => {
+        const active = !!(state && state.track && state.status !== 'stopped');
+        document.getElementById('live-musique').hidden = !active;
+        const titre = active ? `${state.track.title}${state.loading ? ' (en préparation)' : state.status === 'paused' ? ' (en pause)' : ''}` : '';
+        const el = document.getElementById('live-music-title');
+        el.textContent = titre;
+        el.title = titre;
+        if (!active) liveUnlock.hidden = true;
+      },
+      onBlocked: () => { liveUnlock.hidden = false; },
+      onError: () => showToast('La musique n\'a pas pu être lue.', 'error')
+    });
+
+    liveAudio.addEventListener('playing', () => { liveUnlock.hidden = true; });
+
+    liveUnlock.addEventListener('click', () => {
+      liveUnlock.hidden = true;
+      liveMusic.retry();
+      socket.emit('adv:music:request', { roleplayId: adventure.id }); // se recale sur la position actuelle
+    });
+
+    document.getElementById('live-music-volume').addEventListener('input', (ev) => {
+      liveAudio.volume = Number(ev.target.value);
+      liveAudio.muted = false;
+      majBoutonMuet();
+      localStorage.setItem(MUSIC_VOLUME_KEY, String(liveAudio.volume));
+    });
+    liveMute.addEventListener('click', () => {
+      liveAudio.muted = !liveAudio.muted;
+      majBoutonMuet();
+    });
+    majBoutonMuet();
 
     // ─── G7 : avis (jamais cliquables) et annonces ────
     // Régions permanentes : #toast-container (séance, sur la carte) ou #avis-page (hors séance) pour

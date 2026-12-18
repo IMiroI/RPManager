@@ -67,4 +67,28 @@ const uploadDocument = multer({
   limits: { fileSize: 1 * 1024 * 1024 }
 });
 
-module.exports = { uploadMap, uploadMusic, uploadToken, uploadSprite, uploadDocument, UPLOAD_ROOT };
+// ─── Bibliothèque musicale (par utilisateur, pas par aventure) ───
+// Stockée dans uploads/_library/<userId>/ — le préfixe "_" ne peut jamais entrer en collision avec
+// un id d'aventure (ObjectId hexadécimal). Le dossier est dérivé de la session, jamais d'un paramètre client.
+const LIBRARY_ROOT = path.join(UPLOAD_ROOT, '_library');
+
+function libraryDir(userId) {
+  return path.join(LIBRARY_ROOT, String(userId));
+}
+
+const uploadLibraryTrack = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => {
+      const dir = libraryDir(req.session.userId);
+      fs.mkdirSync(dir, { recursive: true });
+      cb(null, dir);
+    },
+    filename: (req, file, cb) => {
+      cb(null, `${Date.now()}-${randomBytes(8).toString('hex')}${MUSIC_MIME_EXT[file.mimetype] || ''}`);
+    }
+  }),
+  fileFilter: makeFileFilter(MUSIC_MIME_EXT),
+  limits: { fileSize: 30 * 1024 * 1024 }
+});
+
+module.exports = { uploadMap, uploadMusic, uploadToken, uploadSprite, uploadDocument, uploadLibraryTrack, libraryDir, UPLOAD_ROOT };

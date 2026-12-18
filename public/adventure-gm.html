@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/composants.css">
   <link rel="stylesheet" href="/css/seance-mj.css">
+  <link rel="stylesheet" href="/css/musique.css">
 </head>
 <body class="etain seance-mj">
   <div class="page-seance" id="page-seance">
@@ -128,14 +129,44 @@
         </div>
         <div class="tiroir__corps">
           <p class="tiroir__fermee" id="expl-musique" hidden><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-info"/></svg><span>Ouvrez la séance pour lancer une musique pour la table.</span></p>
-          <!-- Lecteur local (volume du MJ). Il continue de jouer tiroir fermé. -->
-          <audio id="gm-stage-audio" controls hidden aria-label="Musique en cours (volume local)"></audio>
-          <div id="musique-en-cours"></div>
-          <ul class="liste" id="chapter-music-list"></ul>
+          <!-- Bibliothèque personnelle du MJ (toutes ses aventures), rendue par js/music-gm.js -->
+          <div class="musique-outils">
+            <button type="button" class="bouton" data-exige="etat" onclick="musicUI.openImport()"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-ajouter"/></svg>Ajouter des pistes</button>
+            <button type="button" class="bouton" data-exige="etat" onclick="musicUI.createFolder()"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-dossier"/></svg>Nouveau dossier</button>
+          </div>
+          <input type="search" class="champ musique-recherche" id="music-search" placeholder="Rechercher une musique" aria-label="Rechercher une musique" autocomplete="off">
+          <div id="music-library" aria-label="Bibliothèque musicale"><span class="chargement">Chargement de la bibliothèque…</span></div>
+
+          <!-- Musiques déposées dans la médiathèque de l'aventure avant la bibliothèque : lisibles, plus d'ajout -->
+          <details class="musique-anciennes" id="music-legacy" hidden>
+            <summary>Musiques liées aux chapitres (anciennes)</summary>
+            <ul class="liste" id="chapter-music-list"></ul>
+          </details>
         </div>
+        <!-- Mini-lecteur : pilote la musique de toute la table. Il continue de jouer tiroir fermé. -->
         <div class="tiroir__pied">
-          <button type="button" class="bouton" data-televerser="music" data-exige="connexion" onclick="document.getElementById('live-chapter-music-input').click()"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-televerser"/></svg>Ajouter une musique à ce chapitre</button>
-          <input type="file" id="live-chapter-music-input" accept="audio/mpeg,audio/mp3,audio/ogg,audio/wav" hidden onchange="uploadAndLinkChapterMedia('music', this.files[0]); this.value = ''">
+          <audio id="gm-stage-audio" preload="auto" hidden></audio>
+          <section class="lecteur est-inactif" id="music-player" aria-label="Lecteur de la séance">
+            <div>
+              <div class="lecteur__titre" id="mp-title">Aucune musique en cours</div>
+              <div class="lecteur__sous-titre" id="mp-sub" role="status"></div>
+            </div>
+            <div class="lecteur__position">
+              <span class="chiffres" id="mp-time">0:00</span>
+              <input type="range" class="curseur" id="mp-seek" min="0" max="100" step="1" value="0" aria-label="Position dans la musique" data-exige="seance" data-explication="expl-musique">
+              <span class="chiffres" id="mp-duration">--:--</span>
+            </div>
+            <div class="lecteur__commandes">
+              <button type="button" class="bouton bouton--discret bouton--icone bouton--petit" id="mp-shuffle" aria-pressed="false" aria-label="Lecture aléatoire" data-exige="seance" data-explication="expl-musique"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-aleatoire"/></svg></button>
+              <button type="button" class="bouton bouton--discret bouton--icone bouton--petit" id="mp-prev" aria-label="Musique précédente" data-exige="seance" data-explication="expl-musique"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-precedent"/></svg></button>
+              <button type="button" class="bouton bouton--campagne bouton--icone bouton--petit" id="mp-play" aria-label="Lecture" data-exige="seance" data-explication="expl-musique"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-lecture"/></svg></button>
+              <button type="button" class="bouton bouton--discret bouton--icone bouton--petit" id="mp-next" aria-label="Musique suivante" data-exige="seance" data-explication="expl-musique"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-suivant"/></svg></button>
+              <button type="button" class="bouton bouton--discret bouton--icone bouton--petit" id="mp-loop" aria-label="Boucle : désactivée" data-exige="seance" data-explication="expl-musique"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-boucle"/></svg></button>
+              <button type="button" class="bouton bouton--discret bouton--icone bouton--petit" id="mp-stop" aria-label="Arrêter la musique" data-exige="seance" data-explication="expl-musique"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-arret"/></svg></button>
+              <button type="button" class="bouton bouton--discret bouton--icone bouton--petit" id="mp-mute" aria-pressed="false" aria-label="Couper le son pour vous"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-volume"/></svg></button>
+            </div>
+            <input type="range" class="curseur lecteur__volume" id="mp-volume" min="0" max="1" step="0.05" value="0.7" aria-label="Volume, pour vous seulement">
+          </section>
         </div>
       </aside>
 
@@ -404,6 +435,80 @@
     </div>
   </div>
 
+  <!-- Bibliothèque musicale : import (YouTube ou fichiers) et nouveau dossier — pilotées par js/music-gm.js -->
+  <div class="modal-overlay voile" id="music-import-modal">
+    <div class="modale import-musique" role="dialog" aria-modal="true" aria-labelledby="music-import-titre">
+      <div class="modale__tete">
+        <h2 class="modale__titre" id="music-import-titre">Ajouter des pistes</h2>
+        <button type="button" class="bouton bouton--discret bouton--icone" aria-label="Fermer" onclick="musicUI.closeImport()"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-fermer"/></svg></button>
+      </div>
+      <div class="modale__corps">
+        <div class="import-musique__source" role="group" aria-label="Source">
+          <button type="button" class="bouton" data-import-tab="youtube" aria-pressed="true">YouTube</button>
+          <button type="button" class="bouton" data-import-tab="file" aria-pressed="false">Fichiers audio</button>
+        </div>
+
+        <div id="import-pane-youtube">
+          <div class="champ-bloc">
+            <label class="libelle" for="import-yt-url">Lien d'une vidéo ou d'une playlist YouTube</label>
+            <input type="url" class="champ" id="import-yt-url" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off">
+          </div>
+          <label class="case" id="import-yt-both" hidden>
+            <input type="checkbox" id="import-yt-playlist">
+            <span>Ce lien fait partie d'une playlist : importer <strong>toute la playlist</strong> (sinon, seulement cette vidéo)</span>
+          </label>
+          <label class="case" id="import-yt-newfolder-row" hidden>
+            <input type="checkbox" id="import-yt-newfolder" checked>
+            <span>Ranger la playlist dans un <strong>nouveau dossier</strong> portant son nom</span>
+          </label>
+          <div class="champ-bloc">
+            <label class="libelle" for="import-yt-folder">Dossier de destination</label>
+            <span class="selecteur"><select class="champ" id="import-yt-folder"></select></span>
+          </div>
+          <p class="texte-aide" id="import-yt-playlist-hint" hidden>L'import de playlists n'est pas activé sur ce serveur : seule la vidéo sera importée.</p>
+          <p class="texte-aide" id="import-yt-no-api" hidden>Les playlists demandent une clé YouTube configurée par l'administrateur du serveur. Les vidéos seules fonctionnent sans.</p>
+          <p class="texte-aide">Les musiques YouTube sont lues en streaming : rien n'est stocké sur le serveur. Vous pourrez les renommer ensuite.</p>
+        </div>
+
+        <div id="import-pane-file" hidden>
+          <div class="champ-bloc">
+            <label class="libelle" for="import-file-input">Fichiers audio (mp3, ogg, wav, 30 Mo max chacun)</label>
+            <input type="file" class="champ" id="import-file-input" accept="audio/mpeg,audio/mp3,audio/ogg,audio/wav" multiple>
+          </div>
+          <div class="champ-bloc">
+            <label class="libelle" for="import-file-folder">Dossier de destination</label>
+            <span class="selecteur"><select class="champ" id="import-file-folder"></select></span>
+          </div>
+        </div>
+      </div>
+      <div class="modale__pied">
+        <button type="button" class="bouton bouton--discret" onclick="musicUI.closeImport()">Annuler</button>
+        <button type="button" class="bouton bouton--campagne" id="import-yt-submit">Importer</button>
+        <button type="button" class="bouton bouton--campagne" id="import-file-submit" hidden>Importer</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay voile" id="music-folder-modal">
+    <form class="modale" role="dialog" aria-modal="true" aria-labelledby="music-folder-titre" id="music-folder-form">
+      <div class="modale__tete">
+        <h2 class="modale__titre" id="music-folder-titre">Nouveau dossier</h2>
+        <button type="button" class="bouton bouton--discret bouton--icone" aria-label="Fermer" onclick="fermerModale(document.getElementById('music-folder-modal'))"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-fermer"/></svg></button>
+      </div>
+      <div class="modale__corps import-musique">
+        <div class="champ-bloc">
+          <label class="libelle" for="music-folder-name">Nom du dossier</label>
+          <input type="text" class="champ" id="music-folder-name" maxlength="120" autocomplete="off" required aria-describedby="music-folder-aide">
+        </div>
+        <p class="texte-aide" id="music-folder-aide">Rangez vos musiques par ambiance : épique, triste, taverne…</p>
+      </div>
+      <div class="modale__pied">
+        <button type="button" class="bouton bouton--discret" onclick="fermerModale(document.getElementById('music-folder-modal'))">Annuler</button>
+        <button type="submit" class="bouton bouton--campagne">Créer le dossier</button>
+      </div>
+    </form>
+  </div>
+
   <script src="/socket.io/socket.io.js"></script>
   <script>
     const roleplayId = window.location.pathname.split('/').pop();
@@ -446,6 +551,8 @@
       gmState = state;
       connecte = true;
       preserverFocus(() => { renderAll(); rafraichirFicheOuverte(); });
+      // Reprend l'état de lecture de la musique (rechargement de page, reconnexion) — voir js/music-gm.js
+      if (window.musicUI) musicUI.onGmState(state);
       // La médiathèque peut avoir changé (upload/suppression) depuis l'éditeur, dans un autre onglet —
       // on la rafraîchit à chaque état pour ne jamais afficher une liste de médias périmée.
       loadMedia();
@@ -1034,18 +1141,7 @@
       renderMapVisibleButton();
       renderEtiquettesCarte();
       renderSceneEtat();
-
-      const audio = document.getElementById('gm-stage-audio');
-      if (gmState.nowPlaying) {
-        const url = `/api/adventures/${roleplayId}/media/${gmState.nowPlaying.mediaId}/file`;
-        if (!audio.src.endsWith(url)) audio.src = url;
-        audio.hidden = false;
-        const offset = Math.max(0, (Date.now() - gmState.nowPlaying.startedAt) / 1000);
-        if (audio.paused) { audio.currentTime = offset; audio.play().catch(() => {}); }
-      } else {
-        audio.pause();
-        audio.hidden = true;
-      }
+      // La lecture elle-même est pilotée par js/music-gm.js (état 'adv:music:state' du serveur)
       renderTableMusique();
     }
 
@@ -1454,7 +1550,7 @@
     }
 
     function renderRail() {
-      const musique = !!gmState?.nowPlaying;
+      const musique = musiqueActive();
       document.getElementById('signal-musique').hidden = !musique;
       document.getElementById('signal-musique-texte').hidden = !musique;
       const brouillard = !!gmState?.fog?.enabled;
@@ -1634,35 +1730,43 @@
       preserverFocus(() => { renderCartesTiroir(chapitreConsulte()); majDisponibilite(); });
     }
 
+    // ─── Musique ────
+    // État de lecture : le dernier 'adv:music:state' reçu par js/music-gm.js, sinon celui de l'état MJ.
+    function etatMusique() { return window.musicUI?.getState() || gmState?.music || null; }
+    function musiqueActive() { const s = etatMusique(); return !!(s && s.track && s.status !== 'stopped'); }
+    function arreterMusique() { socket.emit('adv:gm:music:stop', { roleplayId }); }
+    // Appelé par js/music-gm.js à chaque changement de piste ou de statut
+    function onMusiqueChange() { preserverFocus(() => { renderRail(); renderTableMusique(); renderMusiqueTiroir(chapitreConsulte()); majDisponibilite(); }); }
+
+    // Anciennes musiques (médiathèque de l'aventure, d'avant la bibliothèque) : lisibles, plus d'ajout ici.
     function renderMusiqueTiroir(chapter) {
+      const details = document.getElementById('music-legacy');
       const list = document.getElementById('chapter-music-list');
-      const enCours = document.getElementById('musique-en-cours');
-      const playing = gmState.nowPlaying?.mediaId || null;
-      const nomEnCours = playing ? ((mediaList.find(m => m.id === playing) || {}).originalName || 'Musique') : '';
-      enCours.innerHTML = playing ? `
-        <div class="liste__ligne liste__ligne--double">
-          <span class="liste__texte" title="${esc(nomEnCours)}">En cours : ${esc(nomEnCours)}</span>
-          <button type="button" class="bouton bouton--petit" data-focus-id="musique-arreter" data-exige="seance" data-explication="expl-musique" onclick="pauseMusic()">${ic('arret', 'icone--petite')}Arrêter</button>
-        </div>` : '';
+      if (!gmState) return;
+      details.hidden = !mediaList.some(m => m.kind === 'music');
+      if (details.hidden) { list.innerHTML = ''; return; }
       if (mediaEnErreur) { list.innerHTML = etatMediatheque(); return; }
       if (!chapter) { list.innerHTML = '<li class="etat-vide"><span>Choisissez un chapitre dans le tiroir Chapitre.</span></li>'; return; }
+      const s = etatMusique();
+      const playing = musiqueActive() && String(s.track.id).startsWith('media:') ? s.track.id.slice(6) : null;
       const music = mediaList.filter(m => m.kind === 'music' && (chapter.mediaIds || []).includes(m.id));
       list.innerHTML = music.length ? music.map(m => `
         <li class="liste__ligne liste__ligne--double">
           <span class="liste__texte" title="${esc(m.originalName)}">${esc(m.originalName)}</span>
           ${playing === m.id ? '<span class="etiquette">En cours</span>' : ''}
-          <button type="button" class="bouton bouton--petit" data-focus-id="musique-${m.id}" data-exige="seance" data-explication="expl-musique" aria-label="Lancer « ${esc(m.originalName)} » pour tous" onclick="playMusic('${m.id}')">${ic('lecture', 'icone--petite')}Lancer pour tous</button>
-        </li>`).join('') : '<li class="etat-vide"><span>Aucune musique liée à ce chapitre.</span></li>';
+          <button type="button" class="bouton bouton--petit" data-focus-id="musique-${m.id}" data-exige="seance" data-explication="expl-musique" aria-label="Lancer « ${esc(m.originalName)} » pour tous" onclick="musicUI.playLegacy('${m.id}')">${ic('lecture', 'icone--petite')}Lancer pour tous</button>
+        </li>`).join('') : '<li class="etat-vide"><span>Aucune ancienne musique liée à ce chapitre.</span></li>';
     }
 
     function renderTableMusique() {
       const el = document.getElementById('table-musique');
-      const playing = gmState?.nowPlaying?.mediaId;
-      if (!playing) { el.hidden = true; el.innerHTML = ''; return; }
-      const nom = (mediaList.find(m => m.id === playing) || {}).originalName || 'Musique';
+      if (!musiqueActive()) { el.hidden = true; el.innerHTML = ''; return; }
+      const s = etatMusique();
+      const nom = s.track.title || 'Musique';
+      const etat = s.loading ? ', en préparation' : (s.status === 'paused' ? ', en pause' : '');
       el.hidden = false;
-      el.innerHTML = `<span class="a-la-table__trait" aria-hidden="true"></span>${ic('musique')}<span class="a-la-table__musique-titre" title="${esc(nom)}"><span class="lecteur-seul">Musique : </span>${esc(nom)}</span>
-        <button type="button" class="bouton bouton--petit" data-focus-id="table-arreter" data-exige="seance" data-explication="expl-table" onclick="pauseMusic()">${ic('arret', 'icone--petite')}Arrêter</button>`;
+      el.innerHTML = `<span class="a-la-table__trait" aria-hidden="true"></span>${ic('musique')}<span class="a-la-table__musique-titre" title="${esc(nom)}"><span class="lecteur-seul">Musique : </span>${esc(nom)}${etat}</span>
+        <button type="button" class="bouton bouton--petit" data-focus-id="table-arreter" data-exige="seance" data-explication="expl-table" onclick="arreterMusique()">${ic('arret', 'icone--petite')}Arrêter</button>`;
     }
 
     function normaliser(s) { return String(s || '').normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase(); }
@@ -1942,8 +2046,6 @@
     }
 
     function showMedia(mediaId) { socket.emit('adv:gm:showMedia', { roleplayId, mediaId }); }
-    function playMusic(mediaId) { socket.emit('adv:gm:playMusic', { roleplayId, mediaId }); }
-    function pauseMusic() { socket.emit('adv:gm:pauseMusic', { roleplayId }); }
 
     // « Montrer aux joueurs » (Q2) : même enchaînement que le parcours manuel d'aujourd'hui —
     // adv:gm:showMedia puis adv:gm:setMapVisible, ou seulement le second si la carte est déjà sur la table.
@@ -2889,5 +2991,8 @@
     majDisponibilite();
     loadMedia();
   </script>
+  <!-- Doivent venir APRÈS le script ci-dessus : ils utilisent socket, roleplayId, gmState, esc() et showToast() -->
+  <script src="/js/music-sync.js"></script>
+  <script src="/js/music-gm.js"></script>
 </body>
 </html>
