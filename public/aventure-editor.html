@@ -3,399 +3,463 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Éditeur Aventure — RPManager</title>
-  <link rel="stylesheet" href="/css/style.css">
-  <link rel="stylesheet" href="/css/aventure.css">
-  <style>
-    .editor-layout {
-      display: grid;
-      grid-template-columns: 220px 1fr;
-      gap: 0;
-      min-height: calc(100vh - 65px);
-    }
-    .editor-nav {
-      background: rgba(13, 12, 21, 0.55);
-      border-right: 1px solid var(--border);
-      padding: 20px 12px;
-      position: sticky;
-      top: 65px;
-      height: calc(100vh - 65px);
-      overflow-y: auto;
-    }
-    .editor-nav-item {
-      display: block;
-      padding: 10px 12px;
-      margin-bottom: 4px;
-      color: var(--text-muted);
-      font-size: 0.9rem;
-      font-weight: 600;
-      cursor: pointer;
-      border: none;
-      border-radius: var(--radius-sm);
-      transition: all var(--transition);
-      background: none;
-      width: 100%;
-      text-align: left;
-    }
-    .editor-nav-item:hover { color: var(--text); background: rgba(143,121,224,0.08); }
-    .editor-nav-item.active {
-      color: var(--gold-light);
-      background: linear-gradient(90deg, rgba(217,180,91,0.14), rgba(217,180,91,0.04));
-      box-shadow: inset 2px 0 0 var(--gold);
-    }
-    .editor-nav-item.locked { opacity: 0.4; cursor: not-allowed; }
-    .editor-main {
-      padding: 32px 40px 90px;
-      overflow-y: auto;
-      background: radial-gradient(ellipse 700px 380px at 80% -120px, rgba(143,121,224,0.08), transparent 65%);
-    }
-    .editor-section { display: none; max-width: 780px; }
-    .editor-section.active { display: block; }
-    .editor-section-title { font-size: 1.4rem; font-weight: 700; margin-bottom: 4px; }
-    .editor-section-subtitle { color: var(--text-muted); font-size: 0.85rem; margin-bottom: 28px; }
-    .save-bar {
-      position: fixed;
-      bottom: 0;
-      right: 0;
-      left: 220px;
-      background: rgba(21, 19, 34, 0.85);
-      backdrop-filter: blur(8px);
-      border-top: 1px solid var(--border);
-      padding: 14px 32px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      z-index: 50;
-    }
-    .save-status { font-size: 0.85rem; color: var(--text-muted); }
-    .theme-preview { height: 8px; border-radius: 4px; margin-top: 8px; }
-    .char-color-dot {
-      width: 16px; height: 16px; border-radius: 50%; display: inline-block;
-      vertical-align: middle; border: 2px solid var(--border);
-    }
-    .invite-link-box {
-      display: flex; align-items: center; gap: 10px;
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: var(--radius-sm); padding: 12px 16px; margin-top: 8px;
-    }
-    .invite-link-code { font-family: ui-monospace, 'Cascadia Code', Consolas, monospace; font-size: 1.1rem; font-weight: 700; letter-spacing: 0.15em; color: var(--gold-light); }
-    .chapter-current-badge { margin-left: 8px; }
-    @media (max-width: 768px) {
-      .editor-layout { grid-template-columns: 1fr; }
-      .editor-nav { position: static; height: auto; display: flex; overflow-x: auto; padding: 8px; border-right: none; border-bottom: 1px solid var(--border); }
-      .editor-nav-item { white-space: nowrap; width: auto; margin-bottom: 0; padding: 8px 14px; }
-      .editor-nav-item.active { box-shadow: inset 0 -2px 0 var(--gold); }
-      .save-bar { left: 0; }
-    }
-  </style>
+  <title>Préparer l'aventure, RPManager</title>
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/css/composants.css">
+  <link rel="stylesheet" href="/css/editeur.css">
 </head>
-<body>
-  <header class="page-header">
-    <div class="container" style="display:flex;align-items:center;justify-content:space-between;">
-      <a href="/" class="logo">
-        <div class="brand-mono">R</div>
-        <span class="logo-text">RPManager</span>
-      </a>
-      <div style="display:flex;align-items:center;gap:12px;">
-        <span id="page-title" class="text-muted text-sm">Nouvelle Aventure</span>
-        <span class="badge badge-accent">📖 Aventure</span>
-        <a href="/" class="btn btn-ghost btn-sm">← Retour</a>
-        <button class="btn btn-ghost btn-sm" id="logout-btn">Déconnexion</button>
+<body class="etain corps-editeur">
+  <div class="page-editeur" id="page-editeur">
+    <!-- G13 : en-tête d'application -->
+    <header class="entete-app">
+      <a class="entete-app__marque" href="/">RPManager</a>
+      <div class="entete-app__contexte">
+        <span class="marque-campagne" aria-hidden="true"></span>
+        <span class="entete-app__titre" id="page-title">Nouvelle aventure</span>
+        <span class="etiquette etiquette--contour">Aventure</span>
+      </div>
+      <div class="entete-app__droite">
+        <!-- N3 / Q13 : jouer ce qu'on vient de préparer (route existante), si l'aventure est enregistrée -->
+        <a class="bouton" id="lien-seance" href="/" hidden>Mener la séance</a>
+        <a class="bouton bouton--discret" href="/">Tableau de bord</a>
+        <span class="entete-app__qui" id="user-label"></span>
+        <button type="button" class="bouton bouton--discret" id="logout-btn"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-deconnexion"/></svg>Déconnexion</button>
+      </div>
+    </header>
+
+    <!-- G12 : erreur bloquante (aventure introuvable, D10) : remplace l'éditeur -->
+    <div class="etat-erreur etat-erreur--page" id="page-erreur" hidden>
+      <h1 class="etat-erreur__titre" id="erreur-titre" tabindex="-1">Cette aventure n'existe pas ou a été supprimée.</h1>
+      <p class="etat-erreur__texte" id="erreur-texte">Le lien est peut-être ancien. Vos aventures sont sur le tableau de bord.</p>
+      <div class="etat-erreur__actions">
+        <a class="bouton bouton--campagne" href="/">Tableau de bord</a>
+        <button type="button" class="bouton" id="erreur-reessayer" hidden onclick="window.location.reload()"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-recharger"/></svg>Réessayer</button>
       </div>
     </div>
-  </header>
 
-  <div class="editor-layout">
-    <nav class="editor-nav">
-      <button class="editor-nav-item active" data-section="infos">📝 Informations</button>
-      <button class="editor-nav-item locked" data-section="npcs">🧝 PNJ <span id="npc-count-badge" class="badge badge-accent" style="margin-left:4px;">0</span></button>
-      <button class="editor-nav-item locked" data-section="chapitres">🗺 Chapitres <span id="chapter-count-badge" class="badge badge-accent" style="margin-left:4px;">0</span></button>
-      <button class="editor-nav-item locked" data-section="media">🖼 Médiathèque</button>
-    </nav>
+    <div class="editeur" id="editeur">
+      <nav class="editeur__nav" aria-label="Sections de l'aventure">
+        <ul class="editeur-nav">
+          <li><button type="button" class="editor-nav-item" data-section="infos" aria-controls="section-infos" aria-current="true">Informations</button></li>
+          <li><button type="button" class="editor-nav-item" data-section="npcs" aria-controls="section-npcs" aria-disabled="true" aria-describedby="nav-verrou">PNJ <span class="editeur-nav__compte chiffres" id="npc-count-badge">0</span></button></li>
+          <li><button type="button" class="editor-nav-item" data-section="chapitres" aria-controls="section-chapitres" aria-disabled="true" aria-describedby="nav-verrou">Chapitres <span class="editeur-nav__compte chiffres" id="chapter-count-badge">0</span></button></li>
+          <li><button type="button" class="editor-nav-item" data-section="media" aria-controls="section-media" aria-disabled="true" aria-describedby="nav-verrou">Médiathèque</button></li>
+        </ul>
+        <!-- N7 : une section verrouillée dit pourquoi -->
+        <p class="editeur-nav__verrou" id="nav-verrou"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-info"/></svg><span>Enregistrez d'abord les informations : les PNJ, les chapitres et la médiathèque s'ouvrent ensuite.</span></p>
+      </nav>
 
-    <div class="editor-main">
-      <!-- Section: Informations -->
-      <div class="editor-section active" id="section-infos">
-        <h2 class="editor-section-title">Informations de l'Aventure</h2>
-        <p class="editor-section-subtitle">Définissez l'identité de votre campagne.</p>
+      <main class="editeur__principal" id="editeur-principal">
+        <p class="chargement editeur__chargement" id="chargement" role="status" hidden>Chargement de l'aventure…</p>
 
-        <div class="form-group">
-          <label class="form-label">Nom de l'aventure *</label>
-          <input type="text" class="form-input" id="rp-name" placeholder="Ex: Les Chroniques d'Eldoria" maxlength="80">
-        </div>
-
-        <div class="form-group">
-          <label class="form-label">Description</label>
-          <textarea class="form-textarea" id="rp-description" placeholder="Décrivez l'univers, l'ambiance et les enjeux de votre aventure..." rows="4"></textarea>
-        </div>
-
-        <div class="form-row">
-          <div class="form-group">
-            <label class="form-label">Couleur du thème</label>
-            <div class="color-input-group">
-              <input type="color" id="rp-color" value="#8B6914">
-              <input type="text" class="form-input" id="rp-color-text" value="#8B6914" placeholder="#rrggbb" style="font-family:monospace;">
-            </div>
-            <div class="theme-preview" id="theme-preview" style="background:#8B6914;"></div>
-          </div>
-          <div class="form-group">
-            <label class="form-label">Nombre max de joueurs</label>
-            <input type="number" class="form-input" id="rp-max-players" value="10" min="1" max="20">
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label class="form-label">Budget de points (création de personnage)</label>
-          <input type="number" class="form-input" id="rp-point-budget" value="30" min="0" max="200">
-          <p class="text-sm text-muted" style="margin-top:4px;">Somme totale que les joueurs pourront répartir sur les statistiques ci-dessous (min 1, max 10 par statistique).</p>
-        </div>
-
-        <div class="form-group">
-          <div class="section-header" style="margin-bottom:10px;">
+        <!-- ═══ Informations ═══ -->
+        <section class="editor-section" id="section-infos" aria-labelledby="titre-infos">
+          <div class="section-tete">
             <div>
-              <label class="form-label" style="margin:0;">Statistiques des personnages</label>
-              <p class="text-sm text-muted">Choisissez librement les statistiques que les joueurs devront renseigner — toutes facultatives, vous pouvez aussi en inventer.</p>
+              <h1 class="titre-page" id="titre-infos">Informations</h1>
+              <p class="section-tete__aide">L'identité de votre campagne et les règles de création des personnages.</p>
             </div>
-            <button type="button" class="btn btn-secondary btn-sm" onclick="addStatDefinition()">+ Ajouter une statistique</button>
           </div>
-          <div id="stat-definitions-list"></div>
-        </div>
 
-        <div class="form-group">
-          <label style="display:flex;align-items:center;gap:10px;cursor:pointer;">
-            <input type="checkbox" id="rp-stat-modifiers-enabled" onchange="statModifiersEnabled = this.checked">
-            <span>
-              <span class="form-label" style="margin:0;">Activer les modificateurs de statistiques</span>
-              <p class="text-sm text-muted" style="margin-top:2px;">Facultatif. Ajoute un champ modificateur (ex: +1, +2, -1) à côté de chaque statistique des personnages et des PNJ, pour compléter la fiche.</p>
-            </span>
-          </label>
-        </div>
+          <div class="champs">
+            <div class="champ-bloc">
+              <label class="libelle" for="rp-name">Nom de l'aventure <span class="obligatoire">(obligatoire)</span></label>
+              <input type="text" class="champ" id="rp-name" placeholder="Ex. : Les Chroniques d'Eldoria" maxlength="80">
+              <p class="champ-erreur" id="rp-name-erreur" hidden></p>
+            </div>
 
-        <div class="form-group" id="invite-link-group" style="display:none;">
-          <label class="form-label">Lien d'invitation permanent</label>
-          <div class="invite-link-box">
-            <span class="invite-link-code" id="invite-code-display"></span>
-            <button class="btn btn-secondary btn-sm" onclick="copyInviteLink()">📋 Copier le lien</button>
+            <div class="champ-bloc">
+              <label class="libelle" for="rp-description">Description</label>
+              <textarea class="champ" id="rp-description" placeholder="L'univers, l'ambiance et les enjeux de votre aventure…" rows="4"></textarea>
+            </div>
+
+            <div class="rangee-champs">
+              <div class="champ-bloc">
+                <label class="libelle" for="rp-color-text">Couleur de la campagne</label>
+                <div class="couleur-saisie">
+                  <input type="color" class="champ champ--couleur" id="rp-color" value="#8B6914" aria-label="Choisir la couleur de la campagne">
+                  <input type="text" class="champ chiffres" id="rp-color-text" value="#8B6914" placeholder="#rrggbb" spellcheck="false" autocomplete="off">
+                </div>
+                <p class="champ-erreur" id="rp-color-text-erreur" hidden></p>
+                <p class="apercu-campagne" id="theme-preview"><span class="marque-campagne" aria-hidden="true"></span><span>La marque et les boutons principaux prennent cette couleur, adoucie pour rester lisible.</span></p>
+              </div>
+              <div class="champ-bloc">
+                <label class="libelle" for="rp-max-players">Nombre maximum de joueurs</label>
+                <input type="number" class="champ champ--nombre" id="rp-max-players" value="10" min="1" max="20">
+                <p class="aide" id="rp-max-players-aide" hidden></p>
+              </div>
+            </div>
+
+            <div class="champ-bloc">
+              <label class="libelle" for="rp-point-budget">Budget de points (création de personnage)</label>
+              <input type="number" class="champ champ--nombre" id="rp-point-budget" value="30" min="0" max="200" aria-describedby="rp-point-budget-regle">
+              <p class="aide" id="rp-point-budget-regle">Somme que les joueurs répartissent sur les statistiques ci-dessous (1 au moins, 10 au plus par statistique).</p>
+              <p class="aide" id="rp-point-budget-aide" hidden></p>
+            </div>
+
+            <fieldset aria-describedby="stats-aide">
+              <legend class="libelle">Statistiques des personnages</legend>
+              <div class="legende-ligne">
+                <p class="aide" id="stats-aide">Toutes facultatives : gardez celles qui vous servent, renommez-les ou inventez-en. Une statistique sans nom n'est pas enregistrée.</p>
+                <button type="button" class="bouton" id="btn-add-stat" onclick="addStatDefinition()"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-ajouter"/></svg>Ajouter une statistique</button>
+              </div>
+              <ul class="liste-stats" id="stat-definitions-list"></ul>
+            </fieldset>
+
+            <div class="champ-bloc">
+              <label class="case">
+                <input type="checkbox" id="rp-stat-modifiers-enabled" aria-describedby="modif-aide" onchange="statModifiersEnabled = this.checked">
+                <span>Activer les modificateurs de statistiques</span>
+              </label>
+              <p class="aide" id="modif-aide">Facultatif. Ajoute un modificateur (+1, +2, −1…) à côté de chaque statistique des personnages et des PNJ.</p>
+            </div>
+
+            <div class="champ-bloc" id="invite-link-group" hidden>
+              <p class="libelle">Lien d'invitation permanent</p>
+              <div class="lien-invitation">
+                <span class="lien-invitation__code chiffres" id="invite-code-display"></span>
+                <button type="button" class="bouton" onclick="copyInviteLink()"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-copier"/></svg>Copier le lien</button>
+              </div>
+              <p class="aide lien-invitation__url" id="invite-url-display"></p>
+            </div>
           </div>
-        </div>
+
+          <!-- D16 : la barre d'enregistrement n'existe que dans cette section -->
+          <div class="barre-enregistrement">
+            <p class="barre-enregistrement__statut" id="save-status" role="status">Non enregistré</p>
+            <button type="button" class="bouton bouton--campagne" id="btn-save-infos" onclick="saveInfos()">Enregistrer les informations</button>
+          </div>
+        </section>
+
+        <!-- ═══ PNJ ═══ -->
+        <section class="editor-section" id="section-npcs" aria-labelledby="titre-npcs" hidden>
+          <div class="section-tete">
+            <div>
+              <h1 class="titre-page" id="titre-npcs">Personnages non joueurs</h1>
+              <p class="section-tete__aide">Les PNJ de votre aventure, avec leur fiche complète.</p>
+            </div>
+            <button type="button" class="bouton bouton--campagne" id="btn-add-npc" onclick="openNpcModal()"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-ajouter"/></svg>Ajouter un PNJ</button>
+          </div>
+          <ul class="liste-editeur" id="npcs-list"></ul>
+        </section>
+
+        <!-- ═══ Chapitres ═══ -->
+        <section class="editor-section" id="section-chapitres" aria-labelledby="titre-chapitres" hidden>
+          <div class="section-tete">
+            <div>
+              <h1 class="titre-page" id="titre-chapitres">Chapitres</h1>
+              <p class="section-tete__aide">Découpez votre histoire en chapitres, un par séance ou par arc.</p>
+            </div>
+            <button type="button" class="bouton bouton--campagne" id="btn-add-chapter" onclick="openChapterModal()"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-ajouter"/></svg>Ajouter un chapitre</button>
+          </div>
+          <div id="chapitres-erreur" role="alert"></div>
+          <ol class="liste-editeur" id="chapters-list"></ol>
+        </section>
+
+        <!-- ═══ Médiathèque ═══ -->
+        <section class="editor-section" id="section-media" aria-labelledby="titre-media" hidden>
+          <div class="section-tete">
+            <div>
+              <h1 class="titre-page" id="titre-media">Médiathèque</h1>
+              <p class="section-tete__aide">Cartes, musiques et décor disponibles pour vos chapitres et vos séances.</p>
+            </div>
+          </div>
+
+          <div class="zones-depot">
+            <div class="zone-depot" id="dropzone-map" data-input="input-map">
+              <p class="zone-depot__titre"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-cartes"/></svg>Carte</p>
+              <p class="zone-depot__aide">PNG, JPEG ou WebP, 8 Mo au plus. Glissez le fichier ici, ou :</p>
+              <button type="button" class="bouton"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-televerser"/></svg>Ajouter une carte</button>
+              <p class="zone-depot__etat" id="dropzone-map-etat" role="status"></p>
+              <input type="file" id="input-map" accept="image/png,image/jpeg,image/webp" hidden>
+            </div>
+            <div class="zone-depot" id="dropzone-music" data-input="input-music">
+              <p class="zone-depot__titre"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-musique"/></svg>Musique</p>
+              <p class="zone-depot__aide">MP3, OGG ou WAV, 30 Mo au plus. Glissez le fichier ici, ou :</p>
+              <button type="button" class="bouton"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-televerser"/></svg>Ajouter une musique</button>
+              <p class="zone-depot__etat" id="dropzone-music-etat" role="status"></p>
+              <input type="file" id="input-music" accept="audio/mpeg,audio/mp3,audio/ogg,audio/wav" hidden>
+            </div>
+            <div class="zone-depot" id="dropzone-sprite" data-input="input-sprite">
+              <p class="zone-depot__titre"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-decor"/></svg>Décor</p>
+              <p class="zone-depot__aide">PNG avec transparence, 3 Mo au plus. Glissez le fichier ici, ou :</p>
+              <button type="button" class="bouton"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-televerser"/></svg>Ajouter un décor</button>
+              <p class="zone-depot__etat" id="dropzone-sprite-etat" role="status"></p>
+              <input type="file" id="input-sprite" accept="image/png" hidden>
+            </div>
+          </div>
+
+          <div class="bloc-media">
+            <h2 class="sous-titre">Cartes</h2>
+            <ul class="vignettes" id="media-grid-map"></ul>
+          </div>
+          <div class="bloc-media">
+            <h2 class="sous-titre">Musiques</h2>
+            <ul class="liste-editeur" id="media-grid-music"></ul>
+          </div>
+          <div class="bloc-media">
+            <h2 class="sous-titre">Décor</h2>
+            <p class="bloc-media__aide">Éléments à poser sur la carte pendant la séance (outil Décor du panneau MJ).</p>
+            <ul class="vignettes" id="media-grid-sprite"></ul>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- ═══ Modale PNJ (G6, sans onglets : un formulaire continu en quatre parties) ═══ -->
+  <div class="modal-overlay voile" id="npc-modal">
+    <div class="modale modale--large" role="dialog" aria-modal="true" aria-labelledby="npc-modal-title">
+      <div class="modale__tete">
+        <h2 class="modale__titre" id="npc-modal-title">Nouveau PNJ</h2>
+        <button type="button" class="bouton bouton--discret bouton--icone" aria-label="Fermer sans enregistrer" onclick="closeNpcModal()"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-fermer"/></svg></button>
       </div>
-
-      <!-- Section: PNJ -->
-      <div class="editor-section" id="section-npcs">
-        <div class="section-header">
-          <div>
-            <h2 class="editor-section-title">Personnages Non-Joueurs</h2>
-            <p class="editor-section-subtitle">Les PNJ de votre aventure, avec fiche de statistiques complète.</p>
+      <div class="modale__corps">
+        <section class="modale__section" id="tab-npc-identity" aria-labelledby="npc-identite-titre">
+          <h3 class="sous-titre" id="npc-identite-titre">Identité</h3>
+          <div class="champs">
+            <div class="champ-bloc">
+              <label class="libelle" for="npc-name">Nom <span class="obligatoire">(obligatoire)</span></label>
+              <input type="text" class="champ" id="npc-name" placeholder="Le Marchand">
+              <p class="champ-erreur" id="npc-name-erreur" hidden></p>
+            </div>
+            <div class="champ-bloc">
+              <p class="libelle" id="npc-jeton-libelle">Jeton</p>
+              <div class="jeton-edition">
+                <span class="jeton-apercu" id="npc-token-preview" style="--peinture:#c9a227"></span>
+                <button type="button" class="bouton" aria-describedby="npc-jeton-aide" onclick="document.getElementById('npc-token-input').click()">Choisir une image</button>
+                <input type="file" id="npc-token-input" accept="image/png,image/jpeg,image/webp" hidden onchange="onNpcTokenSelected(this.files[0])">
+                <span class="jeton-edition__couleur">
+                  <label class="libelle" for="npc-token-color">Contour</label>
+                  <input type="color" class="champ champ--couleur" id="npc-token-color" value="#c9a227" oninput="document.getElementById('npc-token-preview').style.setProperty('--peinture', this.value)">
+                </span>
+              </div>
+              <p class="aide" id="npc-jeton-aide">PNG, JPEG ou WebP, 3 Mo au plus. L'image est envoyée quand vous enregistrez le PNJ.</p>
+            </div>
+            <div class="rangee-champs">
+              <div class="champ-bloc">
+                <label class="libelle" for="npc-role">Rôle</label>
+                <input type="text" class="champ" id="npc-role" placeholder="Ex. : marchand d'objets rares">
+              </div>
+              <div class="champ-bloc">
+                <label class="libelle" for="npc-disposition">Disposition</label>
+                <span class="selecteur">
+                  <select class="champ" id="npc-disposition">
+                    <option value="allie">Allié</option>
+                    <option value="neutre" selected>Neutre</option>
+                    <option value="hostile">Hostile</option>
+                  </select>
+                </span>
+              </div>
+            </div>
+            <div class="champ-bloc">
+              <label class="libelle" for="npc-backstory">Description et notes du MJ</label>
+              <textarea class="champ" id="npc-backstory" rows="4" placeholder="Motivations, secrets, historique…"></textarea>
+            </div>
           </div>
-          <button class="btn btn-primary" onclick="openNpcModal()">+ Ajouter</button>
-        </div>
-        <div id="npcs-list" style="margin-top:16px;">
-          <p class="text-muted text-sm">Aucun PNJ. Cliquez sur "+ Ajouter" pour créer le premier.</p>
-        </div>
+        </section>
+
+        <section class="modale__section" id="tab-npc-stats" aria-labelledby="npc-stats-titre">
+          <h3 class="sous-titre" id="npc-stats-titre">Statistiques</h3>
+          <p class="modale__aide">Pour les jets et les combats : les statistiques définies pour les joueurs, dans la section Informations.</p>
+          <div id="npc-stats-grid"></div>
+        </section>
+
+        <section class="modale__section" id="tab-npc-skills" aria-labelledby="npc-competences-titre">
+          <h3 class="sous-titre lecteur-seul" id="npc-competences-titre">Compétences</h3>
+          <div class="bloc-competences">
+            <div class="bloc-competences__tete">
+              <h3 class="sous-titre" id="npc-visibles-titre">Compétences visibles</h3>
+              <button type="button" class="bouton bouton--petit" onclick="addNpcSkill('visible')"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-ajouter"/></svg>Ajouter une compétence visible</button>
+            </div>
+            <p class="bloc-competences__aide">Chaque compétence se lance en 1d100 + 1dX, X étant son dé.</p>
+            <div class="competences-liste" id="npc-visible-skills-list" role="group" aria-labelledby="npc-visibles-titre" data-vide="Aucune compétence visible."></div>
+          </div>
+          <div class="bloc-competences bloc-competences--cachees">
+            <div class="bloc-competences__tete">
+              <h3 class="sous-titre" id="npc-cachees-titre">Compétences cachées</h3>
+              <span class="etiquette etiquette--mj-seul" id="npc-cachees-mj-seul"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-cache"/></svg>MJ seul</span>
+              <button type="button" class="bouton bouton--petit" onclick="addNpcSkill('hidden')"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-ajouter"/></svg>Ajouter une compétence cachée</button>
+            </div>
+            <p class="bloc-competences__aide">Aucun joueur ne les voit, ni leurs jets.</p>
+            <div class="competences-liste" id="npc-hidden-skills-list" role="group" aria-labelledby="npc-cachees-titre npc-cachees-mj-seul" data-vide="Aucune compétence cachée."></div>
+          </div>
+        </section>
       </div>
-
-      <!-- Section: Chapitres -->
-      <div class="editor-section" id="section-chapitres">
-        <div class="section-header">
-          <div>
-            <h2 class="editor-section-title">Chapitres</h2>
-            <p class="editor-section-subtitle">Découpez votre histoire en chapitres, un par séance ou arc narratif.</p>
-          </div>
-          <button class="btn btn-primary" onclick="openChapterModal()">+ Ajouter</button>
-        </div>
-        <div id="chapters-list" style="margin-top:16px;">
-          <p class="text-muted text-sm">Aucun chapitre. Cliquez sur "+ Ajouter" pour créer le premier.</p>
-        </div>
-      </div>
-
-      <!-- Section: Médiathèque -->
-      <div class="editor-section" id="section-media">
-        <div class="section-header">
-          <div>
-            <h2 class="editor-section-title">Médiathèque</h2>
-            <p class="editor-section-subtitle">Cartes et musiques disponibles pour vos chapitres.</p>
-          </div>
-        </div>
-
-        <div class="form-row" style="margin-top:16px;">
-          <div class="dropzone" id="dropzone-map" onclick="document.getElementById('input-map').click()">
-            <div class="dropzone-icon">🗺</div>
-            <div>Déposer ou choisir une carte</div>
-            <div class="dropzone-hint">PNG, JPEG, WebP — 8 Mo max</div>
-            <input type="file" id="input-map" accept="image/png,image/jpeg,image/webp" style="display:none;">
-          </div>
-          <div class="dropzone" id="dropzone-music" onclick="document.getElementById('input-music').click()">
-            <div class="dropzone-icon">🎵</div>
-            <div>Déposer ou choisir une musique</div>
-            <div class="dropzone-hint">MP3, OGG, WAV — 30 Mo max</div>
-            <input type="file" id="input-music" accept="audio/mpeg,audio/mp3,audio/ogg,audio/wav" style="display:none;">
-          </div>
-          <div class="dropzone" id="dropzone-sprite" onclick="document.getElementById('input-sprite').click()">
-            <div class="dropzone-icon">🎨</div>
-            <div>Déposer ou choisir un sprite</div>
-            <div class="dropzone-hint">PNG (avec transparence) — 3 Mo max</div>
-            <input type="file" id="input-sprite" accept="image/png" style="display:none;">
-          </div>
-        </div>
-
-        <h3 style="margin-top:28px;margin-bottom:0;">🗺 Cartes</h3>
-        <div class="media-grid" id="media-grid-map"></div>
-
-        <h3 style="margin-top:28px;margin-bottom:0;">🎵 Musiques</h3>
-        <div class="media-grid" id="media-grid-music"></div>
-
-        <h3 style="margin-top:28px;margin-bottom:0;">🎨 Sprites (décor)</h3>
-        <p class="text-muted text-sm" style="margin-top:4px;">Éléments de décor à poser sur la carte pendant la séance (onglet Sprites du panneau MJ).</p>
-        <div class="media-grid" id="media-grid-sprite"></div>
+      <div class="modale__pied">
+        <p class="modale__statut" id="npc-modal-statut" role="status"></p>
+        <button type="button" class="bouton bouton--discret" onclick="closeNpcModal()">Annuler</button>
+        <button type="button" class="bouton bouton--campagne" id="btn-save-npc" onclick="saveNpc()">Enregistrer le PNJ</button>
       </div>
     </div>
   </div>
 
-  <!-- Save bar -->
-  <div class="save-bar">
-    <span class="save-status" id="save-status">Non enregistré</span>
-    <div class="save-actions">
-      <a href="/" class="btn btn-ghost">Annuler</a>
-      <button class="btn btn-primary" onclick="saveInfos()">💾 Enregistrer les informations</button>
-    </div>
-  </div>
-
-  <!-- NPC Modal -->
-  <div class="modal-overlay" id="npc-modal">
-    <div class="modal">
-      <div class="modal-header">
-        <h3 class="modal-title" id="npc-modal-title">Nouveau PNJ</h3>
-        <button class="modal-close" onclick="closeNpcModal()">✕</button>
+  <!-- ═══ Modale chapitre (G6, pied collant) ═══ -->
+  <div class="modal-overlay voile" id="chapter-modal">
+    <div class="modale modale--large" role="dialog" aria-modal="true" aria-labelledby="chapter-modal-title">
+      <div class="modale__tete">
+        <h2 class="modale__titre" id="chapter-modal-title">Nouveau chapitre</h2>
+        <button type="button" class="bouton bouton--discret bouton--icone" aria-label="Fermer sans enregistrer" onclick="closeChapterModal()"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-fermer"/></svg></button>
       </div>
-      <div class="modal-body">
-        <div class="tabs">
-          <button class="tab-btn active" data-tab="npc-identity">Identité</button>
-          <button class="tab-btn" data-tab="npc-stats">Statistiques</button>
-          <button class="tab-btn" data-tab="npc-skills">Compétences</button>
-        </div>
-
-        <div class="tab-panel active" id="tab-npc-identity">
-          <div class="form-group">
-            <label class="form-label">Nom *</label>
-            <input type="text" class="form-input" id="npc-name" placeholder="Le Marchand">
+      <div class="modale__corps">
+        <div class="champs">
+          <div class="champ-bloc">
+            <label class="libelle" for="chapter-title">Titre <span class="obligatoire">(obligatoire)</span></label>
+            <input type="text" class="champ" id="chapter-title" placeholder="Ex. : L'arrivée à Eldoria">
+            <p class="champ-erreur" id="chapter-title-erreur" hidden></p>
           </div>
-          <div class="form-group">
-            <label class="form-label">Token (image)</label>
-            <div style="display:flex;align-items:center;gap:12px;">
-              <div class="token-upload-preview" id="npc-token-preview" onclick="document.getElementById('npc-token-input').click()" title="Choisir une image" style="--token-color:#c9a227;"></div>
-              <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('npc-token-input').click()">Choisir une image</button>
-              <input type="file" id="npc-token-input" accept="image/png,image/jpeg,image/webp" style="display:none;" onchange="onNpcTokenSelected(this.files[0])">
-              <label class="form-label" style="margin:0;">Contour</label>
-              <input type="color" id="npc-token-color" value="#c9a227" oninput="document.getElementById('npc-token-preview').style.setProperty('--token-color', this.value)">
-            </div>
+          <div class="champ-bloc">
+            <label class="libelle" for="chapter-notes">Notes du chapitre</label>
+            <textarea class="champ" id="chapter-notes" rows="8" placeholder="Déroulé, secrets, points clés de ce chapitre…" aria-describedby="chapter-notes-aide"></textarea>
+            <p class="aide" id="chapter-notes-aide">Pour vous seul : vous les retrouvez en séance, dans l'outil Chapitre.</p>
           </div>
-          <div class="form-row">
-            <div class="form-group">
-              <label class="form-label">Rôle</label>
-              <input type="text" class="form-input" id="npc-role" placeholder="Ex: Marchand d'objets rares">
+          <div class="champ-bloc">
+            <div class="libelle-ligne">
+              <label class="libelle" for="chapter-npcs-filter">PNJ impliqués</label>
+              <span class="libelle-ligne__compte" id="chapter-npcs-compte"></span>
             </div>
-            <div class="form-group">
-              <label class="form-label">Disposition</label>
-              <select class="form-select" id="npc-disposition">
-                <option value="allie">Allié</option>
-                <option value="neutre" selected>Neutre</option>
-                <option value="hostile">Hostile</option>
-              </select>
-            </div>
+            <input type="search" class="champ" id="chapter-npcs-filter" placeholder="Filtrer par nom…" oninput="filterChapterNpcs()" aria-controls="chapter-npcs-list">
+            <div class="liste-a-cocher" id="chapter-npcs-list" role="group" aria-label="PNJ impliqués"></div>
           </div>
-          <div class="form-group">
-            <label class="form-label">Description / notes MJ</label>
-            <textarea class="form-textarea" id="npc-backstory" rows="4" placeholder="Motivations, secrets, historique..."></textarea>
-          </div>
-        </div>
-
-        <div class="tab-panel" id="tab-npc-stats">
-          <p class="text-sm text-muted" style="margin-bottom:16px;">Statistiques pour la résolution de jets/combats (mêmes statistiques que celles définies pour les joueurs, dans l'onglet Informations).</p>
-          <div class="stats-grid" id="npc-stats-grid"></div>
-        </div>
-
-        <div class="tab-panel" id="tab-npc-skills">
-          <div style="margin-bottom:24px;">
-            <div class="section-header" style="margin-bottom:10px;">
-              <div><h4>Compétences visibles</h4></div>
-              <button class="btn btn-secondary btn-sm" onclick="addNpcSkill('visible')">+ Ajouter</button>
+          <div class="champ-bloc">
+            <div class="libelle-ligne">
+              <label class="libelle" for="chapter-maps-filter">Cartes du chapitre</label>
+              <span class="libelle-ligne__compte" id="chapter-maps-compte"></span>
             </div>
-            <div id="npc-visible-skills-list"></div>
-          </div>
-          <div>
-            <div class="section-header" style="margin-bottom:10px;">
-              <div><h4>Compétences cachées</h4></div>
-              <button class="btn btn-secondary btn-sm" onclick="addNpcSkill('hidden')">+ Ajouter</button>
+            <div class="ligne-envoi">
+              <button type="button" class="bouton bouton--petit" onclick="document.getElementById('chapter-map-input').click()"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-televerser"/></svg>Ajouter une carte</button>
+              <span class="aide">Ajoutée à la médiathèque et cochée ici.</span>
+              <input type="file" id="chapter-map-input" accept="image/png,image/jpeg,image/webp" hidden onchange="uploadChapterMedia('map', this.files[0])">
             </div>
-            <div id="npc-hidden-skills-list"></div>
+            <input type="search" class="champ" id="chapter-maps-filter" placeholder="Filtrer par nom…" oninput="filterChapterMedia()" aria-controls="chapter-maps-checklist">
+            <div class="liste-a-cocher" id="chapter-maps-checklist" role="group" aria-label="Cartes du chapitre"></div>
+          </div>
+          <div class="champ-bloc">
+            <div class="libelle-ligne">
+              <label class="libelle" for="chapter-music-filter">Musiques du chapitre</label>
+              <span class="libelle-ligne__compte" id="chapter-music-compte"></span>
+            </div>
+            <div class="ligne-envoi">
+              <button type="button" class="bouton bouton--petit" onclick="document.getElementById('chapter-music-input').click()"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-televerser"/></svg>Ajouter une musique</button>
+              <span class="aide">Ajoutée à la médiathèque et cochée ici.</span>
+              <input type="file" id="chapter-music-input" accept="audio/mpeg,audio/mp3,audio/ogg,audio/wav" hidden onchange="uploadChapterMedia('music', this.files[0])">
+            </div>
+            <input type="search" class="champ" id="chapter-music-filter" placeholder="Filtrer par nom…" oninput="filterChapterMedia()" aria-controls="chapter-music-checklist">
+            <div class="liste-a-cocher" id="chapter-music-checklist" role="group" aria-label="Musiques du chapitre"></div>
           </div>
         </div>
       </div>
-      <div class="modal-footer">
-        <button class="btn btn-ghost" onclick="closeNpcModal()">Annuler</button>
-        <button class="btn btn-primary" onclick="saveNpc()">Enregistrer le PNJ</button>
+      <div class="modale__pied">
+        <p class="modale__statut" id="chapter-modal-statut" role="status"></p>
+        <button type="button" class="bouton bouton--discret" onclick="closeChapterModal()">Annuler</button>
+        <button type="button" class="bouton bouton--campagne" id="btn-save-chapter" onclick="saveChapter()">Enregistrer le chapitre</button>
       </div>
     </div>
   </div>
 
-  <!-- Chapter Modal -->
-  <div class="modal-overlay" id="chapter-modal">
-    <div class="modal">
-      <div class="modal-header">
-        <h3 class="modal-title" id="chapter-modal-title">Nouveau Chapitre</h3>
-        <button class="modal-close" onclick="closeChapterModal()">✕</button>
+  <!-- ═══ Confirmation de suppression (G6 ; remplace les confirm() natifs, mêmes conditions) ═══ -->
+  <div class="modal-overlay voile" id="confirm-modal">
+    <div class="modale" role="dialog" aria-modal="true" aria-labelledby="confirm-titre" aria-describedby="confirm-texte">
+      <div class="modale__tete">
+        <h2 class="modale__titre" id="confirm-titre"></h2>
+        <button type="button" class="bouton bouton--discret bouton--icone" aria-label="Fermer" onclick="fermerModale(document.getElementById('confirm-modal'))"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-fermer"/></svg></button>
       </div>
-      <div class="modal-body">
-        <div class="form-group">
-          <label class="form-label">Titre *</label>
-          <input type="text" class="form-input" id="chapter-title" placeholder="Ex: L'arrivée à Eldoria">
-        </div>
-        <div class="form-group">
-          <label class="form-label">Notes MJ</label>
-          <textarea class="form-textarea" id="chapter-notes" rows="6" placeholder="Déroulé, secrets, points clés de ce chapitre..."></textarea>
-        </div>
-        <div class="form-group">
-          <label class="form-label">PNJ impliqués</label>
-          <input type="text" class="form-input picklist-filter" id="chapter-npcs-filter" placeholder="Filtrer par nom..." oninput="filterChapterNpcs()">
-          <div id="chapter-npcs-list" class="picklist-scroll text-sm text-muted">Aucun PNJ créé pour l'instant.</div>
-        </div>
-        <div class="form-group">
-          <label class="form-label">🗺 Cartes du chapitre</label>
-          <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
-            <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('chapter-map-input').click()">+ Uploader une carte</button>
-            <input type="file" id="chapter-map-input" accept="image/png,image/jpeg,image/webp" style="display:none;" onchange="uploadChapterMedia('map', this.files[0])">
-          </div>
-          <input type="text" class="form-input picklist-filter" id="chapter-maps-filter" placeholder="Filtrer par nom..." oninput="filterChapterMedia()">
-          <div id="chapter-maps-checklist" class="picklist-scroll text-sm text-muted">Aucune carte disponible pour l'instant.</div>
-        </div>
-        <div class="form-group">
-          <label class="form-label">🎵 Musiques du chapitre</label>
-          <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
-            <button type="button" class="btn btn-secondary btn-sm" onclick="document.getElementById('chapter-music-input').click()">+ Uploader une musique</button>
-            <input type="file" id="chapter-music-input" accept="audio/mpeg,audio/mp3,audio/ogg,audio/wav" style="display:none;" onchange="uploadChapterMedia('music', this.files[0])">
-          </div>
-          <input type="text" class="form-input picklist-filter" id="chapter-music-filter" placeholder="Filtrer par nom..." oninput="filterChapterMedia()">
-          <div id="chapter-music-checklist" class="picklist-scroll text-sm text-muted">Aucune musique disponible pour l'instant.</div>
-        </div>
-      </div>
-      <div class="modal-footer">
-        <button class="btn btn-ghost" onclick="closeChapterModal()">Annuler</button>
-        <button class="btn btn-primary" onclick="saveChapter()">Enregistrer le chapitre</button>
+      <div class="modale__corps"><p id="confirm-texte"></p><div id="confirm-erreur" role="alert"></div></div>
+      <div class="modale__pied">
+        <button type="button" class="bouton bouton--discret" id="confirm-annuler" onclick="fermerModale(document.getElementById('confirm-modal'))">Annuler</button>
+        <button type="button" class="bouton bouton--danger" id="confirm-action"></button>
       </div>
     </div>
   </div>
 
-  <div class="toast-container" id="toast-container"></div>
+  <!-- G7 : régions d'annonce permanentes ; le texte y est inséré après coup -->
+  <div class="avis-pile avis-pile--page" id="toast-container" role="status" aria-live="polite"></div>
+  <div class="lecteur-seul" id="avis-alerte" role="alert"></div>
+  <div class="lecteur-seul" id="annonce-statut" role="status"></div>
 
   <script>
+    // ─── Utilitaires d'interface ─────────────────────
+    const $ = (id) => document.getElementById(id);
+    const ic = (nom, classe = 'icone') => `<svg class="${classe}" aria-hidden="true"><use href="/icones.svg#i-${nom}"/></svg>`;
+    const COULEUR_VALIDE = /^#[0-9a-f]{6}$/i;
+    const DISPOSITIONS = { allie: 'Allié', neutre: 'Neutre', hostile: 'Hostile' };
+
+    // --theme n'est posée que si la valeur est un #rrggbb valide (DESIGN.md §3.1)
+    function poserTheme(couleur) {
+      if (COULEUR_VALIDE.test(couleur || '')) document.documentElement.style.setProperty('--theme', couleur);
+      else document.documentElement.style.removeProperty('--theme');
+    }
+
+    function estVisible(el) {
+      return !!(el && document.contains(el) && !el.hidden && !el.closest('[hidden]') && el.getClientRects().length);
+    }
+    // Focus conservé quand une liste est redessinée : retrouvé par data-focus-id, sinon repli.
+    function cleFocus(el) {
+      return el && el !== document.body ? (el.closest?.('[data-focus-id]')?.dataset.focusId || el.id || null) : null;
+    }
+    function preserverFocus(rendu, repli) {
+      const avant = document.activeElement;
+      const cle = cleFocus(avant);
+      rendu();
+      const apres = document.activeElement;
+      if (!cle || (apres && apres !== document.body && estVisible(apres))) return;
+      let cible = document.querySelector(`[data-focus-id="${CSS.escape(cle)}"]`) || document.getElementById(cle);
+      if (!estVisible(cible) && repli) cible = typeof repli === 'function' ? repli() : repli;
+      if (estVisible(cible)) cible.focus({ preventScroll: true });
+    }
+
+    // Erreur de saisie : sous le champ, reliée par aria-describedby, jamais seulement en avis.
+    function ajouterDescription(champ, id) {
+      const ids = (champ.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+      if (!ids.includes(id)) champ.setAttribute('aria-describedby', [...ids, id].join(' '));
+    }
+    function retirerDescription(champ, id) {
+      const ids = (champ.getAttribute('aria-describedby') || '').split(/\s+/).filter(x => x && x !== id);
+      if (ids.length) champ.setAttribute('aria-describedby', ids.join(' ')); else champ.removeAttribute('aria-describedby');
+    }
+    function signalerErreur(champ, message) {
+      const p = $(`${champ.id}-erreur`);
+      p.innerHTML = `${ic('attention', 'icone icone--petite')}<span></span>`;
+      p.querySelector('span').textContent = message;
+      p.hidden = false;
+      champ.setAttribute('aria-invalid', 'true');
+      ajouterDescription(champ, p.id);
+    }
+    function effacerErreur(champ) {
+      const p = $(`${champ.id}-erreur`);
+      if (!p || p.hidden) return;
+      p.hidden = true;
+      p.textContent = '';
+      champ.removeAttribute('aria-invalid');
+      retirerDescription(champ, p.id);
+    }
+    // Une valeur vide ou nulle est remplacée à l'enregistrement : on le dit au lieu de le taire (Mo5).
+    function noterRemplacement(champ, valeurParDefaut) {
+      const aide = $(`${champ.id}-aide`);
+      const n = parseInt(champ.value);
+      // Même règle que l'enregistrement : parseInt(valeur) || valeurParDefaut
+      const remplacee = Number.isNaN(n) || (n === 0 && valeurParDefaut !== 0);
+      aide.hidden = !remplacee;
+      aide.textContent = remplacee ? `${Number.isNaN(n) ? 'Champ vide' : 'Valeur nulle'} : ${valeurParDefaut} sera enregistré.` : '';
+      if (remplacee) ajouterDescription(champ, aide.id); else retirerDescription(champ, aide.id);
+      if (remplacee) annoncerSortie(aide.textContent, false);
+    }
+    // Un message apparu à la sortie d'un champ (le focus est déjà ailleurs) est aussi annoncé (Mo2) :
+    // erreur dans #avis-alerte, remplacement dans #annonce-statut. Le texte reste sous le champ.
+    function annoncerSortie(texte, erreur) {
+      const region = $(erreur ? 'avis-alerte' : 'annonce-statut');
+      region.textContent = '';
+      setTimeout(() => { region.textContent = texte; }, 60);
+      setTimeout(() => { if (region.textContent === texte) region.textContent = ''; }, 5000);
+    }
+
     // ─── Auth ────────────────────────────────────────
     async function checkAuth() {
       const res = await fetch('/api/auth/me');
       if (!res.ok) { window.location.href = '/login'; return null; }
       return res.json();
     }
-    document.getElementById('logout-btn').addEventListener('click', async () => {
+    $('logout-btn').addEventListener('click', async () => {
       await fetch('/api/auth/logout', { method: 'POST' });
       window.location.href = '/login';
     });
@@ -421,6 +485,10 @@
     let statModifiersEnabled = false;
     let editingNpcId = null;
     let editingChapterId = null;
+    let mediaList = [];
+    // Identifiant d'affichage des lignes de statistique (focus) : hors des objets envoyés au serveur.
+    const idLigneStat = new WeakMap();
+    let compteurLigneStat = 0;
 
     const pathParts = window.location.pathname.split('/');
     const rpIdFromUrl = pathParts[2];
@@ -428,65 +496,137 @@
     (async () => {
       const me = await checkAuth();
       if (!me) return;
+      $('user-label').textContent = me.username || '';
       if (rpIdFromUrl) {
-        document.getElementById('page-title').textContent = 'Modifier l\'Aventure';
         await loadExisting(rpIdFromUrl);
       } else {
+        poserTheme($('rp-color').value);
         renderStatDefinitions();
       }
     })();
 
+    function majTitre(nom) {
+      $('page-title').textContent = nom || (roleplaysId ? 'Aventure sans nom' : 'Nouvelle aventure');
+      $('page-title').title = nom || '';
+      document.title = `${nom ? `Préparer ${nom}` : 'Préparer l\'aventure'}, RPManager`;
+    }
+
+    function afficherChargement(actif) {
+      $('chargement').hidden = !actif;
+      // Formulaire inerte pendant le chargement ; le message, lui, reste lisible
+      document.querySelectorAll('.editeur__nav, .editor-section').forEach(el => { el.inert = actif; });
+      $('editeur-principal').setAttribute('aria-busy', actif ? 'true' : 'false');
+    }
+
+    function afficherErreurPage(introuvable) {
+      $('erreur-titre').textContent = introuvable ? 'Cette aventure n\'existe pas ou a été supprimée.' : 'Impossible de charger cette aventure.';
+      $('erreur-texte').textContent = introuvable
+        ? 'Le lien est peut-être ancien. Vos aventures sont sur le tableau de bord.'
+        : 'Le serveur ne répond pas. Vérifiez votre connexion, puis réessayez.';
+      $('erreur-reessayer').hidden = introuvable;
+      $('editeur').hidden = true;
+      $('page-erreur').hidden = false;
+      $('erreur-titre').focus();
+    }
+
     async function loadExisting(id) {
-      const res = await fetch(`/api/roleplays/${id}`);
-      if (!res.ok) { showToast('Aventure introuvable', 'error'); return; }
+      afficherChargement(true);
+      let res;
+      try {
+        res = await fetch(`/api/roleplays/${id}`);
+      } catch {
+        afficherChargement(false);
+        afficherErreurPage(false);
+        return;
+      }
+      afficherChargement(false);
+      if (!res.ok) { afficherErreurPage(res.status === 404 || res.status === 400); return; }
       const rp = await res.json();
       roleplaysId = rp.id;
       inviteCode = rp.inviteCode;
-      document.getElementById('rp-name').value = rp.name || '';
-      document.getElementById('rp-description').value = rp.description || '';
-      document.getElementById('rp-color').value = rp.themeColor || '#8B6914';
-      document.getElementById('rp-color-text').value = rp.themeColor || '#8B6914';
-      document.getElementById('rp-max-players').value = rp.maxPlayers || 10;
-      document.getElementById('rp-point-budget').value = rp.pointBudget || 30;
-      document.getElementById('theme-preview').style.background = rp.themeColor || '#8B6914';
+      $('rp-name').value = rp.name || '';
+      $('rp-description').value = rp.description || '';
+      $('rp-color').value = rp.themeColor || '#8B6914';
+      $('rp-color-text').value = rp.themeColor || '#8B6914';
+      $('rp-max-players').value = rp.maxPlayers || 10;
+      $('rp-point-budget').value = rp.pointBudget || 30;
+      poserTheme(rp.themeColor || '#8B6914');
       statModifiersEnabled = !!rp.statModifiersEnabled;
-      document.getElementById('rp-stat-modifiers-enabled').checked = statModifiersEnabled;
+      $('rp-stat-modifiers-enabled').checked = statModifiersEnabled;
       statDefinitions = (rp.statDefinitions && rp.statDefinitions.length) ? rp.statDefinitions.map(d => ({ ...d })) : [];
+      majTitre(rp.name);
       renderStatDefinitions();
       unlockTabs();
       showInviteLink();
-      document.getElementById('save-status').textContent = 'Chargé';
+      majStatut('Chargé', 'ok');
       await Promise.all([loadNpcs(), loadChapters(), loadMedia()]);
     }
 
     function unlockTabs() {
-      document.querySelectorAll('.editor-nav-item.locked').forEach(el => el.classList.remove('locked'));
+      document.querySelectorAll('.editor-nav-item[aria-disabled="true"]').forEach(el => {
+        el.removeAttribute('aria-disabled');
+        retirerDescription(el, 'nav-verrou');
+      });
+      $('nav-verrou').hidden = true;
+      const lien = $('lien-seance');
+      lien.href = `/adventure-gm/${roleplaysId}`;
+      lien.hidden = false;
     }
 
     function showInviteLink() {
       if (!inviteCode) return;
-      document.getElementById('invite-link-group').style.display = '';
-      document.getElementById('invite-code-display').textContent = inviteCode;
+      $('invite-link-group').hidden = false;
+      $('invite-code-display').textContent = inviteCode;
+      $('invite-url-display').textContent = `${window.location.origin}/adventure/${inviteCode}`;
     }
 
     function copyInviteLink() {
       const url = `${window.location.origin}/adventure/${inviteCode}`;
-      navigator.clipboard.writeText(url).then(() => showToast('Lien copié !', 'success'));
+      navigator.clipboard.writeText(url)
+        .then(() => showToast('Lien copié.', 'success'))
+        .catch(() => showToast('Copie impossible : sélectionnez le lien affiché sous le code.', 'error'));
     }
 
+    // S1 : hauteur réelle de la barre collante (une ou deux lignes), reprise par scroll-padding-bottom
+    new ResizeObserver(([e]) => {
+      document.documentElement.style.setProperty('--hauteur-barre', `${Math.ceil(e.borderBoxSize?.[0]?.blockSize ?? e.target.offsetHeight)}px`);
+    }).observe(document.querySelector('.barre-enregistrement'));
+
+    // ─── Statut de la barre d'enregistrement ─────────
+    function majStatut(texte, etat) {
+      const s = $('save-status');
+      s.dataset.etat = etat || '';
+      s.innerHTML = etat === 'erreur' ? `${ic('attention', 'icone icone--petite')}<span></span>` : (etat === 'ok' && texte.startsWith('Enregistré') ? `${ic('valide', 'icone icone--petite')}<span></span>` : '<span></span>');
+      s.querySelector('span').textContent = texte;
+    }
+    // Toute saisie dans les informations : modifications en attente (pas de garde de sortie ajoutée)
+    $('section-infos').addEventListener('input', (e) => {
+      if (e.target.closest('.barre-enregistrement')) return;
+      if ($('save-status').dataset.etat !== 'modifie') majStatut('Modifications non enregistrées', 'modifie');
+    });
+    $('section-infos').addEventListener('change', (e) => {
+      if (e.target.id === 'rp-stat-modifiers-enabled' && $('save-status').dataset.etat !== 'modifie') majStatut('Modifications non enregistrées', 'modifie');
+    });
+
     // ─── Statistiques des personnages ─────────────────
+    function idStat(def) {
+      if (!idLigneStat.has(def)) idLigneStat.set(def, `stat-${++compteurLigneStat}`);
+      return idLigneStat.get(def);
+    }
     function renderStatDefinitions() {
-      const list = document.getElementById('stat-definitions-list');
-      if (statDefinitions.length === 0) {
-        list.innerHTML = '<p class="text-muted text-sm">Aucune statistique — les joueurs n\'auront aucune stat à renseigner.</p>';
-        return;
-      }
-      list.innerHTML = statDefinitions.map((d, i) => `
-        <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
-          <input type="text" class="form-input" value="${esc(d.label)}" placeholder="Nom de la statistique" oninput="renameStatDefinition(${i}, this.value)">
-          <button class="btn btn-danger btn-sm" onclick="removeStatDefinition(${i})">🗑</button>
-        </div>
-      `).join('');
+      const list = $('stat-definitions-list');
+      preserverFocus(() => {
+        if (statDefinitions.length === 0) {
+          list.innerHTML = '<li class="liste-stats__vide">Aucune statistique : les joueurs n\'auront aucune statistique à renseigner.</li>';
+          return;
+        }
+        list.innerHTML = statDefinitions.map((d, i) => `
+          <li data-focus-id="${idStat(d)}">
+            <input type="text" class="champ" value="${esc(d.label)}" placeholder="Nom de la statistique" aria-label="Statistique ${i + 1}" data-focus-id="${idStat(d)}-nom" oninput="renameStatDefinition(${i}, this.value)">
+            <button type="button" class="bouton bouton--discret bouton--icone" aria-label="Retirer ${esc(d.label) || `la statistique ${i + 1}`}" data-focus-id="${idStat(d)}-retirer" onclick="removeStatDefinition(${i})">${ic('retirer')}</button>
+          </li>
+        `).join('');
+      }, () => $('btn-add-stat'));
     }
 
     function addStatDefinition() {
@@ -494,75 +634,112 @@
       renderStatDefinitions();
       const inputs = document.querySelectorAll('#stat-definitions-list input');
       inputs[inputs.length - 1]?.focus();
+      majStatut('Modifications non enregistrées', 'modifie');
     }
 
     function renameStatDefinition(index, value) {
       statDefinitions[index].label = value;
+      const bouton = document.querySelectorAll('#stat-definitions-list li')[index]?.querySelector('button');
+      if (bouton) bouton.setAttribute('aria-label', `Retirer ${value.trim() || `la statistique ${index + 1}`}`);
     }
 
     function removeStatDefinition(index) {
+      const suivante = statDefinitions[index + 1] || statDefinitions[index - 1];
       statDefinitions.splice(index, 1);
       renderStatDefinitions();
+      // Le focus passe au champ voisin (ou au bouton d'ajout s'il n'en reste aucun)
+      const cible = suivante ? document.querySelector(`[data-focus-id="${idStat(suivante)}-nom"]`) : $('btn-add-stat');
+      cible?.focus();
+      majStatut('Modifications non enregistrées', 'modifie');
     }
 
-    // ─── Navigation ───────────────────────────────────
-    document.querySelectorAll('.editor-nav-item').forEach(btn => {
+    // ─── Navigation entre sections ────────────────────
+    const navItems = [...document.querySelectorAll('.editor-nav-item')];
+    navItems.forEach((btn, i) => {
       btn.addEventListener('click', () => {
-        if (btn.classList.contains('locked')) {
-          showToast('Enregistrez d\'abord les informations de base.', 'error');
+        if (btn.getAttribute('aria-disabled') === 'true') {
+          showToast('Enregistrez d\'abord les informations de base.', 'info');
           return;
         }
-        document.querySelectorAll('.editor-nav-item').forEach(b => b.classList.remove('active'));
-        document.querySelectorAll('.editor-section').forEach(s => s.classList.remove('active'));
-        btn.classList.add('active');
-        document.getElementById(`section-${btn.dataset.section}`).classList.add('active');
+        navItems.forEach(b => b.removeAttribute('aria-current'));
+        document.querySelectorAll('.editor-section').forEach(s => { s.hidden = true; });
+        btn.setAttribute('aria-current', 'true');
+        $(`section-${btn.dataset.section}`).hidden = false;
+      });
+      // Flèches haut/bas (ou gauche/droite en ligne) entre les sections
+      btn.addEventListener('keydown', (e) => {
+        const pas = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+        if (!pas) return;
+        e.preventDefault();
+        navItems[(i + pas + navItems.length) % navItems.length].focus();
       });
     });
 
-    document.getElementById('rp-color').addEventListener('input', e => {
-      document.getElementById('rp-color-text').value = e.target.value;
-      document.getElementById('theme-preview').style.background = e.target.value;
+    // ─── Couleur de la campagne ───────────────────────
+    $('rp-color').addEventListener('input', e => {
+      $('rp-color-text').value = e.target.value;
+      effacerErreur($('rp-color-text'));
+      poserTheme(e.target.value);
     });
-    document.getElementById('rp-color-text').addEventListener('input', e => {
+    $('rp-color-text').addEventListener('input', e => {
       if (/^#[0-9a-fA-F]{6}$/.test(e.target.value)) {
-        document.getElementById('rp-color').value = e.target.value;
-        document.getElementById('theme-preview').style.background = e.target.value;
+        $('rp-color').value = e.target.value;
+        poserTheme(e.target.value);
+        effacerErreur(e.target);
       }
     });
-
-    document.querySelectorAll('.tab-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const group = btn.closest('.modal-body');
-        group.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-        group.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
-        btn.classList.add('active');
-        group.querySelector(`#tab-${btn.dataset.tab}`).classList.add('active');
-      });
+    // Saisie invalide : la couleur enregistrée reste celle du sélecteur ; on le dit à la sortie du champ.
+    $('rp-color-text').addEventListener('change', e => {
+      if (/^#[0-9a-fA-F]{6}$/.test(e.target.value)) return;
+      signalerErreur(e.target, `« ${e.target.value} » n'est pas une couleur : écrivez # puis 6 chiffres hexadécimaux (ex. #8b6914). La couleur enregistrée reste ${$('rp-color').value}.`);
+      annoncerSortie($(`${e.target.id}-erreur`).textContent, true);
     });
 
+    $('rp-max-players').addEventListener('change', e => noterRemplacement(e.target, 10));
+    $('rp-point-budget').addEventListener('change', e => noterRemplacement(e.target, 0));
+    $('rp-name').addEventListener('input', e => { if (e.target.value.trim()) effacerErreur(e.target); });
+
     // ─── Informations ─────────────────────────────────
+    let enregistrementInfos = false;
     async function saveInfos() {
-      const name = document.getElementById('rp-name').value.trim();
-      if (!name) { showToast('Le nom de l\'aventure est requis', 'error'); return; }
+      if (enregistrementInfos) return;
+      const champNom = $('rp-name');
+      const name = champNom.value.trim();
+      if (!name) {
+        signalerErreur(champNom, 'Le nom de l\'aventure est obligatoire.');
+        champNom.focus();
+        return;
+      }
+      effacerErreur(champNom);
 
       const payload = {
         type: 'aventure',
         name,
-        description: document.getElementById('rp-description').value.trim(),
-        themeColor: document.getElementById('rp-color').value,
-        maxPlayers: parseInt(document.getElementById('rp-max-players').value) || 10,
-        pointBudget: parseInt(document.getElementById('rp-point-budget').value) || 0,
+        description: $('rp-description').value.trim(),
+        themeColor: $('rp-color').value,
+        maxPlayers: parseInt($('rp-max-players').value) || 10,
+        pointBudget: parseInt($('rp-point-budget').value) || 0,
         statDefinitions,
         statModifiersEnabled
       };
 
+      const bouton = $('btn-save-infos');
+      enregistrementInfos = true;
+      bouton.setAttribute('aria-busy', 'true');
+      bouton.textContent = 'Enregistrement…';
+      majStatut('Enregistrement…', '');
       try {
         const res = roleplaysId
           ? await fetch(`/api/roleplays/${roleplaysId}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })
           : await fetch('/api/roleplays', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
 
         if (res.status === 401) { window.location.href = '/login'; return; }
-        if (!res.ok) { const err = await res.json().catch(() => ({})); showToast(err.error || 'Erreur', 'error'); return; }
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          majStatut(`Échec de l'enregistrement : ${err.error || 'erreur du serveur'}. Réessayez.`, 'erreur');
+          showToast(err.error || 'Erreur', 'error');
+          return;
+        }
 
         const saved = await res.json();
         const isNew = !roleplaysId;
@@ -571,97 +748,126 @@
         history.replaceState(null, '', `/aventure-editor/${roleplaysId}`);
         unlockTabs();
         showInviteLink();
-        document.getElementById('save-status').textContent = `Enregistré à ${new Date().toLocaleTimeString()}`;
-        showToast('Informations enregistrées !', 'success');
+        majTitre(name);
+        majStatut(`Enregistré à ${new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}`, 'ok');
+        showToast('Informations enregistrées.', 'success');
         if (isNew) { await Promise.all([loadNpcs(), loadChapters(), loadMedia()]); }
       } catch {
+        majStatut('Échec de l\'enregistrement : le serveur ne répond pas. Réessayez.', 'erreur');
         showToast('Impossible de contacter le serveur.', 'error');
+      } finally {
+        enregistrementInfos = false;
+        bouton.removeAttribute('aria-busy');
+        bouton.textContent = 'Enregistrer les informations';
       }
+    }
+
+    // ─── Chargement des listes (erreur lisible, réessai) ──
+    function erreurListe(conteneur, quoi, reessai) {
+      conteneur.innerHTML = `<li class="liste-editeur__erreur">${ic('attention')}<span>Impossible de charger ${quoi}.</span><button type="button" class="bouton bouton--petit" data-focus-id="reessai-${conteneur.id}">${ic('recharger')}Réessayer</button></li>`;
+      conteneur.querySelector('button').addEventListener('click', reessai);
     }
 
     // ─── PNJ ─────────────────────────────────────────
     async function loadNpcs() {
-      const res = await fetch(`/api/adventures/${roleplaysId}/npcs`);
-      if (!res.ok) return;
+      let res;
+      try { res = await fetch(`/api/adventures/${roleplaysId}/npcs`); } catch { res = null; }
+      if (!res || !res.ok) { erreurListe($('npcs-list'), 'les PNJ', loadNpcs); return; }
       npcs = await res.json();
       renderNpcs();
     }
 
+    function visuelJeton(tokenMediaId, couleur, nom) {
+      const peinture = COULEUR_VALIDE.test(couleur || '') ? ` style="--peinture:${couleur}"` : '';
+      const contenu = tokenMediaId
+        ? `<img src="/api/adventures/${roleplaysId}/media/${tokenMediaId}/file" alt="" loading="lazy">`
+        : esc((nom || '?').trim().charAt(0).toUpperCase());
+      return `<span class="ligne-editeur__visuel" aria-hidden="true"${peinture}>${contenu}</span>`;
+    }
+
     function renderNpcs() {
-      document.getElementById('npc-count-badge').textContent = npcs.length;
-      const list = document.getElementById('npcs-list');
-      if (npcs.length === 0) {
-        list.innerHTML = '<p class="text-muted text-sm">Aucun PNJ. Cliquez sur "+ Ajouter" pour créer le premier.</p>';
-        return;
-      }
-      list.innerHTML = npcs.map(n => `
-        <div class="character-item" onclick="editNpc('${n.id}')">
-          <div class="character-item-icon">${n.tokenMediaId ? `<img src="/api/adventures/${roleplaysId}/media/${n.tokenMediaId}/file" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">` : ''}</div>
-          <div class="character-item-info">
-            <div class="character-item-name">${esc(n.name)}</div>
-            <div class="character-item-title">${esc(n.role || '')} · ${n.disposition || 'neutre'}</div>
-          </div>
-          <div class="character-item-actions" onclick="event.stopPropagation()">
-            <button class="btn btn-ghost btn-sm" onclick="editNpc('${n.id}')">✏</button>
-            <button class="btn btn-danger btn-sm" onclick="deleteNpc('${n.id}')">🗑</button>
-          </div>
-        </div>
-      `).join('');
+      $('npc-count-badge').textContent = npcs.length;
+      const list = $('npcs-list');
+      preserverFocus(() => {
+        if (npcs.length === 0) {
+          list.innerHTML = '<li class="liste-vide">Aucun PNJ. Créez le premier avec « Ajouter un PNJ ».</li>';
+          return;
+        }
+        list.innerHTML = npcs.map(n => {
+          // D17 : parties non vides seulement, aucun séparateur orphelin
+          const disposition = DISPOSITIONS[n.disposition || 'neutre'] || (n.disposition || 'neutre');
+          return `
+          <li class="ligne-editeur" data-cliquable onclick="editNpc('${n.id}')">
+            ${visuelJeton(n.tokenMediaId, n.tokenColor, n.name)}
+            <span class="ligne-editeur__texte">
+              <span class="ligne-editeur__nom" title="${esc(n.name)}">${esc(n.name)}</span>
+              <span class="ligne-editeur__meta">${n.role ? `<span>${esc(n.role)}</span>` : ''}<span class="etiquette etiquette--contour">${esc(disposition)}</span></span>
+            </span>
+            <span class="ligne-editeur__actions" onclick="event.stopPropagation()">
+              <button type="button" class="bouton bouton--petit" data-focus-id="npc-modifier-${n.id}" aria-label="Modifier ${esc(n.name)}" onclick="editNpc('${n.id}')">${ic('modifier')}Modifier</button>
+              <button type="button" class="bouton bouton--danger bouton--petit" data-focus-id="npc-supprimer-${n.id}" aria-label="Supprimer ${esc(n.name)}…" onclick="deleteNpc('${n.id}')">${ic('supprimer')}Supprimer…</button>
+            </span>
+          </li>`;
+        }).join('');
+      }, () => $('btn-add-npc'));
     }
 
     let selectedNpcTokenFile = null;
 
     function openNpcModal() {
       editingNpcId = null;
-      document.getElementById('npc-modal-title').textContent = 'Nouveau PNJ';
+      $('npc-modal-title').textContent = 'Nouveau PNJ';
       resetNpcForm();
-      document.getElementById('npc-modal').classList.add('open');
+      ouvrirModale($('npc-modal'), $('npc-name'));
     }
 
     function editNpc(id) {
       const n = npcs.find(x => x.id === id);
       if (!n) return;
       editingNpcId = id;
-      document.getElementById('npc-modal-title').textContent = `Modifier — ${n.name}`;
-      document.getElementById('npc-name').value = n.name || '';
-      document.getElementById('npc-role').value = n.role || '';
-      document.getElementById('npc-disposition').value = n.disposition || 'neutre';
-      document.getElementById('npc-backstory').value = n.backstory || '';
+      $('npc-modal-title').textContent = `Modifier ${n.name}`;
+      effacerErreur($('npc-name'));
+      $('npc-modal-statut').textContent = '';
+      $('npc-name').value = n.name || '';
+      $('npc-role').value = n.role || '';
+      $('npc-disposition').value = n.disposition || 'neutre';
+      $('npc-backstory').value = n.backstory || '';
       selectedNpcTokenFile = null;
-      document.getElementById('npc-token-preview').innerHTML = n.tokenMediaId
-        ? `<img src="/api/adventures/${roleplaysId}/media/${n.tokenMediaId}/file">`
+      $('npc-token-input').value = '';
+      $('npc-token-preview').innerHTML = n.tokenMediaId
+        ? `<img src="/api/adventures/${roleplaysId}/media/${n.tokenMediaId}/file" alt="Jeton actuel">`
         : '';
-      document.getElementById('npc-token-color').value = n.tokenColor || '#c9a227';
-      document.getElementById('npc-token-preview').style.setProperty('--token-color', n.tokenColor || '#c9a227');
+      $('npc-token-color').value = n.tokenColor || '#c9a227';
+      $('npc-token-preview').style.setProperty('--peinture', n.tokenColor || '#c9a227');
       renderNpcStatsGrid(n.stats || {}, n.statModifiers || {});
       renderNpcSkillsList('visible', n.visibleSkills || []);
       renderNpcSkillsList('hidden', n.hiddenSkills || []);
-      document.getElementById('npc-modal').classList.add('open');
+      ouvrirModale($('npc-modal'), $('npc-name'));
     }
 
     function onNpcTokenSelected(file) {
       if (!file) return;
       selectedNpcTokenFile = file;
-      document.getElementById('npc-token-preview').innerHTML = `<img src="${URL.createObjectURL(file)}">`;
+      $('npc-token-preview').innerHTML = `<img src="${URL.createObjectURL(file)}" alt="Nouvelle image : ${esc(file.name)}">`;
     }
 
-    function closeNpcModal() { document.getElementById('npc-modal').classList.remove('open'); }
+    function closeNpcModal() { fermerModale($('npc-modal')); }
 
     function renderNpcStatsGrid(values, modifiers) {
-      const grid = document.getElementById('npc-stats-grid');
+      const grid = $('npc-stats-grid');
       if (statDefinitions.length === 0) {
-        grid.innerHTML = '<p class="text-muted text-sm">Aucune statistique définie pour cette aventure (voir l\'onglet Informations).</p>';
+        grid.className = '';
+        grid.innerHTML = '<p class="modale__aide">Aucune statistique définie pour cette aventure (section Informations).</p>';
         return;
       }
-      grid.innerHTML = statDefinitions.map(def => `
-        <div class="stat-input-group">
-          <label class="stat-label">${esc(def.label)}</label>
-          <div class="stat-input-row">
-            <input type="number" class="stat-input npc-stat-input" data-stat="${def.key}" value="${values?.[def.key] ?? 5}" min="0">
-            ${statModifiersEnabled ? `<input type="number" class="stat-modifier-input npc-stat-modifier-input" data-stat="${def.key}" value="${modifiers?.[def.key] ?? 0}" title="Modificateur" placeholder="+0">` : ''}
-          </div>
-        </div>
-      `).join('');
+      grid.className = `fiche-stats fiche-stats--edition${statModifiersEnabled ? ' fiche-stats--avec-modif' : ''}`;
+      grid.innerHTML = `
+        <span class="fiche-stats__entete">Statistique</span><span class="fiche-stats__entete">Valeur</span>${statModifiersEnabled ? '<span class="fiche-stats__entete">Modificateur</span>' : ''}
+        ${statDefinitions.map((def, i) => `
+          <label class="fiche-stats__nom" for="npc-stat-${i}" title="${esc(def.label)}">${esc(def.label) || 'Sans nom'}</label>
+          <input type="number" class="champ champ--petit champ--nombre npc-stat-input" id="npc-stat-${i}" data-stat="${def.key}" value="${values?.[def.key] ?? 5}" min="0">
+          ${statModifiersEnabled ? `<input type="number" class="champ champ--petit champ--nombre npc-stat-modifier-input" data-stat="${def.key}" value="${modifiers?.[def.key] ?? 0}" aria-label="Modificateur : ${esc(def.label) || 'sans nom'}" placeholder="+0">` : ''}
+        `).join('')}`;
     }
 
     function collectNpcStats() {
@@ -681,68 +887,95 @@
     }
 
     function resetNpcForm() {
-      document.getElementById('npc-name').value = '';
-      document.getElementById('npc-role').value = '';
-      document.getElementById('npc-disposition').value = 'neutre';
-      document.getElementById('npc-backstory').value = '';
+      effacerErreur($('npc-name'));
+      $('npc-modal-statut').textContent = '';
+      $('npc-name').value = '';
+      $('npc-role').value = '';
+      $('npc-disposition').value = 'neutre';
+      $('npc-backstory').value = '';
       selectedNpcTokenFile = null;
-      document.getElementById('npc-token-preview').innerHTML = '';
-      document.getElementById('npc-token-color').value = '#c9a227';
-      document.getElementById('npc-token-preview').style.setProperty('--token-color', '#c9a227');
+      $('npc-token-input').value = '';
+      $('npc-token-preview').innerHTML = '';
+      $('npc-token-color').value = '#c9a227';
+      $('npc-token-preview').style.setProperty('--peinture', '#c9a227');
       renderNpcStatsGrid({}, {});
       renderNpcSkillsList('visible', []);
       renderNpcSkillsList('hidden', []);
     }
 
+    // Une compétence : nom, dé, retirer, puis description sur toute la largeur
+    function ligneCompetenceNpc(type, i, s) {
+      const nom = s?.name || '';
+      const genre = type === 'hidden' ? 'cachée' : 'visible';
+      const qui = esc(nom) || `la compétence ${genre} ${i + 1}`;
+      return `
+        <div class="competence-edition" id="npc-${type}-skill-${i}">
+          <input type="text" class="champ champ--petit" placeholder="Nom" value="${esc(nom)}" data-type="${type}" data-field="name" data-index="${i}" aria-label="Nom de la compétence ${genre} ${i + 1}">
+          <input type="number" class="champ champ--petit champ--nombre" placeholder="Dé" value="${s ? (s.diceSides || 6) : 6}" data-type="${type}" data-field="dice" data-index="${i}" min="2" max="1000" aria-label="Dé de ${qui} (1d100 + 1dX)" title="Taille du dé de compétence (1d100 + 1dX)">
+          <button type="button" class="bouton bouton--discret bouton--petit bouton--icone skill-remove" aria-label="Retirer ${esc(nom) || 'cette compétence'}" onclick="removeNpcSkill('${type}', ${i})">${ic('retirer')}</button>
+          <input type="text" class="champ champ--petit champ--description" placeholder="Description" value="${esc(s?.description || '')}" data-type="${type}" data-field="desc" data-index="${i}" aria-label="Description de ${qui}">
+        </div>`;
+    }
+
+    function majVideCompetences(container) {
+      let vide = container.querySelector('.bloc-competences__vide');
+      if (!vide) {
+        vide = document.createElement('p');
+        vide.className = 'bloc-competences__vide';
+        vide.textContent = container.dataset.vide;
+        container.prepend(vide);
+      }
+    }
+
     function renderNpcSkillsList(type, skills) {
-      const container = document.getElementById(`npc-${type}-skills-list`);
-      container.innerHTML = skills.map((s, i) => `
-        <div class="skill-item" id="npc-${type}-skill-${i}">
-          <div class="skill-item-inputs">
-            <div style="display:flex;gap:8px;">
-              <input type="text" class="form-input" placeholder="Nom" value="${esc(s.name || '')}" data-type="${type}" data-field="name" data-index="${i}" style="flex:1;">
-              <input type="number" class="form-input" placeholder="Dé" value="${s.diceSides || 6}" data-type="${type}" data-field="dice" data-index="${i}" min="2" max="1000" style="width:70px;" title="Taille du dé de compétence (1d100 + 1dX)">
-            </div>
-            <input type="text" class="form-input" placeholder="Description" value="${esc(s.description || '')}" data-type="${type}" data-field="desc" data-index="${i}">
-          </div>
-          <button class="skill-remove" onclick="removeNpcSkill('${type}', ${i})">✕</button>
-        </div>
-      `).join('');
+      const container = $(`npc-${type}-skills-list`);
+      container.innerHTML = skills.map((s, i) => ligneCompetenceNpc(type, i, s)).join('');
+      majVideCompetences(container);
     }
 
     function addNpcSkill(type) {
-      const container = document.getElementById(`npc-${type}-skills-list`);
-      const index = container.querySelectorAll('.skill-item').length;
-      const div = document.createElement('div');
-      div.className = 'skill-item';
-      div.id = `npc-${type}-skill-${index}`;
-      div.innerHTML = `
-        <div class="skill-item-inputs">
-          <div style="display:flex;gap:8px;">
-            <input type="text" class="form-input" placeholder="Nom" data-type="${type}" data-field="name" data-index="${index}" style="flex:1;">
-            <input type="number" class="form-input" placeholder="Dé" value="6" data-type="${type}" data-field="dice" data-index="${index}" min="2" max="1000" style="width:70px;">
-          </div>
-          <input type="text" class="form-input" placeholder="Description" data-type="${type}" data-field="desc" data-index="${index}">
-        </div>
-        <button class="skill-remove" onclick="removeNpcSkill('${type}', ${index})">✕</button>
-      `;
-      container.appendChild(div);
+      const container = $(`npc-${type}-skills-list`);
+      const index = container.querySelectorAll('.competence-edition').length;
+      container.insertAdjacentHTML('beforeend', ligneCompetenceNpc(type, index, null));
+      container.lastElementChild.querySelector('[data-field="name"]').focus();
     }
 
     function removeNpcSkill(type, index) {
-      document.getElementById(`npc-${type}-skill-${index}`)?.remove();
-      const container = document.getElementById(`npc-${type}-skills-list`);
-      container.querySelectorAll('.skill-item').forEach((item, i) => {
+      const container = $(`npc-${type}-skills-list`);
+      $(`npc-${type}-skill-${index}`)?.remove();
+      container.querySelectorAll('.competence-edition').forEach((item, i) => {
         item.id = `npc-${type}-skill-${i}`;
         item.querySelectorAll('[data-index]').forEach(el => el.dataset.index = i);
         item.querySelector('.skill-remove').setAttribute('onclick', `removeNpcSkill('${type}', ${i})`);
+        nommerLigneCompetence(item, type, i);
       });
+      // Focus : la compétence suivante, sinon la précédente, sinon le bouton d'ajout
+      const restantes = container.querySelectorAll('.competence-edition');
+      const cible = restantes[Math.min(index, restantes.length - 1)];
+      (cible ? cible.querySelector('[data-field="name"]') : container.closest('.bloc-competences').querySelector('.bloc-competences__tete .bouton'))?.focus();
     }
 
+    // Le bouton « Retirer », le dé et la description suivent le nom saisi
+    document.querySelectorAll('.competences-liste').forEach(c => c.addEventListener('input', (e) => {
+      if (e.target.dataset.field !== 'name') return;
+      e.target.parentElement.querySelector('.skill-remove')?.setAttribute('aria-label', `Retirer ${e.target.value.trim() || 'cette compétence'}`);
+      nommerLigneCompetence(e.target.parentElement, e.target.dataset.type, Number(e.target.dataset.index));
+    }));
+
+    // Noms par ligne (Mo3) : le numéro et le type pour le nom, le nom saisi pour le dé et la description.
+    function nommerLigneCompetence(ligne, type, i) {
+      const genre = type === 'hidden' ? 'cachée' : 'visible';
+      const qui = ligne.querySelector('[data-field="name"]').value.trim() || `la compétence ${genre} ${i + 1}`;
+      ligne.querySelector('[data-field="name"]').setAttribute('aria-label', `Nom de la compétence ${genre} ${i + 1}`);
+      ligne.querySelector('[data-field="dice"]')?.setAttribute('aria-label', `Dé de ${qui} (1d100 + 1dX)`);
+      ligne.querySelector('[data-field="desc"]')?.setAttribute('aria-label', `Description de ${qui}`);
+    }
+
+
     function collectNpcSkills(type) {
-      const container = document.getElementById(`npc-${type}-skills-list`);
+      const container = $(`npc-${type}-skills-list`);
       const skills = [];
-      container.querySelectorAll('.skill-item').forEach((item, i) => {
+      container.querySelectorAll('.competence-edition').forEach((item, i) => {
         const name = item.querySelector('[data-field="name"]')?.value?.trim();
         const desc = item.querySelector('[data-field="desc"]')?.value?.trim();
         const diceSides = parseInt(item.querySelector('[data-field="dice"]')?.value) || 6;
@@ -751,84 +984,152 @@
       return skills;
     }
 
+    $('npc-name').addEventListener('input', e => { if (e.target.value.trim()) effacerErreur(e.target); });
+
+    function etatEnvoiModale(overlay, bouton, actif, libelle) {
+      overlay.dataset.envoi = actif ? 'true' : '';
+      if (actif) bouton.setAttribute('aria-busy', 'true'); else bouton.removeAttribute('aria-busy');
+      bouton.textContent = libelle;
+    }
+    function statutModale(id, texte, etat) {
+      const s = $(id);
+      s.dataset.etat = etat || '';
+      s.textContent = texte;
+    }
+
     async function saveNpc() {
-      const name = document.getElementById('npc-name').value.trim();
-      if (!name) { showToast('Le nom est requis', 'error'); return; }
+      const overlay = $('npc-modal');
+      if (overlay.dataset.envoi === 'true') return;
+      const champNom = $('npc-name');
+      const name = champNom.value.trim();
+      if (!name) {
+        signalerErreur(champNom, 'Le nom du PNJ est obligatoire.');
+        champNom.focus();
+        return;
+      }
+      effacerErreur(champNom);
 
       const payload = {
         name,
-        role: document.getElementById('npc-role').value.trim(),
-        disposition: document.getElementById('npc-disposition').value,
-        backstory: document.getElementById('npc-backstory').value.trim(),
+        role: $('npc-role').value.trim(),
+        disposition: $('npc-disposition').value,
+        backstory: $('npc-backstory').value.trim(),
         stats: collectNpcStats(),
         ...(statModifiersEnabled ? { statModifiers: collectNpcStatModifiers() } : {}),
         visibleSkills: collectNpcSkills('visible'),
         hiddenSkills: collectNpcSkills('hidden'),
-        tokenColor: document.getElementById('npc-token-color').value
+        tokenColor: $('npc-token-color').value
       };
 
       const url = editingNpcId ? `/api/adventures/${roleplaysId}/npcs/${editingNpcId}` : `/api/adventures/${roleplaysId}/npcs`;
       const method = editingNpcId ? 'PUT' : 'POST';
-      const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-      if (!res.ok) { showToast('Erreur lors de l\'enregistrement du PNJ', 'error'); return; }
-      const savedNpc = await res.json();
+      const bouton = $('btn-save-npc');
+      etatEnvoiModale(overlay, bouton, true, 'Enregistrement…');
+      statutModale('npc-modal-statut', '', '');
+      try {
+        const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        if (!res.ok) {
+          statutModale('npc-modal-statut', 'Échec de l\'enregistrement du PNJ. Réessayez.', 'erreur');
+          showToast('Erreur lors de l\'enregistrement du PNJ', 'error');
+          return;
+        }
+        const savedNpc = await res.json();
 
-      if (selectedNpcTokenFile) {
-        await uploadNpcToken(savedNpc.id, selectedNpcTokenFile);
+        if (selectedNpcTokenFile && !(await uploadNpcToken(savedNpc.id, selectedNpcTokenFile))) {
+          // Le PNJ est enregistré, pas son image : la fiche reste ouverte, désormais sur ce PNJ
+          // (un nouvel essai le met à jour au lieu d'en créer un second), avec un message durable (Mo6).
+          editingNpcId = savedNpc.id;
+          // Titre (et nom du dialogue, relié par aria-labelledby) et instantané suivent : la fiche
+          // montre désormais un PNJ enregistré ; Échap la ferme sans prétendre à une perte.
+          $('npc-modal-title').textContent = `Modifier ${name}`;
+          instantanes.set(overlay, etatFormulaire(overlay));
+          const texte = 'PNJ enregistré, mais l\'image du jeton n\'a pas été envoyée. Réessayez avec « Enregistrer le PNJ », ou fermez pour garder le PNJ sans image.';
+          statutModale('npc-modal-statut', texte, 'erreur');
+          showToast(texte, 'error');
+          await loadNpcs();
+          return;
+        }
+
+        etatEnvoiModale(overlay, bouton, false, 'Enregistrer le PNJ');
+        closeNpcModal();
+        showToast('PNJ enregistré.', 'success');
+        await loadNpcs();
+      } catch {
+        statutModale('npc-modal-statut', 'Le serveur ne répond pas. Réessayez.', 'erreur');
+        showToast('Impossible de contacter le serveur.', 'error');
+      } finally {
+        etatEnvoiModale(overlay, bouton, false, 'Enregistrer le PNJ');
       }
-
-      closeNpcModal();
-      showToast('PNJ enregistré !', 'success');
-      await loadNpcs();
     }
 
+    // Vrai si l'image du jeton est envoyée ; l'échec est dit par saveNpc, dans la fiche.
     async function uploadNpcToken(npcId, file) {
       const formData = new FormData();
       formData.append('file', file);
       try {
         const res = await fetch(`/api/adventures/${roleplaysId}/npcs/${npcId}/token`, { method: 'POST', body: formData });
-        if (!res.ok) { showToast('Erreur lors de l\'upload du token', 'error'); }
+        return res.ok;
       } catch {
-        showToast('Impossible de contacter le serveur.', 'error');
+        return false;
       }
     }
 
-    async function deleteNpc(id) {
-      if (!confirm('Supprimer ce PNJ ?')) return;
-      const res = await fetch(`/api/adventures/${roleplaysId}/npcs/${id}`, { method: 'DELETE' });
-      if (!res.ok) { showToast('Erreur lors de la suppression', 'error'); return; }
-      showToast('PNJ supprimé', 'success');
-      await loadNpcs();
+    function deleteNpc(id) {
+      const n = npcs.find(x => x.id === id);
+      demanderConfirmation({
+        titre: `Supprimer ${n ? n.name : 'ce PNJ'} ?`,
+        texte: 'Le PNJ et sa fiche sont supprimés de l\'aventure. Cette action est définitive.',
+        action: 'Supprimer le PNJ',
+        echec: `${n ? n.name : 'Le PNJ'} n'a pas été supprimé`,
+        envoi: async () => {
+          let res;
+          try { res = await fetch(`/api/adventures/${roleplaysId}/npcs/${id}`, { method: 'DELETE' }); } catch { res = null; }
+          return !!res && res.ok;
+        },
+        apres: async () => {
+          showToast('PNJ supprimé.', 'success');
+          await loadNpcs();
+        }
+      });
     }
 
     // ─── Chapitres ────────────────────────────────────
     async function loadChapters() {
-      const res = await fetch(`/api/adventures/${roleplaysId}/chapters`);
-      if (!res.ok) return;
+      let res;
+      try { res = await fetch(`/api/adventures/${roleplaysId}/chapters`); } catch { res = null; }
+      if (!res || !res.ok) { erreurListe($('chapters-list'), 'les chapitres', loadChapters); return; }
       chapters = await res.json();
       renderChapters();
     }
 
+    function pluriel(n, un, plusieurs) { return `${n} ${n > 1 ? plusieurs : un}`; }
+
     function renderChapters() {
-      document.getElementById('chapter-count-badge').textContent = chapters.length;
-      const list = document.getElementById('chapters-list');
-      if (chapters.length === 0) {
-        list.innerHTML = '<p class="text-muted text-sm">Aucun chapitre. Cliquez sur "+ Ajouter" pour créer le premier.</p>';
-        return;
-      }
-      list.innerHTML = chapters.map((c, i) => `
-        <div class="step-item" style="align-items:center;">
-          <div class="step-number">${i + 1}</div>
-          <div style="flex:1;cursor:pointer;" onclick="editChapter('${c.id}')">
-            <strong>${esc(c.title)}</strong>
-            ${c.isCurrent ? '<span class="badge badge-gold chapter-current-badge">Actuel</span>' : ''}
-            <div class="text-sm text-muted">${(c.npcIds?.length || 0)} PNJ · ${(c.mediaIds?.length || 0)} médias</div>
-          </div>
-          ${!c.isCurrent ? `<button class="btn btn-secondary btn-sm" onclick="setCurrentChapter('${c.id}')">Définir actuel</button>` : ''}
-          <button class="btn btn-ghost btn-sm" onclick="editChapter('${c.id}')">✏</button>
-          <button class="btn btn-danger btn-sm" onclick="deleteChapter('${c.id}')">🗑</button>
-        </div>
-      `).join('');
+      $('chapter-count-badge').textContent = chapters.length;
+      const list = $('chapters-list');
+      preserverFocus(() => {
+        if (chapters.length === 0) {
+          list.innerHTML = '<li class="liste-vide">Aucun chapitre. Créez le premier avec « Ajouter un chapitre ».</li>';
+          return;
+        }
+        list.innerHTML = chapters.map((c, i) => `
+          <li class="ligne-editeur" data-cliquable onclick="editChapter('${c.id}')">
+            <span class="ligne-editeur__numero chiffres" aria-hidden="true">${i + 1}</span>
+            <span class="ligne-editeur__texte">
+              <span class="ligne-editeur__nom" title="${esc(c.title)}">${esc(c.title)}</span>
+              <span class="ligne-editeur__meta"><span>${pluriel(c.npcIds?.length || 0, 'PNJ', 'PNJ')}, ${pluriel(c.mediaIds?.length || 0, 'média', 'médias')}</span>${c.isCurrent ? '<span class="etiquette">Chapitre actuel</span>' : ''}</span>
+            </span>
+            <span class="ligne-editeur__actions" onclick="event.stopPropagation()">
+              ${!c.isCurrent ? `<button type="button" class="bouton bouton--petit" data-focus-id="chap-actuel-${c.id}" aria-label="Définir comme actuel : ${esc(c.title)}" onclick="setCurrentChapter('${c.id}')">Définir comme actuel</button>` : ''}
+              <button type="button" class="bouton bouton--petit" data-focus-id="chap-modifier-${c.id}" aria-label="Modifier ${esc(c.title)}" onclick="editChapter('${c.id}')">${ic('modifier')}Modifier</button>
+              <button type="button" class="bouton bouton--danger bouton--petit" data-focus-id="chap-supprimer-${c.id}" aria-label="Supprimer ${esc(c.title)}…" onclick="deleteChapter('${c.id}')">${ic('supprimer')}Supprimer…</button>
+            </span>
+          </li>
+        `).join('');
+      }, () => {
+        const actuel = chapters.find(c => c.isCurrent);
+        return (actuel && document.querySelector(`[data-focus-id="chap-modifier-${actuel.id}"]`)) || $('btn-add-chapter');
+      });
     }
 
     // Sélection conservée à part du DOM : le filtre par nom masque des lignes sans
@@ -838,67 +1139,84 @@
 
     function renderChapterNpcCheckboxes(selectedIds) {
       chapterNpcSelected = new Set(selectedIds);
-      document.getElementById('chapter-npcs-filter').value = '';
+      $('chapter-npcs-filter').value = '';
       filterChapterNpcs();
     }
 
+    function majComptes() {
+      const nbNpc = npcs.filter(n => chapterNpcSelected.has(n.id)).length;
+      const nbCartes = mediaList.filter(m => m.kind === 'map' && chapterMediaSelected.has(m.id)).length;
+      const nbMusiques = mediaList.filter(m => m.kind === 'music' && chapterMediaSelected.has(m.id)).length;
+      $('chapter-npcs-compte').textContent = npcs.length ? `${nbNpc} sur ${npcs.length} coché${nbNpc > 1 ? 's' : ''}` : '';
+      $('chapter-maps-compte').textContent = `${nbCartes} cochée${nbCartes > 1 ? 's' : ''}`;
+      $('chapter-music-compte').textContent = `${nbMusiques} cochée${nbMusiques > 1 ? 's' : ''}`;
+    }
+
     function filterChapterNpcs() {
-      const container = document.getElementById('chapter-npcs-list');
-      if (npcs.length === 0) {
-        container.innerHTML = 'Aucun PNJ créé pour l\'instant.';
-        return;
-      }
-      const query = document.getElementById('chapter-npcs-filter').value.trim().toLowerCase();
-      const filtered = query ? npcs.filter(n => n.name.toLowerCase().includes(query)) : npcs;
-      container.innerHTML = filtered.length
-        ? filtered.map(n => `
-            <label style="display:flex;align-items:center;gap:8px;margin-bottom:6px;cursor:pointer;">
-              <input type="checkbox" value="${n.id}" onchange="toggleChapterNpc('${n.id}', this.checked)" ${chapterNpcSelected.has(n.id) ? 'checked' : ''}>
-              <span>${esc(n.name)}</span>
-            </label>
-          `).join('')
-        : '<div class="picklist-empty">Aucun PNJ ne correspond à ce filtre.</div>';
+      const container = $('chapter-npcs-list');
+      preserverFocus(() => {
+        if (npcs.length === 0) {
+          container.innerHTML = '<p class="liste-a-cocher__vide">Aucun PNJ créé pour l\'instant.</p>';
+          return;
+        }
+        const query = $('chapter-npcs-filter').value.trim().toLowerCase();
+        const filtered = query ? npcs.filter(n => n.name.toLowerCase().includes(query)) : npcs;
+        container.innerHTML = filtered.length
+          ? filtered.map(n => `
+              <label class="case" data-focus-id="case-npc-${n.id}">
+                <input type="checkbox" value="${n.id}" onchange="toggleChapterNpc('${n.id}', this.checked)" ${chapterNpcSelected.has(n.id) ? 'checked' : ''}>
+                <span>${esc(n.name)}</span>
+              </label>
+            `).join('')
+          : '<p class="liste-a-cocher__vide">Aucun PNJ ne correspond à ce filtre.</p>';
+      });
+      majComptes();
     }
 
     function toggleChapterNpc(id, checked) {
       if (checked) chapterNpcSelected.add(id); else chapterNpcSelected.delete(id);
+      majComptes();
     }
 
     function renderChapterMediaCheckboxes(selectedIds) {
       chapterMediaSelected = new Set(selectedIds);
-      document.getElementById('chapter-maps-filter').value = '';
-      document.getElementById('chapter-music-filter').value = '';
+      $('chapter-maps-filter').value = '';
+      $('chapter-music-filter').value = '';
       filterChapterMedia();
     }
 
     function filterChapterMedia() {
       const allMaps = mediaList.filter(m => m.kind === 'map');
       const allMusic = mediaList.filter(m => m.kind === 'music');
-      const mapsQuery = document.getElementById('chapter-maps-filter').value.trim().toLowerCase();
-      const musicQuery = document.getElementById('chapter-music-filter').value.trim().toLowerCase();
+      const mapsQuery = $('chapter-maps-filter').value.trim().toLowerCase();
+      const musicQuery = $('chapter-music-filter').value.trim().toLowerCase();
       const maps = mapsQuery ? allMaps.filter(m => m.originalName.toLowerCase().includes(mapsQuery)) : allMaps;
       const music = musicQuery ? allMusic.filter(m => m.originalName.toLowerCase().includes(musicQuery)) : allMusic;
 
-      document.getElementById('chapter-maps-checklist').innerHTML = !allMaps.length
-        ? 'Aucune carte disponible — uploadez-en une ci-dessus.'
-        : maps.length ? maps.map(m => chapterMediaCheckboxRow(m)).join('') : '<div class="picklist-empty">Aucune carte ne correspond à ce filtre.</div>';
+      preserverFocus(() => {
+        $('chapter-maps-checklist').innerHTML = !allMaps.length
+          ? '<p class="liste-a-cocher__vide">Aucune carte disponible : ajoutez-en une ci-dessus.</p>'
+          : maps.length ? maps.map(m => chapterMediaCheckboxRow(m)).join('') : '<p class="liste-a-cocher__vide">Aucune carte ne correspond à ce filtre.</p>';
 
-      document.getElementById('chapter-music-checklist').innerHTML = !allMusic.length
-        ? 'Aucune musique disponible — uploadez-en une ci-dessus.'
-        : music.length ? music.map(m => chapterMediaCheckboxRow(m)).join('') : '<div class="picklist-empty">Aucune musique ne correspond à ce filtre.</div>';
+        $('chapter-music-checklist').innerHTML = !allMusic.length
+          ? '<p class="liste-a-cocher__vide">Aucune musique disponible : ajoutez-en une ci-dessus.</p>'
+          : music.length ? music.map(m => chapterMediaCheckboxRow(m)).join('') : '<p class="liste-a-cocher__vide">Aucune musique ne correspond à ce filtre.</p>';
+      });
+      majComptes();
     }
 
     function chapterMediaCheckboxRow(m) {
       return `
-        <label style="display:flex;align-items:center;gap:8px;margin-bottom:6px;cursor:pointer;">
+        <label class="case" data-focus-id="case-media-${m.id}">
           <input type="checkbox" class="chapter-media-checkbox" value="${m.id}" onchange="toggleChapterMedia('${m.id}', this.checked)" ${chapterMediaSelected.has(m.id) ? 'checked' : ''}>
-          <span>${m.kind === 'map' ? '🗺' : '🎵'} ${esc(m.originalName)}</span>
+          <span>${esc(m.originalName)}</span>
         </label>
       `;
     }
 
     function toggleChapterMedia(id, checked) {
       if (checked) chapterMediaSelected.add(id); else chapterMediaSelected.delete(id);
+      majComptes();
     }
 
     // Upload direct depuis le chapitre : ajoute le fichier à la médiathèque puis le coche
@@ -907,111 +1225,191 @@
       if (!file) return;
       const formData = new FormData();
       formData.append('file', file);
+      const quoi = kind === 'map' ? 'Carte' : 'Musique';
+      statutModale('chapter-modal-statut', `Envoi de « ${file.name} »…`, '');
       try {
         const res = await fetch(`/api/adventures/${roleplaysId}/media/${kind}`, { method: 'POST', body: formData });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) { showToast(data.error || 'Erreur lors de l\'upload', 'error'); return; }
+        if (!res.ok) {
+          statutModale('chapter-modal-statut', `Échec de l'envoi : ${data.error || 'erreur du serveur'}.`, 'erreur');
+          showToast(data.error || 'Erreur lors de l\'upload', 'error');
+          return;
+        }
         chapterMediaSelected.add(data.id);
         await loadMedia();
         filterChapterMedia();
-        showToast(`${kind === 'map' ? 'Carte' : 'Musique'} ajoutée et liée à ce chapitre !`, 'success');
+        statutModale('chapter-modal-statut', `${quoi} ajoutée et cochée pour ce chapitre.`, '');
+        showToast(`${quoi} ajoutée et liée à ce chapitre.`, 'success');
       } catch {
+        statutModale('chapter-modal-statut', 'Échec de l\'envoi : le serveur ne répond pas.', 'erreur');
         showToast('Impossible de contacter le serveur.', 'error');
+      } finally {
+        $(`chapter-${kind}-input`).value = '';
       }
     }
 
     function openChapterModal() {
       editingChapterId = null;
-      document.getElementById('chapter-modal-title').textContent = 'Nouveau Chapitre';
-      document.getElementById('chapter-title').value = '';
-      document.getElementById('chapter-notes').value = '';
+      $('chapter-modal-title').textContent = 'Nouveau chapitre';
+      effacerErreur($('chapter-title'));
+      statutModale('chapter-modal-statut', '', '');
+      $('chapter-title').value = '';
+      $('chapter-notes').value = '';
       renderChapterNpcCheckboxes([]);
       renderChapterMediaCheckboxes([]);
-      document.getElementById('chapter-modal').classList.add('open');
+      ouvrirModale($('chapter-modal'), $('chapter-title'));
     }
 
     function editChapter(id) {
       const c = chapters.find(x => x.id === id);
       if (!c) return;
       editingChapterId = id;
-      document.getElementById('chapter-modal-title').textContent = `Modifier — ${c.title}`;
-      document.getElementById('chapter-title').value = c.title || '';
-      document.getElementById('chapter-notes').value = c.gmNotes || '';
+      $('chapter-modal-title').textContent = `Modifier ${c.title}`;
+      effacerErreur($('chapter-title'));
+      statutModale('chapter-modal-statut', '', '');
+      $('chapter-title').value = c.title || '';
+      $('chapter-notes').value = c.gmNotes || '';
       renderChapterNpcCheckboxes(c.npcIds || []);
       renderChapterMediaCheckboxes(c.mediaIds || []);
-      document.getElementById('chapter-modal').classList.add('open');
+      ouvrirModale($('chapter-modal'), $('chapter-title'));
     }
 
-    function closeChapterModal() { document.getElementById('chapter-modal').classList.remove('open'); }
+    function closeChapterModal() { fermerModale($('chapter-modal')); }
+
+    $('chapter-title').addEventListener('input', e => { if (e.target.value.trim()) effacerErreur(e.target); });
 
     async function saveChapter() {
-      const title = document.getElementById('chapter-title').value.trim();
-      if (!title) { showToast('Le titre est requis', 'error'); return; }
+      const overlay = $('chapter-modal');
+      if (overlay.dataset.envoi === 'true') return;
+      const champTitre = $('chapter-title');
+      const title = champTitre.value.trim();
+      if (!title) {
+        signalerErreur(champTitre, 'Le titre du chapitre est obligatoire.');
+        champTitre.focus();
+        return;
+      }
+      effacerErreur(champTitre);
       const npcIds = [...chapterNpcSelected];
       const mediaIds = [...chapterMediaSelected];
 
-      const payload = { title, gmNotes: document.getElementById('chapter-notes').value.trim(), npcIds, mediaIds };
+      const payload = { title, gmNotes: $('chapter-notes').value.trim(), npcIds, mediaIds };
       const url = editingChapterId ? `/api/adventures/${roleplaysId}/chapters/${editingChapterId}` : `/api/adventures/${roleplaysId}/chapters`;
       const method = editingChapterId ? 'PUT' : 'POST';
-      const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-      if (!res.ok) { showToast('Erreur lors de l\'enregistrement du chapitre', 'error'); return; }
-      closeChapterModal();
-      showToast('Chapitre enregistré !', 'success');
-      await loadChapters();
+      const bouton = $('btn-save-chapter');
+      etatEnvoiModale(overlay, bouton, true, 'Enregistrement…');
+      statutModale('chapter-modal-statut', '', '');
+      try {
+        const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+        if (!res.ok) {
+          statutModale('chapter-modal-statut', 'Échec de l\'enregistrement du chapitre. Réessayez.', 'erreur');
+          showToast('Erreur lors de l\'enregistrement du chapitre', 'error');
+          return;
+        }
+        etatEnvoiModale(overlay, bouton, false, 'Enregistrer le chapitre');
+        closeChapterModal();
+        showToast('Chapitre enregistré.', 'success');
+        await loadChapters();
+      } catch {
+        statutModale('chapter-modal-statut', 'Le serveur ne répond pas. Réessayez.', 'erreur');
+        showToast('Impossible de contacter le serveur.', 'error');
+      } finally {
+        etatEnvoiModale(overlay, bouton, false, 'Enregistrer le chapitre');
+      }
     }
 
-    async function deleteChapter(id) {
-      if (!confirm('Supprimer ce chapitre ?')) return;
-      const res = await fetch(`/api/adventures/${roleplaysId}/chapters/${id}`, { method: 'DELETE' });
-      if (!res.ok) { showToast('Erreur lors de la suppression', 'error'); return; }
-      showToast('Chapitre supprimé', 'success');
-      await loadChapters();
+    function deleteChapter(id) {
+      const c = chapters.find(x => x.id === id);
+      demanderConfirmation({
+        titre: `Supprimer ${c ? `« ${c.title} »` : 'ce chapitre'} ?`,
+        texte: 'Le chapitre et ses notes sont supprimés. Les PNJ et les médias liés restent dans l\'aventure. Cette action est définitive.',
+        action: 'Supprimer le chapitre',
+        echec: `${c ? `Le chapitre « ${c.title} »` : 'Le chapitre'} n'a pas été supprimé`,
+        envoi: async () => {
+          let res;
+          try { res = await fetch(`/api/adventures/${roleplaysId}/chapters/${id}`, { method: 'DELETE' }); } catch { res = null; }
+          return !!res && res.ok;
+        },
+        apres: async () => {
+          showToast('Chapitre supprimé.', 'success');
+          await loadChapters();
+        }
+      });
     }
 
     async function setCurrentChapter(id) {
-      const res = await fetch(`/api/adventures/${roleplaysId}/chapters/${id}/set-current`, { method: 'POST' });
-      if (!res.ok) { showToast('Erreur', 'error'); return; }
-      showToast('Chapitre actuel mis à jour', 'success');
+      let res;
+      try { res = await fetch(`/api/adventures/${roleplaysId}/chapters/${id}/set-current`, { method: 'POST' }); } catch { res = null; }
+      // Échec : message durable au-dessus de la liste (Mo6), effacé au prochain succès
+      const zone = $('chapitres-erreur');
+      if (!res || !res.ok) {
+        const c = chapters.find(x => x.id === id);
+        zone.innerHTML = `<p class="champ-erreur">${ic('attention', 'icone icone--petite')}<span></span></p>`;
+        zone.querySelector('span').textContent = `${c ? `« ${c.title} »` : 'Ce chapitre'} n'est pas devenu le chapitre actuel : le serveur a refusé ou ne répond pas. Réessayez.`;
+        return;
+      }
+      zone.textContent = '';
+      showToast('Chapitre actuel mis à jour.', 'success');
       await loadChapters();
     }
 
     // ─── Médiathèque ──────────────────────────────────
-    let mediaList = [];
-
-    document.getElementById('input-map').addEventListener('change', e => uploadMedia('map', e.target.files[0]));
-    document.getElementById('input-music').addEventListener('change', e => uploadMedia('music', e.target.files[0]));
-    document.getElementById('input-sprite').addEventListener('change', e => uploadMedia('sprite', e.target.files[0]));
+    $('input-map').addEventListener('change', e => uploadMedia('map', e.target.files[0]));
+    $('input-music').addEventListener('change', e => uploadMedia('music', e.target.files[0]));
+    $('input-sprite').addEventListener('change', e => uploadMedia('sprite', e.target.files[0]));
 
     ['map', 'music', 'sprite'].forEach(kind => {
-      const zone = document.getElementById(`dropzone-${kind}`);
-      zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('dragover'); });
-      zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
+      const zone = $(`dropzone-${kind}`);
+      // Toute la zone ouvre le choix de fichier (son bouton compris, pour le clavier)
+      zone.addEventListener('click', e => { if (e.target.closest('input')) return; $(zone.dataset.input).click(); });
+      zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('est-survolee'); });
+      zone.addEventListener('dragleave', () => zone.classList.remove('est-survolee'));
       zone.addEventListener('drop', e => {
         e.preventDefault();
-        zone.classList.remove('dragover');
+        zone.classList.remove('est-survolee');
         const file = e.dataTransfer.files[0];
         if (file) uploadMedia(kind, file);
       });
     });
 
+    function etatZone(kind, texte, etat) {
+      const el = $(`dropzone-${kind}-etat`);
+      el.dataset.etat = etat || '';
+      el.textContent = texte;
+    }
+
     async function uploadMedia(kind, file) {
       if (!file) return;
       const formData = new FormData();
       formData.append('file', file);
+      etatZone(kind, `Envoi de « ${file.name} »…`, '');
       try {
         const res = await fetch(`/api/adventures/${roleplaysId}/media/${kind}`, { method: 'POST', body: formData });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok) { showToast(data.error || 'Erreur lors de l\'upload', 'error'); return; }
-        showToast('Média ajouté !', 'success');
+        if (!res.ok) {
+          etatZone(kind, `Échec de l'envoi de « ${file.name} » : ${data.error || 'erreur du serveur'}.`, 'erreur');
+          showToast(data.error || 'Erreur lors de l\'upload', 'error');
+          return;
+        }
+        etatZone(kind, `« ${file.name} » ajouté.`, '');
+        showToast('Média ajouté.', 'success');
         await loadMedia();
       } catch {
+        etatZone(kind, `Échec de l'envoi de « ${file.name} » : le serveur ne répond pas.`, 'erreur');
         showToast('Impossible de contacter le serveur.', 'error');
+      } finally {
+        $(`input-${kind}`).value = '';
       }
     }
 
     async function loadMedia() {
-      const res = await fetch(`/api/adventures/${roleplaysId}/media`);
-      if (!res.ok) return;
+      let res;
+      try { res = await fetch(`/api/adventures/${roleplaysId}/media`); } catch { res = null; }
+      if (!res || !res.ok) {
+        erreurListe($('media-grid-map'), 'les cartes', loadMedia);
+        $('media-grid-music').innerHTML = '';
+        $('media-grid-sprite').innerHTML = '';
+        return;
+      }
       mediaList = await res.json();
       renderMedia();
     }
@@ -1021,43 +1419,162 @@
       const music = mediaList.filter(m => m.kind === 'music');
       const sprites = mediaList.filter(m => m.kind === 'sprite');
 
-      document.getElementById('media-grid-map').innerHTML = maps.length
-        ? maps.map(renderMediaTile).join('')
-        : '<p class="text-muted text-sm">Aucune carte pour l\'instant.</p>';
+      preserverFocus(() => {
+        $('media-grid-map').innerHTML = maps.length
+          ? maps.map(renderMediaTile).join('')
+          : '<li class="liste-vide">Aucune carte pour l\'instant.</li>';
 
-      document.getElementById('media-grid-music').innerHTML = music.length
-        ? music.map(renderMediaTile).join('')
-        : '<p class="text-muted text-sm">Aucune musique pour l\'instant.</p>';
+        $('media-grid-music').innerHTML = music.length
+          ? music.map(renderMediaTile).join('')
+          : '<li class="liste-vide">Aucune musique pour l\'instant.</li>';
 
-      document.getElementById('media-grid-sprite').innerHTML = sprites.length
-        ? sprites.map(renderMediaTile).join('')
-        : '<p class="text-muted text-sm">Aucun sprite pour l\'instant.</p>';
+        $('media-grid-sprite').innerHTML = sprites.length
+          ? sprites.map(renderMediaTile).join('')
+          : '<li class="liste-vide">Aucun décor pour l\'instant.</li>';
+      }, () => $('dropzone-map').querySelector('button'));
+    }
+
+    function boutonSupprimerMedia(m) {
+      return `<button type="button" class="bouton bouton--danger bouton--petit" data-focus-id="media-supprimer-${m.id}" aria-label="Supprimer ${esc(m.originalName)}…" onclick="deleteMedia('${m.id}')">${ic('supprimer')}Supprimer…</button>`;
     }
 
     function renderMediaTile(m) {
       const fileUrl = `/api/adventures/${roleplaysId}/media/${m.id}/file`;
-      const preview = (m.kind === 'map' || m.kind === 'sprite')
-        ? `<img class="media-tile-thumb" src="${fileUrl}" alt="${esc(m.originalName)}">`
-        : `<div class="media-tile-icon">🎵</div>`;
+      const taille = `${(m.size / 1024).toFixed(0)} Ko`;
+      if (m.kind === 'music') {
+        return `
+          <li class="ligne-editeur">
+            <span class="ligne-editeur__texte">
+              <span class="ligne-editeur__nom" title="${esc(m.originalName)}">${esc(m.originalName)}</span>
+              <span class="ligne-editeur__meta chiffres">${taille}</span>
+            </span>
+            <audio controls preload="none" src="${fileUrl}" aria-label="Écouter ${esc(m.originalName)}"></audio>
+            <span class="ligne-editeur__actions">${boutonSupprimerMedia(m)}</span>
+          </li>`;
+      }
       return `
-        <div class="media-tile">
-          ${preview}
-          <div class="media-tile-name" title="${esc(m.originalName)}">${esc(m.originalName)}</div>
-          <div class="media-tile-meta">${(m.size / 1024).toFixed(0)} Ko</div>
-          <div class="media-tile-actions">
-            <button class="btn btn-danger btn-sm" onclick="deleteMedia('${m.id}')">🗑 Supprimer</button>
-          </div>
-        </div>
-      `;
+        <li class="vignette${m.kind === 'sprite' ? ' vignette--decor' : ''}">
+          <img class="vignette__image" src="${fileUrl}" alt="" loading="lazy">
+          <span class="vignette__nom" title="${esc(m.originalName)}">${esc(m.originalName)}</span>
+          <span class="vignette__pied"><span class="chiffres">${taille}</span>${boutonSupprimerMedia(m)}</span>
+        </li>`;
     }
 
-    async function deleteMedia(id) {
-      if (!confirm('Supprimer ce média ?')) return;
-      const res = await fetch(`/api/adventures/${roleplaysId}/media/${id}`, { method: 'DELETE' });
-      if (!res.ok) { showToast('Erreur lors de la suppression', 'error'); return; }
-      showToast('Média supprimé', 'success');
-      await loadMedia();
+    function deleteMedia(id) {
+      const m = mediaList.find(x => x.id === id);
+      demanderConfirmation({
+        titre: `Supprimer ${m ? `« ${m.originalName} »` : 'ce média'} ?`,
+        texte: 'Le fichier est supprimé de la médiathèque. Cette action est définitive.',
+        action: 'Supprimer le média',
+        echec: `${m ? `« ${m.originalName} »` : 'Le média'} n'a pas été supprimé`,
+        envoi: async () => {
+          let res;
+          try { res = await fetch(`/api/adventures/${roleplaysId}/media/${id}`, { method: 'DELETE' }); } catch { res = null; }
+          return !!res && res.ok;
+        },
+        apres: async () => {
+          showToast('Média supprimé.', 'success');
+          await loadMedia();
+        }
+      });
     }
+
+    // ─── G6 : modales (piège de focus, Échap, retour du focus) ────
+    const modaleRetour = new Map();
+    function elementsFocalisables(racine) {
+      return [...racine.querySelectorAll('button, a[href], input, select, textarea, audio[controls], summary, [tabindex]:not([tabindex="-1"])')].filter(el => !el.disabled && !el.closest('[hidden]') && !el.closest('details:not([open]) > :not(summary)') && el.getClientRects().length);
+    }
+
+    // mi9 : comme le voile, Échap ne ferme pas une fiche modifiée (la saisie n'est jamais perdue d'une
+    // touche) ; il le dit dans le statut de la fiche. « Annuler » et « Fermer sans enregistrer » ferment.
+    const instantanes = new Map();
+    function etatFormulaire(overlay) {
+      const champs = [...overlay.querySelectorAll('input:not([type="checkbox"]):not([type="search"]):not([type="file"]), select, textarea')].map(el => el.value);
+      champs.push(...[...overlay.querySelectorAll('input[type="checkbox"]')].map(el => el.checked));
+      if (overlay.id === 'npc-modal') champs.push(selectedNpcTokenFile?.name || '');
+      if (overlay.id === 'chapter-modal') champs.push([...chapterNpcSelected].sort().join(), [...chapterMediaSelected].sort().join());
+      return JSON.stringify(champs);
+    }
+    function ficheModifiee(overlay) { return instantanes.has(overlay) && instantanes.get(overlay) !== etatFormulaire(overlay); }
+    const MESSAGE_ECHAP = 'Modifications non enregistrées : Échap ne ferme pas la fiche. Enregistrez, ou choisissez « Annuler » pour les abandonner.';
+    // Mo4 : la page derrière une modale est inerte (lecteur d'écran compris) ; les régions d'annonce sont dehors.
+    function majInerte() { $('page-editeur').inert = !!document.querySelector('.modal-overlay.open'); }
+    function ouvrirModale(overlay, focusInitial) {
+      if (!overlay.classList.contains('open')) modaleRetour.set(overlay, document.activeElement);
+      overlay.classList.add('open');
+      majInerte();
+      if (overlay.id !== 'confirm-modal') instantanes.set(overlay, etatFormulaire(overlay));
+      overlay.querySelector('.modale__corps').scrollTop = 0;
+      (focusInitial || elementsFocalisables(overlay)[0])?.focus();
+    }
+    function fermerModale(overlay) {
+      overlay.classList.remove('open');
+      instantanes.delete(overlay);
+      majInerte();
+      const retour = modaleRetour.get(overlay);
+      modaleRetour.delete(overlay);
+      if (retour && estVisible(retour)) { retour.focus(); return; }
+      // Élément d'origine redessiné entre-temps : retrouvé par sa clé
+      const cle = cleFocus(retour);
+      const cible = cle && (document.querySelector(`[data-focus-id="${CSS.escape(cle)}"]`) || document.getElementById(cle));
+      if (estVisible(cible)) cible.focus();
+    }
+    document.querySelectorAll('.modal-overlay').forEach(overlay => {
+      overlay.addEventListener('keydown', (e) => {
+        if (e.key !== 'Tab') return;
+        const els = elementsFocalisables(overlay);
+        if (!els.length) return;
+        const premier = els[0], dernier = els[els.length - 1];
+        if (e.shiftKey && document.activeElement === premier) { e.preventDefault(); dernier.focus(); }
+        else if (!e.shiftKey && document.activeElement === dernier) { e.preventDefault(); premier.focus(); }
+      });
+    });
+    // Un clic sur le voile ferme seulement la confirmation (un formulaire ne se perd pas d'un clic à côté)
+    $('confirm-modal').addEventListener('click', (e) => { if (e.target === e.currentTarget) fermerModale(e.currentTarget); });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      const modales = [...document.querySelectorAll('.modal-overlay.open')];
+      const haut = modales[modales.length - 1];
+      if (!haut || haut.dataset.envoi === 'true') return;
+      e.preventDefault();
+      if (ficheModifiee(haut)) { statutModale(haut.querySelector('.modale__statut').id, MESSAGE_ECHAP, ''); return; }
+      fermerModale(haut);
+    });
+
+    // Suppression : la requête part modale ouverte. Succès : la modale se ferme, puis la liste est
+    // rechargée. Échec : la modale reste ouverte avec un message durable et annoncé (Mo6), le bouton
+    // de l'action sert à réessayer. envoi() renvoie vrai si le serveur a accepté.
+    let confirmationEnCours = null;
+    function demanderConfirmation({ titre, texte, action, envoi, apres, echec }) {
+      $('confirm-titre').textContent = titre;
+      $('confirm-texte').textContent = texte;
+      $('confirm-action').textContent = action;
+      erreurConfirmation(null);
+      confirmationEnCours = { action, envoi, apres, echec };
+      ouvrirModale($('confirm-modal'), $('confirm-annuler'));
+    }
+    function erreurConfirmation(texte) {
+      const zone = $('confirm-erreur');
+      const dialogue = $('confirm-modal').querySelector('[role="dialog"]');
+      if (!texte) { zone.textContent = ''; dialogue.setAttribute('aria-describedby', 'confirm-texte'); return; }
+      zone.innerHTML = `<p class="champ-erreur">${ic('attention', 'icone icone--petite')}<span></span></p>`;
+      zone.querySelector('span').textContent = texte;
+      dialogue.setAttribute('aria-describedby', 'confirm-texte confirm-erreur');
+    }
+    $('confirm-action').addEventListener('click', async () => {
+      const overlay = $('confirm-modal');
+      const c = confirmationEnCours;
+      if (!c || overlay.dataset.envoi === 'true') return;
+      const bouton = $('confirm-action');
+      erreurConfirmation(null);
+      etatEnvoiModale(overlay, bouton, true, 'Suppression…');
+      const ok = await c.envoi();
+      etatEnvoiModale(overlay, bouton, false, c.action);
+      if (!ok) { erreurConfirmation(`${c.echec} : le serveur a refusé ou ne répond pas. Réessayez.`); bouton.focus(); return; }
+      confirmationEnCours = null;
+      fermerModale(overlay);
+      await c.apres();
+    });
 
     // ─── Utils ───────────────────────────────────────
     function slugify(str) {
@@ -1066,15 +1583,42 @@
     function esc(s) {
       return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     }
+    // G7 : avis jamais cliquables. Régions permanentes : #toast-container (information),
+    // #avis-alerte (erreurs) ; l'avis visible d'une erreur est masqué aux lecteurs d'écran
+    // pour qu'elle ne soit lue qu'une fois.
     function showToast(msg, type = 'info') {
-      const c = document.getElementById('toast-container');
+      const c = $('toast-container');
       const t = document.createElement('div');
-      t.className = `toast ${type}`;
-      t.textContent = msg;
+      const erreur = type === 'error';
+      t.className = `avis${erreur ? ' avis--erreur' : ''}`;
+      if (erreur) t.setAttribute('aria-hidden', 'true');
+      t.innerHTML = `${ic(erreur ? 'attention' : (type === 'success' ? 'valide' : 'info'))}<span></span>`;
       c.appendChild(t);
-      setTimeout(() => t.remove(), 3200);
+      placerAvis(c);
+      const alerte = $('avis-alerte');
+      setTimeout(() => {
+        t.querySelector('span').textContent = msg;
+        placerAvis(c);
+        if (erreur) alerte.textContent = msg;
+      }, 60);
+      setTimeout(() => { t.remove(); if (erreur && alerte.textContent === msg) alerte.textContent = ''; }, 3260);
     }
 
+    // G7 : un avis ne passe jamais devant la commande qui a le focus (WCAG 2.4.11). Si un avis
+    // visible touche l'élément focalisé, la pile passe au bord opposé de la fenêtre (.est-inverse).
+    // --hauteur-avis : hauteur de la pile, réservée au défilement sous 1024 px (composants.css).
+    function placerAvis(c) {
+      c.classList.remove('est-inverse');
+      const avis = [...c.children].filter(a => a.getClientRects().length);
+      if (!avis.length) return;
+      document.documentElement.style.setProperty('--hauteur-avis', `${Math.ceil(c.getBoundingClientRect().height)}px`);
+      const f = document.activeElement;
+      if (!f || f === document.body) return;
+      const b = f.getBoundingClientRect();
+      const touche = avis.some(a => { const r = a.getBoundingClientRect(); return r.left < b.right && b.left < r.right && r.top < b.bottom && b.top < r.bottom; });
+      c.classList.toggle('est-inverse', touche);
+    }
+    document.addEventListener('focusin', () => document.querySelectorAll('.avis-pile').forEach(placerAvis));
   </script>
 </body>
 </html>

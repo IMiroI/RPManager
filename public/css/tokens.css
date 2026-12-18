@@ -1,0 +1,174 @@
+/* =====================================================================
+   tokens.css — RPManager, direction « Étain »
+   Seule source des valeurs visuelles. Contrat et raisons : DESIGN.md.
+   Ce fichier ne contient que des @font-face et des propriétés
+   personnalisées : le charger dans une page existante ne change rien
+   à son rendu. Les composants vivent dans composants.css.
+   ===================================================================== */
+
+/* ---------- Polices (servies localement, licence : ../fonts/OFL.txt) ---------- */
+@font-face {
+  font-family: 'Alegreya Sans';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../fonts/alegreya-sans-400.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Alegreya Sans';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('../fonts/alegreya-sans-500.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Alegreya Sans';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('../fonts/alegreya-sans-700.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Alegreya';
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url('../fonts/alegreya-variable.woff2') format('woff2');
+}
+
+:root {
+  /* ---------- Surfaces : l'étain, du plus creux au plus saillant ----------
+     Une seule teinte (gris chaud, h ≈ 100° en OKLCH), seule la clarté varie. */
+  --etain-creux:    #161615; /* champs de saisie : on y verse du contenu */
+  --etain-fond:     #1c1c1b; /* fond de page, scène sous la carte */
+  --etain-plateau:  #232321; /* colonnes, en-tête, rail, tiroirs */
+  --etain-releve:   #2c2b29; /* fiche, ligne active, couches flottantes */
+  --etain-saillie:  #353431; /* survol ou option active DANS une couche flottante */
+  --etain-poli:     #c9c5bb; /* métal frotté : interrupteur actif, action principale sans campagne */
+
+  /* Filets : définissent un bord sans se faire voir */
+  --filet:       rgba(255, 255, 255, 0.08); /* séparations */
+  --filet-fort:  rgba(255, 255, 255, 0.16); /* contour des boutons, bord d'un panneau posé sur la carte */
+  --bord-champ:  #7a776f;                   /* contour des champs et des interrupteurs : 3,16:1 sur relevé, 3,52:1 sur plateau (WCAG 1.4.11) */
+
+  /* Survol et appui : voiles blancs, valables sur toutes les surfaces */
+  --voile-survol: rgba(255, 255, 255, 0.06);
+  --voile-appui:  rgba(255, 255, 255, 0.10);
+
+  /* ---------- Texte ---------- */
+  --texte:         #eceae4; /* principal : 13,09:1 sur plateau */
+  --texte-2:       #bcb8ae; /* secondaire : 7,95:1 sur plateau, 6,29:1 sur saillie */
+  --texte-3:       #9a968c; /* discret : 5,33:1 sur plateau, 4,79:1 sur relevé. Interdit sur saillie et sur la hachure */
+  --texte-inerte:  #6f6c65; /* commande désactivée seulement (exemptée par WCAG 1.4.3) */
+  --encre-claire:  #141413; /* texte posé sur une surface claire (campagne, étain poli) */
+
+  /* ---------- Couleur de la campagne ----------
+     --theme est posée par le JS (champ themeColor de l'aventure).
+     On ne l'emploie JAMAIS brute : voir le bloc @supports plus bas.
+     Repli (navigateur ancien ou page sans campagne) : l'étain poli. */
+  --campagne-source: var(--theme, var(--etain-poli));
+  --campagne:        var(--etain-poli);
+  --campagne-survol: #d8d4cb;
+  --campagne-appui:  #bcb8ae;
+
+  /* ---------- Sens ---------- */
+  --reussite: #72d394; /* réussite critique (1d100 ≤ 5), point « connecté » */
+  --echec:    #f2806f; /* échec critique (1d100 ≥ 95), erreur, action dangereuse — en texte ou en contour, jamais en aplat */
+  --en-ligne: var(--reussite);
+
+  /* ---------- Hachure « aucun joueur ne voit ceci » (un seul sens, voir DESIGN.md) ---------- */
+  --hachure: repeating-linear-gradient(135deg, rgba(236, 234, 228, 0.06) 0 2px, transparent 2px 7px);
+  --hachure-forte: repeating-linear-gradient(135deg, rgba(236, 234, 228, 0.22) 0 2px, transparent 2px 7px);
+
+  /* ---------- Jetons des personnages : leur peinture ----------
+     Chaque élément reçoit --peinture (tokenColor) en style en ligne. */
+  --anneau-sombre: #111110;
+  --anneau-clair:  rgba(255, 255, 255, 0.55);
+
+  /* ---------- Focus ---------- */
+  --focus:          var(--texte);
+  --focus-epaisseur: 2px;
+  --focus-ecart:     2px;
+
+  /* ---------- Typographie ---------- */
+  --police-interface: 'Alegreya Sans', 'Segoe UI', system-ui, sans-serif;
+  --police-noms:      'Alegreya', Georgia, 'Times New Roman', serif;
+
+  /* Six tailles, rapport ≈ 1,2 à partir de 14 px */
+  --taille-legende:    12px; /* libellés du rail, en-têtes de colonnes, étiquettes, raccourcis */
+  --taille-corps:      14px; /* tout le texte courant et les commandes */
+  --taille-bloc:       16px; /* titres de bloc (Initiative, Journal), valeur d'un dé */
+  --taille-aventure:   19px; /* nom de l'aventure dans l'en-tête, titre de modale */
+  --taille-fiche:      22px; /* nom dans la fiche, titre d'état d'erreur */
+  --taille-page:       28px; /* titre de page hors séance (accueil, éditeurs) */
+
+  --interligne-serre: 1.2;  /* noms et titres */
+  --interligne:       1.45; /* texte courant */
+
+  --graisse-normale: 400;
+  --graisse-moyenne: 500;
+  --graisse-forte:   700;
+
+  /* ---------- Espacement : base 4 px ---------- */
+  --espace-serre:     4px;  /* icône et texte collés, étiquettes */
+  --espace-proche:    8px;  /* entre commandes d'une même rangée */
+  --espace-interne:   12px; /* marge intérieure d'un bloc dense */
+  --espace-bloc:      16px; /* marge intérieure d'un panneau */
+  --espace-section:   24px; /* entre deux sections */
+  --espace-zone:      32px; /* entre deux zones d'une page hors séance */
+
+  /* ---------- Rayons : trois ---------- */
+  --rayon-commande: 4px;   /* boutons, champs, étiquettes, lignes */
+  --rayon-panneau:  6px;   /* couches flottantes : barre du jeton, liste, avis, modale */
+  --rayon-rond:     999px; /* jetons, pastilles, interrupteur, puces de joueur */
+
+  /* ---------- Élévations : deux ----------
+     Posé : aucune ombre, la clarté de la surface suffit.
+     Flottant : au-dessus de la carte ou d'un autre panneau. */
+  --elevation-posee:     none;
+  --elevation-flottante: 0 0 0 1px rgba(255, 255, 255, 0.10), 0 12px 32px rgba(0, 0, 0, 0.55);
+
+  /* ---------- Mouvement ---------- */
+  --duree-reflexe:  120ms; /* survol, appui */
+  --duree-panneau:  200ms; /* tiroir, fiche, liste, avis, modale */
+  --courbe-sortie:  cubic-bezier(0.23, 1, 0.32, 1);
+
+  /* ---------- Mesures de structure (03-structure.md) ---------- */
+  --hauteur-commande:        32px;
+  --hauteur-commande-petite: 28px;
+  --hauteur-ligne:           32px;
+  --hauteur-entete:          44px;
+  --hauteur-table:           40px;
+  --largeur-coulisses:       64px;
+  --largeur-tiroir:          300px;
+  --largeur-colonne:         320px; /* colonne initiative + journal, et fiche */
+  --taille-icone:            18px;
+
+  /* Barres de défilement discrètes */
+  --barre-defilement: #4a4945;
+}
+
+@media (min-width: 1440px) {
+  :root { --largeur-colonne: 340px; }
+}
+
+/* ---------- Couleur de campagne normalisée ----------
+   Règle (DESIGN.md, « Couleur de campagne ») : on garde la teinte choisie
+   par le MJ, on borne sa clarté (OKLCH 0,72 à 0,86) et sa saturation
+   (chroma ≤ 0,13). Conséquences garanties, quelle que soit la couleur :
+   - texte --encre-claire sur --campagne : ≥ 6,9:1 ;
+   - --campagne sur plateau ou relevé : ≥ 5,3:1 ;
+   - jamais de vert acide ni de couleur fluo (saturation plafonnée) ;
+   - une couleur presque grise (chroma < 0,02) devient un gris neutre : Chromium
+     déclare sa teinte « none » (0°) et la teintait de rose.
+   .campagne-locale : à ajouter sur tout élément qui redéfinit --theme
+   pour lui-même (ex. une ligne d'aventure de l'accueil). */
+@supports (color: oklch(from red l c h)) {
+  :root,
+  .campagne-locale {
+    --campagne-source: var(--theme, var(--etain-poli));
+    --campagne:        oklch(from var(--campagne-source) clamp(0.72, l, 0.86) calc(min(c, 0.13) * clamp(0, (c - 0.02) * 1000, 1)) h);
+    --campagne-survol: oklch(from var(--campagne-source) clamp(0.77, calc(l + 0.05), 0.90) calc(min(c, 0.13) * clamp(0, (c - 0.02) * 1000, 1)) h);
+    --campagne-appui:  oklch(from var(--campagne-source) clamp(0.70, calc(l - 0.03), 0.83) calc(min(c, 0.13) * clamp(0, (c - 0.02) * 1000, 1)) h);
+  }
+}

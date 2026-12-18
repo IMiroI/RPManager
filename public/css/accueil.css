@@ -1,0 +1,243 @@
+/* =====================================================================
+   accueil.css — pages d'entrée (lot 3) : tableau de bord (index.html),
+   connexion (login.html), mentions légales (legal.html).
+   Charger après tokens.css et composants.css. Valeurs : tokens seulement ;
+   les mesures propres à ces pages (liste 880 px, carte de connexion 400 px,
+   colonne de lecture 70 caractères) sont documentées dans DESIGN.md.
+   ===================================================================== */
+
+body.corps-accueil { color-scheme: dark; }
+
+/* Page : en-tête G13, contenu, pied ; le pied reste en bas d'une page courte */
+.page-app { display: flex; flex-direction: column; min-height: 100vh; }
+.page-app > main { flex: 1; }
+
+/* ---------- En-tête G13 : les deux vues du tableau de bord ---------- */
+.accueil-nav { display: flex; flex-wrap: wrap; gap: var(--espace-serre); }
+.accueil-nav__lien {
+  display: inline-flex;
+  align-items: center;
+  height: var(--hauteur-commande);
+  padding: 0 var(--espace-interne);
+  border: 0;
+  border-radius: var(--rayon-commande);
+  background: transparent;
+  color: var(--texte-2);
+  font-weight: var(--graisse-moyenne);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--duree-reflexe) var(--courbe-sortie);
+}
+.accueil-nav__lien:hover { background: var(--voile-survol); color: var(--texte); }
+.accueil-nav__lien[aria-current="true"] { background: var(--etain-releve); color: var(--texte); font-weight: var(--graisse-forte); }
+
+/* ---------- Contenu du tableau de bord ---------- */
+.accueil {
+  width: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+  padding: var(--espace-zone) var(--espace-bloc);
+}
+.accueil__tete {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--espace-interne) var(--espace-bloc);
+  margin-bottom: var(--espace-section);
+}
+.accueil__tete .titre-page:focus { outline: none; }
+.accueil__aide { margin-top: var(--espace-serre); color: var(--texte-2); }
+.accueil__compte { color: var(--texte-2); font-weight: var(--graisse-moyenne); }
+
+/* Parties OneShot lancées depuis cette page (en mémoire de la page) */
+.parties-en-cours {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espace-proche) var(--espace-bloc);
+  margin-bottom: var(--espace-section);
+  padding: var(--espace-interne) var(--espace-bloc);
+  border: 1px solid var(--filet-fort);
+  border-radius: var(--rayon-commande);
+  background: var(--etain-plateau);
+}
+.parties-en-cours__titre { display: flex; align-items: center; gap: var(--espace-proche); font-size: var(--taille-corps); font-weight: var(--graisse-forte); }
+.parties-en-cours__liste { display: flex; flex-wrap: wrap; gap: var(--espace-proche); list-style: none; }
+.parties-en-cours__liste .bouton { max-width: 100%; }
+.parties-en-cours__nom { overflow: hidden; text-overflow: ellipsis; }
+.code-partie { font-weight: var(--graisse-forte); font-variant-numeric: lining-nums tabular-nums; }
+
+/* ---------- Liste à lignes des roleplays et des personnages ---------- */
+.liste-rp { list-style: none; border-bottom: 1px solid var(--filet); }
+.ligne-rp {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr);
+  column-gap: var(--espace-interne);
+  row-gap: var(--espace-proche);
+  padding: var(--espace-bloc) var(--espace-proche);
+  border-top: 1px solid var(--filet);
+}
+.ligne-rp--personnage { grid-template-columns: 32px minmax(0, 1fr); align-items: center; }
+.ligne-rp > :not(.marque-campagne, .ligne-rp__jeton) { grid-column: 2; }
+.ligne-rp > .marque-campagne { grid-column: 1; grid-row: 1; align-self: center; }
+.ligne-rp__tete { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espace-serre) var(--espace-proche); min-width: 0; }
+.ligne-rp__nom {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--police-noms);
+  font-size: var(--taille-aventure);
+  font-weight: var(--graisse-forte);
+  letter-spacing: -0.01em;
+  line-height: var(--interligne-serre);
+}
+.ligne-rp__meta { display: flex; flex-wrap: wrap; gap: var(--espace-serre) var(--espace-interne); color: var(--texte-2); }
+/* Description : passe à la ligne ; au-dessus de 640 px, limitée à 2 lignes (Mo1). En dessous (zoom 200 %
+   et plus), rien n'est coupé : le texte entier reste lisible sans pointeur. */
+.ligne-rp__desc { color: var(--texte-2); overflow-wrap: anywhere; }
+@media (min-width: 640.02px) {
+  .ligne-rp__desc { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+}
+.ligne-rp__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espace-proche); }
+.ligne-rp__supprimer { margin-left: auto; }
+.ligne-rp__jeton {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  overflow: hidden;
+  border-radius: var(--rayon-rond);
+  background: var(--etain-releve);
+  box-shadow: 0 0 0 2px var(--anneau-sombre), 0 0 0 3px var(--anneau-clair);
+  color: var(--texte);
+  font-weight: var(--graisse-forte);
+}
+.ligne-rp__jeton img { width: 100%; height: 100%; object-fit: cover; }
+.ligne-rp__aventure { display: flex; align-items: center; gap: var(--espace-proche); min-width: 0; color: var(--texte-2); }
+.ligne-rp__aventure > span:last-child { overflow-wrap: anywhere; }
+.ligne-rp--personnage .ligne-rp__actions { grid-column: 2; }
+.ligne-rp--personnage .ligne-rp__nom { font-size: var(--taille-bloc); }
+
+/* États de la liste : chargement, vide, erreur */
+.liste-rp__etat { padding: var(--espace-bloc) var(--espace-proche); border-top: 1px solid var(--filet); }
+.liste-rp__etat.etat-vide { padding: var(--espace-section) var(--espace-proche); }
+.liste-rp__erreur { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espace-proche); color: var(--texte); }
+.liste-rp__erreur .icone { color: var(--echec); }
+
+/* ---------- Modales du tableau de bord ---------- */
+.choix-type { display: flex; flex-direction: column; gap: var(--espace-proche); list-style: none; }
+.choix-type__lien {
+  display: block;
+  padding: var(--espace-interne) var(--espace-bloc);
+  border: 1px solid var(--filet-fort);
+  border-radius: var(--rayon-commande);
+  color: var(--texte-2);
+  text-decoration: none;
+  transition: background-color var(--duree-reflexe) var(--courbe-sortie);
+}
+.choix-type__lien:hover { background: var(--voile-survol); border-color: var(--texte-3); }
+.choix-type__titre {
+  display: block;
+  margin-bottom: var(--espace-serre);
+  color: var(--texte);
+  font-family: var(--police-noms);
+  font-size: var(--taille-bloc);
+  font-weight: var(--graisse-forte);
+  line-height: var(--interligne-serre);
+}
+.modale__titre:focus { outline: none; }
+.partie { display: flex; flex-direction: column; gap: var(--espace-bloc); }
+.partie__code {
+  color: var(--texte);
+  font-size: var(--taille-page);
+  font-weight: var(--graisse-forte);
+  line-height: var(--interligne-serre);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.partie__actions { display: flex; flex-wrap: wrap; gap: var(--espace-proche); }
+.message-erreur { display: flex; align-items: flex-start; gap: var(--espace-proche); color: var(--echec); }
+.message-erreur .icone { margin-top: 1px; }
+.confirmation__erreur:not(:empty) { margin-top: var(--espace-interne); }
+
+/* ---------- Pied de page ---------- */
+.pied-app {
+  padding: var(--espace-bloc);
+  border-top: 1px solid var(--filet);
+  text-align: center;
+}
+
+/* ---------- Connexion ---------- */
+.connexion {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: 100%;
+  max-width: 400px;
+  margin: 0 auto;
+  padding: var(--espace-zone) var(--espace-bloc);
+}
+.connexion__carte {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-bloc);
+  padding: var(--espace-section);
+  border: 1px solid var(--filet);
+  border-radius: var(--rayon-commande);
+  background: var(--etain-plateau);
+}
+.connexion__texte { color: var(--texte-2); }
+.connexion__erreur {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--espace-proche);
+  padding: var(--espace-proche) var(--espace-interne);
+  border: 1px solid var(--echec);
+  border-radius: var(--rayon-commande);
+  color: var(--echec);
+}
+.connexion__erreur .icone { margin-top: 1px; }
+.connexion__etape { display: flex; flex-direction: column; gap: var(--espace-interne); }
+.connexion__champs { display: flex; flex-direction: column; gap: var(--espace-interne); }
+
+/* ---------- Mentions légales : colonne de lecture ---------- */
+.document-legal {
+  width: 100%;
+  max-width: calc(25em + 2 * var(--espace-bloc)); /* environ 70 caractères mesurés par ligne (mi8) */
+  margin: 0 auto;
+  padding: var(--espace-zone) var(--espace-bloc);
+  font-size: var(--taille-bloc);
+}
+.document-legal section + section { margin-top: var(--espace-zone); padding-top: var(--espace-zone); border-top: 1px solid var(--filet); }
+.document-legal h3 {
+  margin: var(--espace-section) 0 var(--espace-proche);
+  font-family: var(--police-noms);
+  font-size: var(--taille-aventure);
+  font-weight: var(--graisse-forte);
+  line-height: var(--interligne-serre);
+}
+.document-legal p,
+.document-legal li { color: var(--texte-2); line-height: var(--interligne); }
+.document-legal p + p { margin-top: var(--espace-interne); }
+.document-legal ul { display: flex; flex-direction: column; gap: var(--espace-proche); margin: var(--espace-proche) 0 var(--espace-interne); padding-left: var(--espace-section); }
+.document-legal strong { color: var(--texte); font-weight: var(--graisse-forte); }
+.document-legal a { color: var(--texte); text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.document-legal a:hover { color: var(--texte-2); }
+.document-legal code { padding: 0 var(--espace-serre); border-radius: var(--rayon-commande); background: var(--etain-releve); color: var(--texte); font: inherit; }
+.document-legal__date { margin-top: var(--espace-serre); color: var(--texte-3); font-size: var(--taille-corps); }
+.document-legal__retour { margin-top: var(--espace-zone); }
+
+/* Étroit (zoom 200 % sur un portable) : rien ne déborde, les actions passent à la ligne */
+@media (max-width: 640px) {
+  .accueil, .connexion, .document-legal { padding-block: var(--espace-section); }
+  .ligne-rp { padding-inline: 0; }
+  .ligne-rp__supprimer { margin-left: 0; }
+  .connexion__carte { padding: var(--espace-bloc); }
+}
+.accueil__compte:empty { display: none; }
+
+/* Couleurs forcées : la vue courante garde un repère (son fond disparaît) */
+@media (forced-colors: active) {
+  .etain .accueil-nav__lien[aria-current="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
+}

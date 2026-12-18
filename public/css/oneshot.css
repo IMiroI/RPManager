@@ -1,0 +1,394 @@
+/* =====================================================================
+   oneshot.css — parties OneShot en direct (lot 4) : MJ (gm.html) et
+   joueur (player.html). Charger après tokens.css et composants.css.
+   Valeurs : tokens seulement. Mesures propres à ces pages (documentées
+   dans DESIGN.md) : contenu principal du MJ 880 px, flux du joueur 420 px
+   (rejoindre, attendre) et 720 px (choix des cartes), partie en jeu
+   1200 px en deux colonnes à partir de 1024 px, cartes de 200 px minimum.
+   ===================================================================== */
+
+body.corps-oneshot { color-scheme: dark; }
+
+.page-oneshot { display: flex; flex-direction: column; min-height: 100vh; }
+
+/* ---------- En-tête G1 : il passe à la ligne au lieu de déborder (zoom 200 %) ---------- */
+.page-oneshot .entete-seance {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: var(--hauteur-entete);
+  padding-block: var(--espace-serre);
+  row-gap: var(--espace-serre);
+  column-gap: var(--espace-bloc);
+}
+.page-oneshot .entete-seance__lieu { flex: 1 1 auto; min-width: 0; }
+.page-oneshot .entete-seance__aventure { max-width: min(420px, 100%); }
+.page-oneshot .entete-seance__droite { flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
+
+/* Code de la partie (D14) : lisible, chiffres alignés, pas de chasse fixe */
+.code-session { display: inline-flex; align-items: baseline; gap: var(--espace-proche); white-space: nowrap; }
+.code-session__libelle { color: var(--texte-2); font-size: var(--taille-legende); font-weight: var(--graisse-moyenne); }
+.code-session__valeur {
+  color: var(--texte);
+  font-size: var(--taille-aventure);
+  font-weight: var(--graisse-forte);
+  line-height: var(--interligne-serre);
+}
+.etape-partie { color: var(--texte); font-weight: var(--graisse-moyenne); white-space: nowrap; }
+.etape-partie:empty { display: none; }
+.entete-joueur { overflow: hidden; max-width: 220px; color: var(--texte-2); text-overflow: ellipsis; white-space: nowrap; }
+
+/* Titres qui reçoivent le focus par programme (repli après un rendu) : pas d'anneau (DESIGN.md § 9) */
+.page-oneshot :is(h1, h2, h3)[tabindex="-1"]:focus { outline: none; }
+
+/* États pleine page (chargement, erreur bloquante) */
+.oneshot-etat { flex: 1; display: grid; justify-items: center; align-content: start; padding: 12vh var(--espace-bloc) var(--espace-zone); }
+
+/* =====================================================================
+   MJ : atelier à deux zones (contenu | colonne permanente)
+   ===================================================================== */
+.atelier { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) var(--largeur-colonne); }
+.atelier__principal { min-width: 0; padding: var(--espace-section) var(--espace-zone) var(--espace-zone); }
+.atelier__principal > * { max-width: 880px; }
+.atelier__colonne {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--etain-plateau);
+  border-left: 1px solid var(--filet);
+}
+
+.bloc-oneshot + .bloc-oneshot { margin-top: var(--espace-section); padding-top: var(--espace-section); border-top: 1px solid var(--filet); }
+.bloc-oneshot__tete { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--espace-serre) var(--espace-proche); margin-bottom: var(--espace-proche); }
+.bloc-oneshot__titre {
+  font-family: var(--police-noms);
+  font-size: var(--taille-bloc);
+  font-weight: var(--graisse-forte);
+  line-height: var(--interligne-serre);
+}
+.bloc-oneshot__meta { color: var(--texte-3); font-size: var(--taille-legende); }
+.bloc-oneshot__aide { margin-bottom: var(--espace-interne); color: var(--texte-2); }
+
+.partie-consigne { min-height: calc(var(--taille-corps) * var(--interligne)); margin-bottom: var(--espace-interne); color: var(--texte-2); }
+.partie-commandes { display: flex; flex-wrap: wrap; gap: var(--espace-proche); }
+.partie-commandes__danger { margin-left: auto; }
+
+/* Pool commun (lecture seule côté MJ) */
+.pool { display: flex; flex-wrap: wrap; gap: var(--espace-proche); list-style: none; }
+.pool__carte {
+  display: flex;
+  align-items: center;
+  gap: var(--espace-proche);
+  min-width: 0;
+  padding: var(--espace-serre) var(--espace-interne) var(--espace-serre) var(--espace-serre);
+  border: 1px solid var(--filet);
+  border-radius: var(--rayon-commande);
+}
+.pool__texte { display: flex; flex-direction: column; min-width: 0; }
+.pool__nom { font-weight: var(--graisse-moyenne); overflow-wrap: anywhere; }
+.pool__titre { color: var(--texte-2); font-size: var(--taille-legende); }
+
+/* Joueurs : une ligne par joueur, séparées par un filet (pas de cartes) */
+.joueurs { list-style: none; }
+#players-list > .etat-vide { padding: var(--espace-proche) 0 0; }
+.joueur { display: flex; flex-direction: column; gap: var(--espace-interne); padding: var(--espace-bloc) 0; border-top: 1px solid var(--filet); }
+.joueur:first-child { border-top: 0; padding-top: var(--espace-proche); }
+.joueur__tete { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espace-serre) var(--espace-interne); }
+.joueur__nom {
+  min-width: 0;
+  font-family: var(--police-noms);
+  font-size: var(--taille-bloc);
+  font-weight: var(--graisse-forte);
+  line-height: var(--interligne-serre);
+  overflow-wrap: anywhere;
+}
+.joueur__connexion { display: inline-flex; align-items: center; gap: var(--espace-serre); color: var(--texte-2); font-size: var(--taille-legende); }
+.joueur__etat { color: var(--texte); font-weight: var(--graisse-moyenne); }
+.joueur__actions { display: flex; flex-wrap: wrap; gap: var(--espace-proche); margin-left: auto; }
+.joueur__actions .compteur { margin-left: var(--espace-serre); }
+.joueur.est-hors-ligne .joueur__nom { color: var(--texte-2); }
+
+.joueur__perso { display: flex; align-items: center; gap: var(--espace-interne); }
+.joueur__perso-texte { display: flex; flex-direction: column; min-width: 0; }
+.joueur__perso-nom { font-family: var(--police-noms); font-size: var(--taille-bloc); font-weight: var(--graisse-forte); line-height: var(--interligne-serre); overflow-wrap: anywhere; }
+.joueur__perso-titre { color: var(--texte-2); }
+.joueur__sans-perso { color: var(--texte-2); }
+.joueur__soustitre {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espace-serre) var(--espace-proche);
+  margin-bottom: var(--espace-serre);
+  color: var(--texte-2);
+  font-size: var(--taille-legende);
+  font-weight: var(--graisse-moyenne);
+}
+/* Compétences cachées non révélées : hachure « aucun joueur ne voit ceci » (G11) */
+.joueur__cachees { padding: var(--espace-proche) var(--espace-interne); border-radius: var(--rayon-commande); }
+.joueur__note { color: var(--texte-2); overflow-wrap: anywhere; }
+.joueur__note-libelle { color: var(--texte); font-weight: var(--graisse-moyenne); }
+
+.etiquettes { display: flex; flex-wrap: wrap; gap: var(--espace-serre); list-style: none; }
+.etiquettes .etiquette { height: auto; min-height: 20px; padding-block: 2px; white-space: normal; }
+.competences-cachees { display: flex; flex-direction: column; gap: var(--espace-serre); list-style: none; }
+.competence-cachee { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espace-serre) var(--espace-proche); min-height: var(--hauteur-commande-petite); }
+.competence-cachee__nom { color: var(--texte); font-weight: var(--graisse-moyenne); overflow-wrap: anywhere; }
+/* Nom, puis description sous le nom (Mo4 : plus de bulle au survol) */
+.competence-cachee__texte { display: flex; flex: 1 1 12rem; flex-direction: column; min-width: 0; }
+.competence__desc { color: var(--texte-2); overflow-wrap: anywhere; }
+.competence-cachee.est-revelee .competence-cachee__nom { color: var(--texte-2); font-weight: var(--graisse-normale); }
+
+.apercu-messages { list-style: none; }
+.apercu-messages li { overflow: hidden; color: var(--texte-2); text-overflow: ellipsis; white-space: nowrap; }
+.apercu-messages__auteur { color: var(--texte); font-weight: var(--graisse-moyenne); }
+
+/* Colonne permanente : lien, lancers de dés, scénario */
+.colonne-oneshot__bloc { display: flex; flex-direction: column; gap: var(--espace-proche); padding: var(--espace-interne) var(--espace-bloc) var(--espace-bloc); border-bottom: 1px solid var(--filet); }
+.colonne-oneshot__titre {
+  font-family: var(--police-noms);
+  font-size: var(--taille-bloc);
+  font-weight: var(--graisse-forte);
+  line-height: var(--interligne-serre);
+}
+.colonne-oneshot__vide { color: var(--texte-2); }
+.colonne-oneshot__bloc--des .journal-des-zone { max-height: 45vh; overflow: auto; }
+.journal-des-zone:focus-visible { outline-offset: -2px; }
+.colonne-oneshot__bloc .entree { padding-inline: 0; }
+
+/* Journal des dés (MJ et joueur) : entrées du journal commun (.entree, .des) */
+.journal-des { list-style: none; }
+.des__detail { color: var(--texte-2); font-size: var(--taille-legende); }
+.entree--sans-pastille { grid-template-columns: minmax(0, 1fr); }
+.entree--sans-pastille .entree__contenu { grid-column: 1; }
+
+/* Étapes du scénario : « en cours » = trait de campagne (DESIGN.md § 3.2, 3) */
+.etapes-partie { list-style: none; margin-inline: calc(-1 * var(--espace-proche)); }
+.etape-ligne {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--espace-proche);
+  width: 100%;
+  min-height: var(--hauteur-ligne);
+  padding: var(--espace-serre) var(--espace-proche);
+  border: 0;
+  border-radius: var(--rayon-commande);
+  background: transparent;
+  color: var(--texte);
+  text-align: left;
+  cursor: pointer;
+}
+.etape-ligne:hover { background: var(--voile-survol); }
+.etape-ligne[aria-current="step"] { background: var(--etain-releve); }
+.etape-ligne[aria-current="step"]::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--campagne);
+}
+.etape-ligne[aria-current="step"] .etape-ligne__titre { font-weight: var(--graisse-forte); }
+.etape-ligne__num { min-width: 16px; color: var(--texte-3); text-align: right; }
+.etape-ligne[aria-current="step"] .etape-ligne__num { color: var(--texte-2); }
+.etape-ligne__titre { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.etape-ligne.est-validee .etape-ligne__titre { color: var(--texte-2); text-decoration: line-through; text-decoration-thickness: 1px; }
+
+/* Modales du MJ */
+.modale__surtitre { display: block; color: var(--texte-2); font: var(--graisse-moyenne) var(--taille-legende) / var(--interligne) var(--police-interface); }
+.modale__soustitre { display: block; color: var(--texte-2); font: var(--graisse-normale) var(--taille-corps) / var(--interligne) var(--police-interface); }
+.modale__tete > .fiche__portrait { margin-top: 2px; }
+.texte-etape { color: var(--texte); white-space: pre-wrap; overflow-wrap: anywhere; }
+.texte-etape--vide { color: var(--texte-2); }
+.modale__corps:focus-visible { outline-offset: -2px; }
+.section-modale + .section-modale { margin-top: var(--espace-section); }
+.sous-titre-oneshot {
+  margin-bottom: var(--espace-proche);
+  color: var(--texte);
+  font-family: var(--police-noms);
+  font-size: var(--taille-bloc);
+  font-weight: var(--graisse-forte);
+  line-height: var(--interligne-serre);
+}
+.stats-edition { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--espace-interne); }
+.stats-edition .libelle { margin-bottom: var(--espace-serre); }
+.ajout-objet { margin-top: var(--espace-interne); }
+.ajout-objet__ligne { display: flex; gap: var(--espace-proche); }
+.ajout-objet__ligne .champ { flex: 1; min-width: 0; }
+.inventaire-edition { display: flex; flex-direction: column; gap: var(--espace-serre); list-style: none; }
+.inventaire-edition__ligne { display: flex; align-items: center; gap: var(--espace-serre); }
+.inventaire-vide { color: var(--texte-2); }
+.modale__pied--saisie { flex-direction: column; align-items: stretch; gap: var(--espace-serre); }
+.modale__pied--saisie .libelle { margin: 0; }
+
+/* Fil de messages privés (MJ dans la modale, joueur dans sa colonne) */
+.fil-messages { min-height: 160px; }
+.fil-messages:focus-visible { outline-offset: -2px; }
+.fil-messages__liste { list-style: none; }
+.fil-messages__vide { padding: var(--espace-interne) 0; color: var(--texte-2); }
+.modale__corps.fil-messages { padding-inline: var(--espace-proche); }
+.modale__corps.fil-messages .fil-messages__vide { padding-inline: var(--espace-bloc); }
+
+/* =====================================================================
+   Joueur : flux centré (rejoindre, attendre, choisir), puis partie
+   ===================================================================== */
+.oneshot-ecrans { flex: 1; padding: var(--espace-zone) var(--espace-bloc); }
+.flux { width: 100%; max-width: 720px; margin: 0 auto; }
+.flux--etroit { max-width: 420px; margin-top: 8vh; }
+.flux__tete { margin-bottom: var(--espace-section); }
+.flux__texte { margin-top: var(--espace-proche); color: var(--texte-2); }
+#screen-lobby .chargement { margin-top: var(--espace-section); }
+
+/* Rejoindre (D13 : centré) */
+.rejoindre {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-bloc);
+  padding: var(--espace-section);
+  background: var(--etain-plateau);
+  border: 1px solid var(--filet);
+  border-radius: var(--rayon-commande);
+}
+.rejoindre__desc { color: var(--texte-2); }
+.rejoindre__code { display: flex; flex-direction: column; gap: var(--espace-serre); }
+.rejoindre__code-valeur {
+  color: var(--texte);
+  font-size: var(--taille-page);
+  font-weight: var(--graisse-forte);
+  line-height: var(--interligne-serre);
+}
+.rejoindre__formulaire { display: flex; flex-direction: column; }
+.rejoindre__formulaire .bouton { margin-top: var(--espace-bloc); }
+
+/* Cartes de personnage (le mécanique du OneShot : on retourne, on choisit) */
+.cartes { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--espace-bloc); list-style: none; }
+.carte-perso {
+  display: flex;
+  flex-direction: column;
+  gap: var(--espace-interne);
+  min-width: 0;
+  min-height: 200px;
+  padding: var(--espace-bloc);
+  background: var(--etain-plateau);
+  border: 1px solid var(--filet);
+  border-radius: var(--rayon-commande);
+}
+/* Dos de carte : un double filet, rien d'autre (pas de hachure : elle veut dire « MJ seul ») */
+.carte-perso--cachee { background: var(--etain-releve); box-shadow: inset 0 0 0 6px var(--etain-releve), inset 0 0 0 7px var(--filet-fort); }
+.carte-perso__dos {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  color: var(--texte-2);
+  font-family: var(--police-noms);
+  font-size: var(--taille-fiche);
+  font-weight: var(--graisse-forte);
+}
+.carte-perso.est-choisie { border-color: var(--texte-2); box-shadow: inset 0 0 0 1px var(--texte-2); }
+.carte-perso__tete { display: flex; align-items: center; gap: var(--espace-interne); }
+.carte-perso__identite { display: flex; flex-direction: column; min-width: 0; }
+.carte-perso__nom { font-family: var(--police-noms); font-size: var(--taille-bloc); font-weight: var(--graisse-forte); line-height: var(--interligne-serre); overflow-wrap: anywhere; }
+.carte-perso__titre { color: var(--texte-2); }
+.carte-perso__action { margin-top: auto; }
+
+.pool-joueur { margin-top: var(--espace-zone); padding-top: var(--espace-section); border-top: 1px solid var(--filet); }
+.pool-joueur .flux__texte { margin-bottom: var(--espace-bloc); }
+
+.barre-choix {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--espace-proche) var(--espace-bloc);
+  margin-top: var(--espace-section);
+  padding-top: var(--espace-bloc);
+  border-top: 1px solid var(--filet);
+}
+.barre-choix__statut { flex: 1 1 240px; color: var(--texte-2); }
+
+/* Partie en cours : deux colonnes dès 1024 px, cinq onglets en dessous (Q10) */
+.table-joueur { width: 100%; max-width: 1200px; margin: 0 auto; }
+.table-joueur .onglets { flex-wrap: wrap; margin-bottom: var(--espace-section); }
+.table-joueur .onglet { flex-shrink: 0; }
+.table-joueur__colonnes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 380px); gap: var(--espace-zone); align-items: start; }
+.table-joueur__perso,
+.table-joueur__mj { display: flex; flex-direction: column; gap: var(--espace-zone); min-width: 0; }
+.table-joueur__mj { padding-left: var(--espace-zone); border-left: 1px solid var(--filet); }
+
+.volet__perso { display: flex; align-items: center; gap: var(--espace-interne); margin-bottom: var(--espace-section); }
+.volet__identite { display: flex; flex-direction: column; min-width: 0; }
+.volet__nom { font-family: var(--police-noms); font-size: var(--taille-fiche); font-weight: var(--graisse-forte); letter-spacing: -0.01em; line-height: var(--interligne-serre); overflow-wrap: anywhere; }
+.volet__role { color: var(--texte-2); }
+.volet__tete { display: flex; align-items: center; gap: var(--espace-proche); margin: var(--espace-section) 0 var(--espace-proche); }
+.volet__tete:first-child { margin-top: 0; }
+.volet__titre {
+  font-family: var(--police-noms);
+  font-size: var(--taille-bloc);
+  font-weight: var(--graisse-forte);
+  line-height: var(--interligne-serre);
+}
+.volet__texte { max-width: 70ch; color: var(--texte-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.volet__vide { color: var(--texte-2); }
+
+.stats-lecture { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--espace-proche); margin: 0; }
+.stats-lecture__case {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
+  padding: var(--espace-proche) var(--espace-interne);
+  background: var(--etain-plateau);
+  border-radius: var(--rayon-commande);
+}
+.stats-lecture__nom { overflow: hidden; color: var(--texte-2); font-size: var(--taille-legende); text-overflow: ellipsis; white-space: nowrap; }
+.stats-lecture__valeur { margin: 0; color: var(--texte); font-size: var(--taille-bloc); font-weight: var(--graisse-forte); line-height: var(--interligne-serre); }
+
+.note-speciale { max-width: 70ch; margin-top: var(--espace-interne); padding: var(--espace-proche) var(--espace-interne); background: var(--etain-plateau); border-radius: var(--rayon-commande); overflow-wrap: anywhere; }
+.note-speciale__libelle { color: var(--texte-2); font-weight: var(--graisse-moyenne); }
+
+.competences-joueur { list-style: none; }
+.competences-joueur .competence { padding-inline: 0; }
+.competence--a-decouvrir .competence__nom { color: var(--texte-2); font-weight: var(--graisse-moyenne); }
+
+.inventaire-joueur { list-style: none; }
+.inventaire-joueur li { padding: var(--espace-proche) 0; border-top: 1px solid var(--filet); overflow-wrap: anywhere; }
+.inventaire-joueur li:last-child { border-bottom: 1px solid var(--filet); }
+
+.fil-messages--joueur { max-height: 50vh; overflow: auto; border-top: 1px solid var(--filet); border-bottom: 1px solid var(--filet); }
+.fil-messages--joueur .entree { padding-inline: 0; }
+.fil-messages--joueur .entree:last-child { border-bottom: 0; }
+.saisie-message { margin-top: var(--espace-interne); }
+
+.des-joueur { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--espace-proche); }
+.des-joueur__champ .champ { width: 72px; }
+.des-joueur__champ + .des-joueur__d + .des-joueur__champ .champ { width: 88px; }
+.des-joueur__d { padding-bottom: 6px; color: var(--texte-2); font-size: var(--taille-bloc); font-weight: var(--graisse-forte); }
+.des-joueur__aide { flex-basis: 100%; margin-top: 0; }
+#ptab-dice .volet__vide { margin-top: var(--espace-bloc); }
+#ptab-dice .journal-des { margin-top: var(--espace-proche); }
+#ptab-dice .entree { padding-inline: 0; }
+
+/* =====================================================================
+   Moins de 1024 px CSS (zoom 200 %) : une seule colonne, aucun défilement
+   horizontal ; côté joueur, les onglets prennent le relais (Q10).
+   ===================================================================== */
+@media (max-width: 1023.98px) {
+  .atelier { grid-template-columns: minmax(0, 1fr); }
+  .atelier__principal { padding: var(--espace-bloc); }
+  .atelier__colonne { border-left: 0; border-top: 1px solid var(--filet); }
+  .table-joueur__colonnes { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .table-joueur__mj { padding-left: 0; border-left: 0; }
+  .oneshot-ecrans { padding: var(--espace-bloc); }
+  .flux--etroit { margin-top: var(--espace-section); }
+}
+@media (max-width: 520px) {
+  .stats-edition,
+  .stats-lecture { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .partie-commandes__danger { margin-left: 0; }
+  .ajout-objet__ligne { flex-wrap: wrap; }
+  .rejoindre { padding: var(--espace-bloc); }
+}
+
+/* Couleurs forcées : l'étape en cours garde un repère (son fond disparaît ; le mot « En cours » reste) */
+@media (forced-colors: active) {
+  .etain .etape-ligne[aria-current="step"] { outline: 2px solid Highlight; outline-offset: -2px; }
+}
