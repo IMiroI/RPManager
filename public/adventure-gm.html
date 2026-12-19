@@ -30,6 +30,7 @@
         <div class="ouvrir-fiche__flottant" id="ouvrir-fiche-flottant" hidden>
           <ul class="ouvrir-fiche__liste" id="ouvrir-fiche-liste" role="listbox" aria-label="Fiches" tabindex="-1"></ul>
           <div class="ouvrir-fiche__pied">
+            <p class="ouvrir-fiche__aide" id="ouvrir-fiche-aide-placer" hidden><kbd class="touche">Maj</kbd> + <kbd class="touche">Entrée</kbd> ou icône : placer sur la carte</p>
             <button type="button" class="interrupteur" role="switch" id="raccourci-f" aria-checked="true" onmousedown="event.preventDefault()" onclick="basculerRaccourciF()"><span class="interrupteur__piste" aria-hidden="true"></span>Touche F pour venir ici</button>
           </div>
         </div>
@@ -3036,17 +3037,23 @@
         ficheListe.innerHTML = `<li class="ouvrir-fiche__vide" role="presentation">${brut ? `Aucun personnage ni PNJ ne correspond à « ${esc(brut)} ».` : 'Aucun personnage ni PNJ dans cette aventure.'}</li>`;
       } else {
         let i = 0, html = '';
+        const places = new Set(currentTokenPositions.map(p => p.characterId));
         groupes.forEach(([titre, opts]) => {
           if (!opts.length) return;
           html += `<li class="ouvrir-fiche__groupe" role="presentation">${titre}</li>`;
           opts.forEach(o => {
             const idx = i++;
-            html += `<li class="ouvrir-fiche__option" id="of-option-${idx}" role="option" aria-selected="${idx === ficheIndex}" onmousedown="event.preventDefault()" onclick="choisirFiche(${idx})">
-              <span class="pastille"${stylePeinture(o.entite.tokenColor)}></span><span class="ouvrir-fiche__nom">${surligner(o.entite.name, brut)}</span><span class="ouvrir-fiche__meta">${esc(o.meta)}</span></li>`;
+            // Icône « placer » : raccourci souris ; au clavier, Maj + Entrée (pas de bouton dans une option ARIA).
+            const place = places.has(o.entite.id);
+            const placer = !currentSceneId ? ''
+              : `<span class="ouvrir-fiche__placer${place ? ' est-place' : ''}" aria-hidden="true" title="${place ? 'Déjà sur la carte : le sélectionner' : 'Placer sur la carte'}" onclick="event.stopPropagation(); placerDepuisFiche(${idx})">${ic(place ? 'valide' : 'placer', 'icone--petite')}</span>`;
+            html += `<li class="ouvrir-fiche__option" id="of-option-${idx}" role="option" aria-selected="${idx === ficheIndex}" aria-describedby="ouvrir-fiche-aide-placer" onmousedown="event.preventDefault()" onclick="choisirFiche(${idx})">
+              <span class="pastille"${stylePeinture(o.entite.tokenColor)}></span><span class="ouvrir-fiche__nom">${surligner(o.entite.name, brut)}</span><span class="ouvrir-fiche__meta">${esc(o.meta)}${place ? '<span class="lecteur-seul">, sur la carte</span>' : ''}</span>${placer}</li>`;
           });
         });
         ficheListe.innerHTML = html;
       }
+      document.getElementById('ouvrir-fiche-aide-placer').hidden = !currentSceneId;
       ficheFlottant.hidden = false;
       ficheChamp.setAttribute('aria-expanded', 'true');
       if (ficheIndex >= 0) {
@@ -3074,6 +3081,28 @@
       if (retour && document.contains(retour)) ficheRetourFocus = descripteurFocus(retour);
     }
 
+    // Place le personnage ou le PNJ au centre de la scène affichée, sans ouvrir sa fiche. Déjà placé :
+    // on le sélectionne sur la carte (le replacer au centre le ferait sauter loin de sa position).
+    function placerDepuisFiche(i) {
+      const o = ficheOptions[i];
+      if (!o) return;
+      if (!currentSceneId) { showToast('Ouvrez d\'abord une scène.', 'error'); return; }
+      const nom = o.entite.name;
+      const dejaPlace = currentTokenPositions.some(p => p.characterId === o.entite.id);
+      ficheChamp.value = '';
+      fermerListeFiches();
+      const retour = ficheFocusPrecedent;
+      ficheFocusPrecedent = null;
+      if (dejaPlace) {
+        selectToken(o.entite.id, o.kind);
+        document.querySelector(`#gm-token-layer .jeton[data-character-id="${CSS.escape(o.entite.id)}"]`)?.focus();
+        return;
+      }
+      placeTokenOnMap(o.entite.id, o.kind);
+      annoncerCarte(`${nom} placé au centre de la scène « ${sceneActive()?.name || ''} ».`);
+      if (retour && document.contains(retour)) retour.focus(); else ficheChamp.blur();
+    }
+
     // La liste s'ouvre à la frappe, à la flèche bas, au clic ou par la touche F — pas quand le focus revient au champ.
     ficheChamp.addEventListener('mousedown', () => { if (ficheFlottant.hidden) { ficheIndex = -1; setTimeout(renderListeFiches, 0); } });
     ficheChamp.addEventListener('input', () => { ficheIndex = 0; renderListeFiches(); });
@@ -3090,6 +3119,8 @@
         renderListeFiches();
       } else if (e.key === 'Enter') {
         e.preventDefault();
+        const cible = ficheIndex >= 0 ? ficheIndex : (ficheOptions.length === 1 ? 0 : -1);
+        if (e.shiftKey) { if (cible >= 0) placerDepuisFiche(cible); return; }
         if (ficheIndex >= 0) choisirFiche(ficheIndex);
         else if (ficheOptions.length === 1) choisirFiche(0);
       } else if (e.key === 'Escape') {

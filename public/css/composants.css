@@ -1708,3 +1708,18 @@ body:has(> .page-seance:not([hidden])) { overflow: auto; }
   }
 }
 @keyframes etain-ping-statique { to { opacity: 0; } }
+
+/* « Ouvrir une fiche » (MJ) : icône pour placer le jeton sans ouvrir la fiche */
+.ouvrir-fiche__option:has(.ouvrir-fiche__placer) { grid-template-columns: 12px minmax(0, 1fr) auto 28px; }
+.ouvrir-fiche__placer {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--rayon-commande);
+  color: var(--texte-2);
+}
+.ouvrir-fiche__placer:hover { background: var(--voile-appui); color: var(--texte); }
+.ouvrir-fiche__placer.est-place { color: var(--en-ligne); }
+.ouvrir-fiche__aide { margin: 0 0 var(--espace-serre); }
