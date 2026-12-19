@@ -2009,12 +2009,10 @@
     const liveAudio = document.getElementById('live-audio');
     const liveUnlock = document.getElementById('live-music-unlock');
     const liveMute = document.getElementById('live-music-mute');
-    liveAudio.volume = Number(localStorage.getItem(MUSIC_VOLUME_KEY) ?? 0.7);
-    document.getElementById('live-music-volume').value = liveAudio.volume;
 
     function majBoutonMuet() {
-      const muet = liveAudio.muted || liveAudio.volume === 0;
-      liveMute.setAttribute('aria-pressed', String(liveAudio.muted));
+      const muet = liveMedia.muted || liveMedia.volume === 0;
+      liveMute.setAttribute('aria-pressed', String(liveMedia.muted));
       liveMute.querySelector('use').setAttribute('href', `/icones.svg#i-${muet ? 'muet' : 'volume'}`);
     }
 
@@ -2022,7 +2020,7 @@
       onState: (state) => {
         const active = !!(state && state.track && state.status !== 'stopped');
         document.getElementById('live-musique').hidden = !active;
-        const titre = active ? `${state.track.title}${state.loading ? ' (en préparation)' : state.status === 'paused' ? ' (en pause)' : ''}` : '';
+        const titre = active ? `${state.track.title}${state.status === 'paused' ? ' (en pause)' : ''}` : '';
         const el = document.getElementById('live-music-title');
         el.textContent = titre;
         el.title = titre;
@@ -2032,7 +2030,11 @@
       onError: () => showToast('La musique n\'a pas pu être lue.', 'error')
     });
 
-    liveAudio.addEventListener('playing', () => { liveUnlock.hidden = true; });
+    // Lecteur de ce navigateur, fichier ou YouTube (lecteur intégré) : même interface (js/music-sync.js).
+    const liveMedia = liveMusic.media;
+    liveMedia.volume = Number(localStorage.getItem(MUSIC_VOLUME_KEY) ?? 0.7);
+    document.getElementById('live-music-volume').value = liveMedia.volume;
+    liveMedia.addEventListener('playing', () => { liveUnlock.hidden = true; });
 
     liveUnlock.addEventListener('click', () => {
       liveUnlock.hidden = true;
@@ -2041,13 +2043,13 @@
     });
 
     document.getElementById('live-music-volume').addEventListener('input', (ev) => {
-      liveAudio.volume = Number(ev.target.value);
-      liveAudio.muted = false;
+      liveMedia.volume = Number(ev.target.value);
+      liveMedia.muted = false;
       majBoutonMuet();
-      localStorage.setItem(MUSIC_VOLUME_KEY, String(liveAudio.volume));
+      localStorage.setItem(MUSIC_VOLUME_KEY, String(liveMedia.volume));
     });
     liveMute.addEventListener('click', () => {
-      liveAudio.muted = !liveAudio.muted;
+      liveMedia.muted = !liveMedia.muted;
       majBoutonMuet();
     });
     majBoutonMuet();

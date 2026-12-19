@@ -235,8 +235,11 @@ function musicSetShuffle(seance, shuffle) {
 function musicPublicState(seance) {
   const music = seance?.music || newMusicState();
   const current = music.status === 'stopped' ? null : (music.queue[music.index] || null);
-  // Seulement ce que les clients ont besoin de connaître (pas d'identifiant interne de source)
-  const track = current && { id: current.id, title: current.title, source: current.source, duration: current.duration, url: current.url };
+  // Seulement ce que les clients ont besoin de connaître : l'URL d'écoute d'un fichier, ou l'identifiant
+  // de la vidéo YouTube que chaque navigateur lit avec le lecteur intégré de YouTube.
+  const track = current && (current.source === 'youtube'
+    ? { id: current.id, title: current.title, source: 'youtube', youtubeId: current.youtubeId, duration: current.duration }
+    : { id: current.id, title: current.title, source: current.source, duration: current.duration, url: current.url });
   return {
     status: music.status,
     loading: !!music.loading,

@@ -7,7 +7,6 @@
 const express = require('express');
 const { requireAuth } = require('./auth');
 const lib = require('./musicLibrary');
-const youtube = require('./youtubeService');
 const { uploadLibraryTrack } = require('./uploadStorage');
 
 const router = express.Router();
@@ -93,11 +92,6 @@ router.post('/import/youtube', async (req, res) => {
       newFolder: !!req.body?.newFolder
     });
     if (result.error) return fail(res, result);
-    // Prépare l'audio des premières vidéos importées : la première lecture sera instantanée. Limité pour ne
-    // pas télécharger toute une playlist de 200 titres d'un coup (les suivantes sont préchargées à la lecture).
-    for (const t of (result.added || (result.track ? [result.track] : [])).slice(0, 2)) {
-      if (t.youtubeId) youtube.warm(t.youtubeId);
-    }
     res.status(201).json(result);
   } catch (e) {
     console.error('[music] import youtube:', e);

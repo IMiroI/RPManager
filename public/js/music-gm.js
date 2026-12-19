@@ -20,7 +20,6 @@
   let importTab = 'youtube';
 
   const audio = $('gm-stage-audio');
-  audio.volume = Number(localStorage.getItem(VOLUME_KEY) ?? 0.7);
 
   // ─── Utilitaires ───────────────────────────────────
   function fmt(sec) {
@@ -58,6 +57,8 @@
     }
     render();
     updateYoutubeHint();
+    // Le MJ a des musiques YouTube : on prépare leur lecteur tout de suite plutôt qu'au premier clic.
+    if (library.tracks.some(t => t.source === 'youtube')) sync.preloadYoutube();
   }
 
   // ─── Rendu de la bibliothèque ──────────────────────
@@ -460,20 +461,26 @@
     }
   });
 
-  audio.addEventListener('ended', () => {
+  // Lecteur de ce navigateur, fichier (<audio>) ou YouTube (lecteur intégré) : même interface (music-sync.js).
+  const media = sync.media;
+  media.volume = Number(localStorage.getItem(VOLUME_KEY) ?? 0.7);
+
+  // C'est le MJ qui signale la fin de piste au serveur (qui passe alors à la suivante pour tout le monde).
+  media.addEventListener('ended', () => {
     const id = sync.getLoadedTrackId();
     if (id) socket.emit('adv:gm:music:ended', { roleplayId, trackId: id });
   });
 
-  audio.addEventListener('timeupdate', () => {
+  media.addEventListener('timeupdate', () => {
     if (seeking) return;
-    const duration = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : (musicState?.track?.duration || 0);
-    $('mp-time').textContent = fmt(audio.currentTime);
+    const duration = media.duration || musicState?.track?.duration || 0;
+    const t = media.currentTime;
+    $('mp-time').textContent = fmt(t);
     $('mp-duration').textContent = duration ? fmt(duration) : '--:--';
     const seek = $('mp-seek');
     seek.max = duration || 100;
-    seek.value = audio.currentTime;
-    seek.setAttribute('aria-valuetext', `${fmt(audio.currentTime)} sur ${duration ? fmt(duration) : 'durée inconnue'}`);
+    seek.value = t;
+    seek.setAttribute('aria-valuetext', `${fmt(t)} sur ${duration ? fmt(duration) : 'durée inconnue'}`);
   });
 
   // ─── Mini-lecteur ──────────────────────────────────
@@ -482,9 +489,7 @@
     const active = isActive(s);
     $('mp-title').textContent = active ? s.track.title : 'Aucune musique en cours';
     $('mp-title').title = active ? s.track.title : '';
-    $('mp-sub').textContent = active && s.loading
-      ? 'Préparation de la vidéo… (quelques secondes la première fois)'
-      : active
+    $('mp-sub').textContent = active
       ? `${s.source?.folderName ? `${s.source.folderName}, ` : ''}${s.index + 1} sur ${s.queueLength}${s.shuffle ? ', aléatoire' : ''}${s.status === 'paused' ? ', en pause' : ''}`
       : 'Choisissez une musique, ou un dossier au hasard.';
     const playing = !!(s && s.status === 'playing');
@@ -529,23 +534,23 @@
   });
 
   const volumeEl = $('mp-volume');
-  volumeEl.value = audio.volume;
+  volumeEl.value = media.volume;
   volumeEl.addEventListener('input', () => {
-    audio.volume = Number(volumeEl.value);
-    localStorage.setItem(VOLUME_KEY, String(audio.volume));
-    if (audio.muted && audio.volume > 0) audio.muted = false;
+    media.volume = Number(volumeEl.value);
+    localStorage.setItem(VOLUME_KEY, String(media.volume));
+    if (media.muted && media.volume > 0) media.muted = false;
     majMuet();
   });
 
   // Muet : local au MJ (n'affecte pas la table), icône haut-parleur barrée d'une croix quand coupé
   const muteEl = $('mp-mute');
   function majMuet() {
-    const muet = audio.muted || audio.volume === 0;
-    muteEl.setAttribute('aria-pressed', String(audio.muted));
-    muteEl.setAttribute('aria-label', audio.muted ? 'Rétablir le son pour vous' : 'Couper le son pour vous');
+    const muet = media.muted || media.volume === 0;
+    muteEl.setAttribute('aria-pressed', String(media.muted));
+    muteEl.setAttribute('aria-label', media.muted ? 'Rétablir le son pour vous' : 'Couper le son pour vous');
     setIcon(muteEl, muet ? 'muet' : 'volume');
   }
-  muteEl.addEventListener('click', () => { audio.muted = !audio.muted; majMuet(); });
+  muteEl.addEventListener('click', () => { media.muted = !media.muted; majMuet(); });
   majMuet();
 
   // ─── Intégration avec la page ──────────────────────

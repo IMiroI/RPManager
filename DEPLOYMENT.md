@@ -38,95 +38,37 @@ pnpm start
 
 Chaque MJ dispose d'une bibliothèque musicale personnelle (dossiers, renommage, imports), conservée d'une
 aventure à l'autre. Deux sources : des fichiers uploadés (stockés dans `uploads/_library/<utilisateur>/`,
-donc déjà couverts par le volume `uploads`) et des vidéos/playlists YouTube, **lues en streaming** : seuls le lien et le titre sont conservés, aucun
-fichier n'est ajouté à la bibliothèque ni à `uploads/`.
+donc déjà couverts par le volume `uploads`) et des vidéos/playlists YouTube, dont seuls le lien, le titre et
+la durée sont conservés.
 
-Comment ça marche (voir `youtubeService.js`) : YouTube refuse qu'un autre programme que `yt-dlp` lise
-directement l'URL audio, c'est donc `yt-dlp` qui télécharge le flux. Le serveur le relaie aux participants
-**au fur et à mesure**, sans écrire sur disque : les octets déjà reçus restent **en mémoire** (quelques pistes,
-48 Mo au maximum — `YT_MEMORY_MAX_MB`) pour servir les sauts dans le morceau et les autres participants sans
-retélécharger. Une extraction préalable (~5 s, une seule fois par vidéo) est faite en arrière-plan à l'import
-et pour les deux pistes suivantes de la file : une piste préparée démarre instantanément. Pour une piste jamais
-préparée, le lecteur du MJ affiche « Préparation de la vidéo… » quelques secondes, puis **tout le monde démarre
-ensemble**. Les pistes très longues (plus de la moitié du budget mémoire, ex : ambiance de plusieurs heures)
-sont relayées directement, sans saut possible dans le morceau.
+**Lecture YouTube : le lecteur intégré de YouTube, dans chaque navigateur.** Le serveur ne lit ni ne
+télécharge rien depuis YouTube : il pilote seulement ce qui joue (piste, pause, position) et chaque participant
+(MJ et joueurs) lit la vidéo avec l'API IFrame de YouTube, dans une iframe hors écran dont seul le son sert
+(voir `public/js/music-sync.js`). Les fichiers uploadés, eux, restent servis par le serveur.
 
-> Réglage de secours : `YT_MODE=disk` télécharge chaque titre en entier dans un cache disque temporaire
-> (`YT_CACHE_DIR`, `YT_CACHE_MAX_MB`) avant de le lire. À éviter sur un serveur dont on ne maîtrise pas
-> l'espace disque.
+Pourquoi : YouTube bloque les requêtes venant d'hébergeurs (« Sign in to confirm you're not a bot »), ce qui
+rendait l'ancienne extraction côté serveur (yt-dlp) inutilisable en production, et seule la lecture par son
+lecteur intégré est prévue par ses conditions d'utilisation. Bonus : aucune bande passante ni dépendance
+système côté serveur.
 
 ### Prérequis
 
-- Node.js 18+
-- **VGAMES** démarré sur le port `3000`
-
-### 1. Configurer l'environnement
-
-Le fichier `.env` est présent à la racine :
-
-```env
-PORT=3003
-```
-
-### 2. Installer les dépendances
-
-```bash
-npm install
-```
-
-### 3. Démarrer l'application
-
-```bash
-npm start
-# → http://localhost:3003
-```
-
-## Bibliothèque musicale et YouTube
-
-Chaque MJ dispose d'une bibliothèque musicale personnelle (dossiers, renommage, imports), conservée d'une
-aventure à l'autre. Deux sources : des fichiers uploadés (stockés dans `uploads/_library/<utilisateur>/`,
-donc déjà couverts par le volume `uploads`) et des vidéos/playlists YouTube. Ces dernières ne sont **jamais
-ajoutées à la bibliothèque ni à `uploads/`** : seuls le lien et le titre sont conservés. À la lecture,
-`yt-dlp` télécharge l'audio seul (3-5 Mo par titre) dans un **cache temporaire** (dossier temporaire du
-système, vidé à chaque démarrage, plafonné à 500 Mo — `YT_CACHE_MAX_MB` — avec éviction des titres les moins
-récents) puis le serveur le sert à tous les participants. Un titre n'est donc téléchargé qu'une fois quel que
-soit le nombre de joueurs, et la piste suivante est préchargée. La première lecture d'un titre non préparé
-prend une dizaine de secondes (le lecteur du MJ affiche « Préparation de la vidéo… », puis tout le monde
-démarre ensemble). Voir `youtubeService.js`.
-
-> Pourquoi pas un simple relais de flux ? YouTube refuse (HTTP 403) qu'un autre programme que `yt-dlp` lise
-> directement l'URL audio qu'il fournit ; seul le téléchargement par `yt-dlp` lui-même est fiable.
-
-### Prérequis
-
-- **yt-dlp** installé sur le serveur. Déjà inclus dans l'image Docker (téléchargé à la construction de
-  l'image, dernière version). En local : `winget install yt-dlp` (Windows), puis, si le binaire n'est pas
-  dans le `PATH`, `YTDLP_PATH=...` dans `.env`. Sans yt-dlp, l'import de vidéos fonctionne mais leur lecture
-  renvoie « Lecture YouTube indisponible ».
 - **Clé YouTube Data API v3** (facultative, gratuite) — uniquement pour importer des **playlists entières**
   (les vidéos seules s'importent sans clé). Pour la créer : Google Cloud Console → créer un projet → activer
   « YouTube Data API v3 » → Identifiants → Créer une clé API → la restreindre à cette API → la mettre dans
   `.env` / `rolemaster.env` : `YOUTUBE_API_KEY=...`. Le quota gratuit (10 000 unités/jour) est très large :
   importer une playlist de 200 vidéos coûte une dizaine d'unités.
+- **`Referrer-Policy`** : le lecteur intégré refuse de lire sans référent (erreur 153). `server.js` envoie
+  `strict-origin-when-cross-origin` ; un reverse proxy placé devant ne doit pas la remplacer par `no-referrer`.
 
 ### Exploitation — à savoir
 
-- **YouTube change régulièrement** et casse les anciennes versions de yt-dlp. Si des musiques YouTube se
-  mettent à échouer en masse (« Cette musique n'a pas pu être lue », logs `[youtube] stream:`), reconstruire
-  et redéployer l'image suffit en général (elle récupère la dernière version). Si une nouvelle option devient
-  nécessaire, elle se règle sans toucher au code via `YTDLP_EXTRA_ARGS` (ex : `--js-runtimes node`, déjà
-  positionné dans l'image).
-- **Adresses IP de serveurs** : YouTube refuse souvent les requêtes venant d'hébergeurs (« Sign in to confirm
-  you're not a bot »). Si c'est le cas sur le serveur de production, la lecture YouTube sera indisponible
-  quelle que soit la version de yt-dlp. À vérifier tôt, avec une vraie vidéo, depuis le serveur.
-- **Charge** : un téléchargement entrant par titre (une extraction `yt-dlp` ~5 s, 3 simultanées au plus) puis,
-  pour chaque participant, la bande passante sortante d'un fichier audio de quelques Mo. Mémoire : 48 Mo
-  maximum pour les pistes en cours, ~2 Ko de disque temporaire par vidéo préparée.
-- **Conditions d'utilisation et droits** : l'extraction côté serveur n'est pas prévue par les CGU de YouTube,
-  et diffuser de la musique protégée à un groupe peut relever du droit d'auteur. Le code isole la source
-  YouTube dans `youtubeService.js` : si cela devient un problème, le remplacer par le lecteur intégré de
-  YouTube (lecture dans le navigateur de chaque participant, plus rien ne transite par le serveur) ne
-  touche pas au reste de la bibliothèque.
+- **Vidéos non intégrables** : certains propriétaires interdisent la lecture hors de youtube.com (erreurs
+  101/150). Le lecteur du MJ affiche « Cette musique n'a pas pu être lue » et passe à la suivante ; il faut
+  alors choisir une autre version de la musique.
+- **Lecture automatique** : comme pour les fichiers, un navigateur peut bloquer le son tant que le
+  participant n'a pas cliqué sur la page ; le bouton de déblocage de la musique s'affiche alors.
+- **Droits** : diffuser de la musique protégée à un groupe peut relever du droit d'auteur.
 
 ## Mise en production
 
@@ -160,4 +102,8 @@ partie via le SSO.
   passe hachés (bcrypt), sessions stockées côté serveur (MongoDB).
 - Aucun cookie non-essentiel, aucun outil d'analytics/publicité tiers — pas de
   bandeau de consentement RGPD nécessaire (seul `connect.sid`, cookie de
-  session strictement nécessaire, est déposé).
+  session strictement nécessaire, est déposé). Exception : le lecteur YouTube
+  intégré (`youtube-nocookie.com`), chargé seulement quand une musique YouTube
+  est jouée ; il est décrit dans la page légale. Son mode « confidentialité
+  renforcée » limite les cookies sans les supprimer tout à fait (stockage local
+  côté YouTube) : à réévaluer si un consentement préalable devient exigé.

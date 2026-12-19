@@ -1723,3 +1723,15 @@ body:has(> .page-seance:not([hidden])) { overflow: auto; }
 .ouvrir-fiche__placer:hover { background: var(--voile-appui); color: var(--texte); }
 .ouvrir-fiche__placer.est-place { color: var(--en-ligne); }
 .ouvrir-fiche__aide { margin: 0 0 var(--espace-serre); }
+
+/* Lecteur YouTube intégré (js/music-sync.js) : seul le son sert, l'iframe reste hors de l'écran.
+   Pas de display:none ni de taille nulle, que certains navigateurs mettent en pause. */
+.lecteur-youtube {
+  position: fixed;
+  left: -10000px;
+  top: 0;
+  width: 200px;
+  height: 200px;
+  overflow: hidden;
+  pointer-events: none;
+}

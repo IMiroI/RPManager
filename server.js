@@ -22,7 +22,6 @@ const { router: authRouter, requireAuth, readVgamesProfile } = require('./auth')
 const { router: adventuresRouter } = require('./adventures');
 const { router: musicRouter } = require('./musicRoutes');
 const musicLibrary = require('./musicLibrary');
-const youtube = require('./youtubeService');
 const adv = require('./adventuresManager');
 const adventureEngine = require('./adventureEngine');
 const Roleplay = require('./models/Roleplay');
@@ -56,7 +55,9 @@ function generateCode() {
 }
 
 // ─── Middleware ──────────────────────────────────────
-app.use(helmet({ contentSecurityPolicy: false }));
+// Referrer-Policy : helmet envoie « no-referrer » par défaut, mais le lecteur YouTube intégré refuse de lire
+// sans référent (erreur 153). « strict-origin-when-cross-origin » n'envoie que l'origine du site aux tiers.
+app.use(helmet({ contentSecurityPolicy: false, referrerPolicy: { policy: 'strict-origin-when-cross-origin' } }));
 // D12 : les fichiers statiques non HTML de public/ (feuilles, scripts, polices, icônes)
 // sont servis AVANT le limiteur et ne consomment plus le quota. Liste blanche d'extensions
 // testée sur le chemin décodé : les pages HTML (/, /login, /legal, *.html…), l'API et tout
@@ -330,13 +331,12 @@ async function emitLiveSceneToPlayers(roleplayId) {
   io.to(`adv-players:${roleplayId}`).emit('adv:player:nowShowing', { ...live, partyMembers, npcRoster });
 }
 
-// Instantané d'une piste de la bibliothèque tel qu'envoyé aux clients — l'URL passe toujours par la
-// route d'écoute de l'aventure (qui vérifie l'appartenance), jamais par un chemin de fichier.
+// Instantané d'une piste de la bibliothèque tel qu'envoyé aux clients. Fichier : l'URL passe toujours par
+// la route d'écoute de l'aventure (qui vérifie l'appartenance), jamais par un chemin de fichier. YouTube :
+// l'identifiant de la vidéo, que chaque navigateur lit avec le lecteur intégré de YouTube (music-sync.js).
 function toPlayableTrack(roleplayId, t) {
-  const playable = { id: t.id, title: t.title, source: t.source, duration: t.duration || 0, url: `/api/adventures/${roleplayId}/music/${t.id}/stream` };
-  // Identifiant serveur seulement (non énumérable, jamais envoyé aux clients) : sert à précharger l'audio
-  if (t.source === 'youtube' && t.youtubeId) Object.defineProperty(playable, 'youtubeId', { value: t.youtubeId, enumerable: false });
-  return playable;
+  if (t.source === 'youtube') return { id: t.id, title: t.title, source: 'youtube', youtubeId: t.youtubeId, duration: t.duration || 0 };
+  return { id: t.id, title: t.title, source: t.source, duration: t.duration || 0, url: `/api/adventures/${roleplayId}/music/${t.id}/stream` };
 }
 
 function broadcastMusicState(roleplayId) {
@@ -345,43 +345,10 @@ function broadcastMusicState(roleplayId) {
   io.to(`adv-gm:${roleplayId}`).to(`adv-players:${roleplayId}`).emit('adv:music:state', adventureEngine.musicPublicState(seance));
 }
 
-// À appeler après tout changement de piste (lecture, suivant, précédent, fin de piste...).
-// - Précharge les deux pistes suivantes, pour qu'elles démarrent sans attente.
-// - Si la piste courante (YouTube) n'est pas encore préparée (extraction ~5 s, une seule fois par vidéo), le
-//   dit aux clients ("loading"), la prépare, puis la lance à 0 pour TOUS en même temps : pas de blanc ni
-//   d'erreur, et les participants démarrent ensemble au lieu de se décaler.
-async function settleMusic(roleplayId, gmSocket) {
-  const seance = adventureEngine.getSeance(roleplayId);
-  if (!seance) return;
-  const music = seance.music;
-  const current = music.status === 'stopped' ? null : music.queue[music.index];
-
-  const upcoming = [1, 2].map(n => music.queue[music.index + n] || (music.loop === 'all' ? music.queue[(music.index + n) % music.queue.length] : null));
-  for (const t of upcoming) if (t?.youtubeId && t.id !== current?.id) youtube.warm(t.youtubeId);
-
-  if (!current?.youtubeId || youtube.isReady(current.youtubeId)) {
-    if (current?.youtubeId) youtube.warm(current.youtubeId); // les octets commencent à arriver avant la demande des clients
-    return broadcastMusicState(roleplayId);
-  }
-
-  music.loading = true;
-  broadcastMusicState(roleplayId);
-  const epoch = music.epoch;
-  try {
-    await youtube.prepare(current.youtubeId);
-  } catch (err) {
-    if (seance.music.epoch !== epoch) return; // le MJ a déjà changé de piste : ce nouveau choix prend le relais
-    console.error('[youtube] préparation:', current.youtubeId, err.message);
-    adventureEngine.musicStop(seance);
-    broadcastMusicState(roleplayId);
-    gmSocket?.emit('adv:error', err.code === 'no_ytdlp'
-      ? 'Lecture YouTube indisponible : yt-dlp n\'est pas installé sur le serveur.'
-      : 'Impossible de lire cette vidéo YouTube (voir les logs du serveur).');
-    return;
-  }
-  if (seance.music.epoch !== epoch) return;
-  seance.music.loading = false;
-  adventureEngine.musicSeek(seance, 0); // démarrage commun à 0 pour tout le monde
+// À appeler après tout changement de piste (lecture, suivant, précédent, fin de piste...). Plus rien à préparer
+// côté serveur : les fichiers sont servis tels quels et YouTube est lu par le lecteur intégré de chaque
+// navigateur. On garde ce point d'entrée unique pour les changements de piste.
+function settleMusic(roleplayId) {
   broadcastMusicState(roleplayId);
 }
 
