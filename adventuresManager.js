@@ -6,6 +6,7 @@ const path = require('path');
 const { randomBytes } = require('crypto');
 const Roleplay = require('./models/Roleplay');
 const Media = require('./models/Media');
+const Scene = require('./models/Scene');
 const AdventureCharacter = require('./models/AdventureCharacter');
 const MusicTrack = require('./models/MusicTrack');
 const MusicLibrary = require('./musicLibrary');
@@ -291,6 +292,8 @@ async function deleteMedia(roleplayId, ownerId, mediaId) {
   if (!media) return false;
   const filePath = path.join(UPLOAD_ROOT, roleplayId, media.filename);
   await Media.deleteOne({ _id: mediaId });
+  // Une carte supprimée emporte les scènes construites dessus (elles n'ont plus d'image à montrer).
+  if (media.kind === 'map') await Scene.deleteMany({ roleplay: roleplayId, mapMediaId: mediaId });
   fs.unlink(filePath, () => {});
   return true;
 }
@@ -579,116 +582,190 @@ async function setNpcKo(roleplayId, ownerId, npcId, ko) {
   return npc;
 }
 
-async function getMapTokenPositions(roleplayId, mediaId) {
-  const media = await Media.findOne({ _id: mediaId, roleplay: roleplayId, kind: 'map' }).catch(() => null);
-  return media ? media.tokenPositions : [];
+// ─── Scènes : instances de cartes, chacune avec son placement ───────────────
+// Une scène pointe vers une image de carte mais porte ses PROPRES tokens, brouillard et grille
+// (voir models/Scene.js) : la même image peut servir à plusieurs scènes indépendantes. Le MJ les
+// ouvre en onglets ; la séance pointe vers celle que voient les joueurs (seance.liveSceneId).
+const MAX_SCENE_NAME = 80;
+
+function sanitizeSceneName(name) {
+  return String(name || '').replace(/\s+/g, ' ').trim().slice(0, MAX_SCENE_NAME);
 }
 
-async function setTokenPosition(roleplayId, mediaId, characterId, x, y, kind, spriteMediaId) {
-  const media = await Media.findOne({ _id: mediaId, roleplay: roleplayId, kind: 'map' }).catch(() => null);
+// Nom par défaut : celui de l'image (sans extension), suffixé « (2) », « (3) »… si d'autres scènes
+// utilisent déjà cette image — pour distinguer les onglets d'un coup d'œil.
+function defaultSceneName(originalName, alreadyUsed) {
+  const base = sanitizeSceneName(String(originalName || 'Carte').replace(/\.[a-z0-9]{2,5}$/i, '')) || 'Carte';
+  return alreadyUsed > 0 ? sanitizeSceneName(`${base} (${alreadyUsed + 1})`) : base;
+}
+
+async function nextSceneOrder(roleplayId) {
+  const last = await Scene.findOne({ roleplay: roleplayId, archived: false }).sort({ order: -1 }).select('order');
+  return last ? last.order + 1 : 0;
+}
+
+// Toutes les scènes de l'aventure, ouvertes puis fermées. Pour le MJ uniquement (contient tout le
+// placement, y compris les PNJ et décors cachés dans le brouillard).
+async function listScenes(roleplayId) {
+  const scenes = await Scene.find({ roleplay: roleplayId }).sort({ archived: 1, order: 1, createdAt: 1 }).catch(() => []);
+  return scenes.map(s => s.toJSON());
+}
+
+async function getScene(roleplayId, sceneId) {
+  if (!sceneId) return null;
+  return Scene.findOne({ _id: sceneId, roleplay: roleplayId }).catch(() => null);
+}
+
+async function createScene(roleplayId, ownerId, mapMediaId) {
+  const doc = await getOwnedAdventure(roleplayId, ownerId);
+  if (!doc) return null;
+  const media = await Media.findOne({ _id: mapMediaId, roleplay: roleplayId, kind: 'map' }).catch(() => null);
   if (!media) return null;
+  const alreadyUsed = await Scene.countDocuments({ roleplay: roleplayId, mapMediaId: media._id.toString() });
+  const scene = await Scene.create({
+    roleplay: roleplayId,
+    mapMediaId: media._id.toString(),
+    name: defaultSceneName(media.originalName, alreadyUsed),
+    order: await nextSceneOrder(roleplayId)
+  });
+  return scene.toJSON();
+}
+
+async function renameScene(roleplayId, ownerId, sceneId, name) {
+  const doc = await getOwnedAdventure(roleplayId, ownerId);
+  if (!doc) return null;
+  const safe = sanitizeSceneName(name);
+  if (!safe) return null;
+  const scene = await getScene(roleplayId, sceneId);
+  if (!scene) return null;
+  scene.name = safe;
+  await scene.save();
+  return scene.toJSON();
+}
+
+// Fermer un onglet ARCHIVE la scène (rien n'est perdu) ; la rouvrir la replace au bout de la barre.
+async function setSceneArchived(roleplayId, ownerId, sceneId, archived) {
+  const doc = await getOwnedAdventure(roleplayId, ownerId);
+  if (!doc) return null;
+  const scene = await getScene(roleplayId, sceneId);
+  if (!scene) return null;
+  if (!archived && scene.archived) scene.order = await nextSceneOrder(roleplayId);
+  scene.archived = !!archived;
+  await scene.save();
+  return scene.toJSON();
+}
+
+// Suppression définitive — réservée aux scènes déjà fermées (vérifié ici, pas seulement côté client).
+async function deleteScene(roleplayId, ownerId, sceneId) {
+  const doc = await getOwnedAdventure(roleplayId, ownerId);
+  if (!doc) return false;
+  const result = await Scene.deleteOne({ _id: sceneId, roleplay: roleplayId, archived: true }).catch(() => ({ deletedCount: 0 }));
+  return result.deletedCount > 0;
+}
+
+// Les fonctions de placement ci-dessous n'ont pas de contrôle de propriétaire : l'autorisation
+// (MJ, ou joueur sur son propre personnage et sur la scène en direct uniquement) est faite par
+// server.js avant l'appel.
+async function setTokenPosition(roleplayId, sceneId, characterId, x, y, kind, spriteMediaId) {
+  const scene = await getScene(roleplayId, sceneId);
+  if (!scene) return null;
   const safeX = Math.min(100, Math.max(0, Number(x) || 0));
   const safeY = Math.min(100, Math.max(0, Number(y) || 0));
   const safeKind = ['npc', 'sprite'].includes(kind) ? kind : 'character';
-  const existing = media.tokenPositions.find(p => p.characterId === characterId);
+  const existing = scene.tokenPositions.find(p => p.characterId === characterId);
   if (existing) {
     existing.x = safeX; existing.y = safeY; existing.kind = safeKind;
     if (safeKind === 'sprite' && spriteMediaId) existing.spriteMediaId = spriteMediaId;
   } else {
     const entry = { characterId, kind: safeKind, x: safeX, y: safeY, rotation: 0 };
     if (safeKind === 'sprite') entry.spriteMediaId = spriteMediaId || null;
-    media.tokenPositions.push(entry);
+    scene.tokenPositions.push(entry);
   }
-  media.markModified('tokenPositions');
-  await media.save();
-  return media.tokenPositions;
+  scene.markModified('tokenPositions');
+  await scene.save();
+  return scene.tokenPositions;
 }
 
-async function setTokenRotation(roleplayId, mediaId, characterId, rotation) {
-  const media = await Media.findOne({ _id: mediaId, roleplay: roleplayId, kind: 'map' }).catch(() => null);
-  if (!media) return null;
-  const existing = media.tokenPositions.find(p => p.characterId === characterId);
+async function setTokenRotation(roleplayId, sceneId, characterId, rotation) {
+  const scene = await getScene(roleplayId, sceneId);
+  if (!scene) return null;
+  const existing = scene.tokenPositions.find(p => p.characterId === characterId);
   if (!existing) return null;
   existing.rotation = ((Number(rotation) || 0) % 360 + 360) % 360;
-  media.markModified('tokenPositions');
-  await media.save();
-  return media.tokenPositions;
+  scene.markModified('tokenPositions');
+  await scene.save();
+  return scene.tokenPositions;
 }
 
-async function removeTokenPosition(roleplayId, mediaId, characterId) {
-  const media = await Media.findOne({ _id: mediaId, roleplay: roleplayId, kind: 'map' }).catch(() => null);
-  if (!media) return null;
-  const before = media.tokenPositions.length;
-  media.tokenPositions = media.tokenPositions.filter(p => p.characterId !== characterId);
-  if (media.tokenPositions.length === before) return media.tokenPositions;
-  media.markModified('tokenPositions');
-  await media.save();
-  return media.tokenPositions;
+async function removeTokenPosition(roleplayId, sceneId, characterId) {
+  const scene = await getScene(roleplayId, sceneId);
+  if (!scene) return null;
+  const before = scene.tokenPositions.length;
+  scene.tokenPositions = scene.tokenPositions.filter(p => p.characterId !== characterId);
+  if (scene.tokenPositions.length === before) return scene.tokenPositions;
+  scene.markModified('tokenPositions');
+  await scene.save();
+  return scene.tokenPositions;
 }
 
-// ─── Brouillard de guerre (par carte) ───────────────────────────────────────
+// ─── Brouillard de guerre (par scène) ───────────────────────────────────────
 // Grille FIXE et propre au brouillard (voir FOG_GRID_COLUMNS côté client), totalement indépendante
 // de la grille tactique des tokens — redimensionner celle-ci n'affecte donc jamais le brouillard.
-// On stocke uniquement les cases révélées (voir models/Media.js) — masquer/révéler une case ou une
+// On stocke uniquement les cases révélées (voir models/Scene.js) — masquer/révéler une case ou une
 // zone se ramène donc à ajouter/retirer des clés "col,row" d'un Set, jamais à énumérer tout ce qui
 // doit rester masqué.
-function toFogState(media) {
-  return { enabled: media.fog.enabled, revealedCells: media.fog.revealedCells };
+function toFogState(scene) {
+  return { enabled: !!scene.fog?.enabled, revealedCells: scene.fog?.revealedCells || [] };
 }
 
-async function getFog(roleplayId, mediaId) {
-  const media = await Media.findOne({ _id: mediaId, roleplay: roleplayId, kind: 'map' }).select('fog').catch(() => null);
-  return media ? toFogState(media) : null;
-}
-
-async function setFogEnabled(roleplayId, ownerId, mediaId, enabled) {
+async function getOwnedScene(roleplayId, ownerId, sceneId) {
   const doc = await getOwnedAdventure(roleplayId, ownerId);
   if (!doc) return null;
-  const media = await Media.findOne({ _id: mediaId, roleplay: roleplayId, kind: 'map' }).catch(() => null);
-  if (!media) return null;
-  media.fog.enabled = !!enabled;
-  media.markModified('fog');
-  await media.save();
-  return toFogState(media);
+  return getScene(roleplayId, sceneId);
 }
 
-async function setFogCells(roleplayId, ownerId, mediaId, cells, revealed) {
-  const doc = await getOwnedAdventure(roleplayId, ownerId);
-  if (!doc) return null;
-  const media = await Media.findOne({ _id: mediaId, roleplay: roleplayId, kind: 'map' }).catch(() => null);
-  if (!media) return null;
-  const set = new Set(media.fog.revealedCells);
+async function setFogEnabled(roleplayId, ownerId, sceneId, enabled) {
+  const scene = await getOwnedScene(roleplayId, ownerId, sceneId);
+  if (!scene) return null;
+  scene.fog.enabled = !!enabled;
+  scene.markModified('fog');
+  await scene.save();
+  return toFogState(scene);
+}
+
+async function setFogCells(roleplayId, ownerId, sceneId, cells, revealed) {
+  const scene = await getOwnedScene(roleplayId, ownerId, sceneId);
+  if (!scene) return null;
+  const set = new Set(scene.fog.revealedCells);
   for (const cell of (cells || []).slice(0, 5000)) {
     const col = parseInt(cell?.col), row = parseInt(cell?.row);
     if (!Number.isInteger(col) || !Number.isInteger(row) || col < 0 || row < 0) continue;
     const key = `${col},${row}`;
     if (revealed) set.add(key); else set.delete(key);
   }
-  media.fog.revealedCells = [...set];
-  media.markModified('fog');
-  await media.save();
-  return toFogState(media);
+  scene.fog.revealedCells = [...set];
+  scene.markModified('fog');
+  await scene.save();
+  return toFogState(scene);
 }
 
-async function resetFog(roleplayId, ownerId, mediaId) {
-  const doc = await getOwnedAdventure(roleplayId, ownerId);
-  if (!doc) return null;
-  const media = await Media.findOne({ _id: mediaId, roleplay: roleplayId, kind: 'map' }).catch(() => null);
-  if (!media) return null;
-  media.fog.revealedCells = [];
-  media.markModified('fog');
-  await media.save();
-  return toFogState(media);
+async function resetFog(roleplayId, ownerId, sceneId) {
+  const scene = await getOwnedScene(roleplayId, ownerId, sceneId);
+  if (!scene) return null;
+  scene.fog.revealedCells = [];
+  scene.markModified('fog');
+  await scene.save();
+  return toFogState(scene);
 }
 
 // Révélation automatique par proximité (le joueur "découvre" en approchant son personnage) — un
 // rayon circulaire de cases autour de (col,row) est ajouté aux cases révélées. Retourne null si le
-// brouillard n'est pas actif sur cette carte ou si rien de nouveau n'a été révélé (évite de
+// brouillard n'est pas actif sur cette scène ou si rien de nouveau n'a été révélé (évite de
 // rediffuser un état identique à chaque petit mouvement).
-async function autoRevealFog(roleplayId, mediaId, col, row, radius) {
-  const media = await Media.findOne({ _id: mediaId, roleplay: roleplayId, kind: 'map' }).catch(() => null);
-  if (!media || !media.fog.enabled) return null;
-  const set = new Set(media.fog.revealedCells);
+async function autoRevealFog(roleplayId, sceneId, col, row, radius) {
+  const scene = await getScene(roleplayId, sceneId);
+  if (!scene || !scene.fog.enabled) return null;
+  const set = new Set(scene.fog.revealedCells);
   let changed = false;
   const r2 = radius * radius + 0.5;
   for (let dc = -radius; dc <= radius; dc++) {
@@ -701,20 +778,20 @@ async function autoRevealFog(roleplayId, mediaId, col, row, radius) {
     }
   }
   if (!changed) return null;
-  media.fog.revealedCells = [...set];
-  media.markModified('fog');
-  await media.save();
-  return toFogState(media);
+  scene.fog.revealedCells = [...set];
+  scene.markModified('fog');
+  await scene.save();
+  return toFogState(scene);
 }
 
-// Nombre de colonnes de la grille tactique (carrée) — le MJ en règle la taille via un curseur,
-// les tokens sont ensuite toujours affichés à la taille d'une case (calculée côté client).
-async function setGridSize(roleplayId, ownerId, gridSize) {
-  const doc = await getOwnedAdventure(roleplayId, ownerId);
-  if (!doc) return null;
-  doc.gridSize = Math.min(60, Math.max(5, parseInt(gridSize) || 20));
-  await doc.save();
-  return doc.gridSize;
+// Nombre de colonnes de la grille tactique (carrée) de la scène — le MJ en règle la taille via un
+// curseur, les tokens sont ensuite toujours affichés à la taille d'une case (calculée côté client).
+async function setGridSize(roleplayId, ownerId, sceneId, gridSize) {
+  const scene = await getOwnedScene(roleplayId, ownerId, sceneId);
+  if (!scene) return null;
+  scene.gridSize = Math.min(60, Math.max(5, parseInt(gridSize) || 20));
+  await scene.save();
+  return scene.gridSize;
 }
 
 // Lecture d'un PNJ précis (pour le jet de compétence PNJ, réservé au MJ côté serveur)
@@ -779,9 +856,10 @@ module.exports = {
   listCharacters, updateCharacterStatsById, updateCharacterInventoryById, updateCharacterSkillsById, appendJournalEntry, getCharacterById,
   findCharacterByPlayerUsername, addInventoryDocument, removeInventoryDocument,
   appendPrivateMessage,
-  createCharacterToken, createNpcToken, listPartyMembers, listNpcRoster, getMapTokenPositions, setTokenPosition,
+  createCharacterToken, createNpcToken, listPartyMembers, listNpcRoster, setTokenPosition,
   setTokenRotation, removeTokenPosition, getNpcById, setGridSize,
+  listScenes, getScene, createScene, renameScene, setSceneArchived, deleteScene, toFogState,
   syncStatDefinitions, sanitizeTokenColor,
-  getFog, setFogEnabled, setFogCells, resetFog, autoRevealFog,
+  setFogEnabled, setFogCells, resetFog, autoRevealFog,
   setCharacterKo, setNpcKo
 };

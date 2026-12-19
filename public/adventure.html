@@ -1631,8 +1631,10 @@
       renderSceneEtat();
     }
 
-    function applyNowShowing({ url, mediaId, tokenPositions: tp, partyMembers: pm, npcRoster: nr, fog }) {
+    // Le MJ montre une scène : chaque scène a sa propre grille, envoyée avec elle.
+    function applyNowShowing({ url, mediaId, tokenPositions: tp, partyMembers: pm, npcRoster: nr, fog, gridSize }) {
       currentFog = fog || { enabled: false, revealedCells: [] };
+      if (gridSize) gridColumns = gridSize;
       if (pm) partyMembers = pm;
       if (nr) npcRoster = nr;
       selectedToken = null; // la carte a changé, la sélection précédente ne s'applique plus

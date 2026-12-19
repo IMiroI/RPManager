@@ -2,7 +2,7 @@
 // adventureEngine.js — État en mémoire des séances Aventure en direct
 // ============================================
 
-// roleplayId (string) -> { connectedPlayers, gmSocketId, currentChapterId, nowShowing, music, openedAt }
+// roleplayId (string) -> { connectedPlayers, gmSocketId, currentChapterId, liveSceneId, music, openedAt }
 const liveSessions = new Map();
 
 function openSeance(roleplayId) {
@@ -11,10 +11,11 @@ function openSeance(roleplayId) {
     connectedPlayers: new Map(), // socketId -> { userId, characterId, name, icon, tokenMediaId }
     gmSocketId: null,
     currentChapterId: null,
-    nowShowing: null, // { mediaId }
-    // Carte préparée (nowShowing) mais pas encore montrée aux joueurs — laisse au MJ le temps de
-    // placer tokens/sprites et de peindre le brouillard avant de révéler la scène. Repasse à false
-    // à chaque changement de carte (adv:gm:showMedia), pour repartir en préparation à chaque fois.
+    // Scène (models/Scene.js) que voient les joueurs. Le MJ prépare les autres dans ses onglets
+    // sans que rien ne leur parvienne : seuls les changements de CETTE scène leur sont relayés.
+    liveSceneId: null,
+    // Masquage de la scène en direct (écran « Le MJ prépare la scène… » chez les joueurs), sans
+    // changer de scène. Montrer une scène (adv:gm:showScene) la rend toujours visible.
     mapVisible: false,
     music: newMusicState(), // lecteur de musique de la séance (file, boucle, aléatoire, position) — voir plus bas
     journal: [], // journal de groupe : chat + jets de dé/compétences, { id, kind, visibility, authorName, authorIcon, authorTokenMediaId, ... }

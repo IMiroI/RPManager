@@ -144,3 +144,124 @@
 .init-ligne__score .champ { appearance: textfield; -moz-appearance: textfield; }
 .init-ligne__score .champ::-webkit-inner-spin-button,
 .init-ligne__score .champ::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* ---------- Onglets de scènes (au-dessus de la carte) ----------
+   Un onglet = une scène, préparée à l'abri des joueurs. L'onglet affiché se fond dans la carte
+   (même fond) ; celui que voient les joueurs porte la pastille « En direct ». La barre se décale
+   comme les commandes de la carte quand un tiroir ou la fiche la recouvrent. */
+.onglets-scenes {
+  position: relative; /* sans z-index : un tiroir ouvert passe par-dessus la barre */
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-end;
+  gap: var(--espace-serre);
+  min-height: calc(var(--hauteur-commande) + var(--espace-serre));
+  padding: var(--espace-serre) calc(var(--espace-proche) + var(--masque-droite)) 0 calc(var(--espace-proche) + var(--masque-gauche));
+  background: var(--etain-plateau);
+  border-bottom: 1px solid var(--filet);
+}
+.onglets-scenes__liste {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--espace-serre);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.onglets-scenes__vide { align-self: center; padding: 0 var(--espace-proche); color: var(--texte-3); white-space: nowrap; }
+.onglet-scene {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: var(--hauteur-commande);
+  margin-bottom: -1px; /* recouvre le filet de la barre : l'onglet affiché touche la carte */
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: var(--rayon-commande) var(--rayon-commande) 0 0;
+  color: var(--texte-2);
+}
+.onglet-scene:hover { background: var(--voile-survol); color: var(--texte); }
+.onglet-scene.est-actif { background: var(--etain-fond); border-color: var(--filet-fort); color: var(--texte); }
+.onglet-scene__titre {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espace-proche);
+  height: 100%;
+  max-width: 240px;
+  padding: 0 var(--espace-serre) 0 var(--espace-interne);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.onglet-scene.est-actif .onglet-scene__titre { font-weight: var(--graisse-moyenne); }
+.onglet-scene__nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.onglet-scene__champ { width: 200px; height: var(--hauteur-commande-petite); margin: 0 var(--espace-serre) 0 var(--espace-proche); }
+.onglet-scene__direct {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--espace-serre);
+  flex-shrink: 0;
+  color: var(--texte);
+  font-size: var(--taille-legende);
+  font-weight: var(--graisse-moyenne);
+}
+.onglet-scene__direct::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: var(--rayon-rond);
+  background: var(--en-ligne);
+}
+.onglet-scene__direct.est-masquee { color: var(--texte-2); }
+.onglet-scene__direct.est-masquee::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--texte-3); }
+.onglet-scene__fermer {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-right: var(--espace-serre);
+  border: 0;
+  border-radius: var(--rayon-commande);
+  background: transparent;
+  color: var(--texte-3);
+  cursor: pointer;
+}
+.onglet-scene__fermer:hover { background: var(--voile-appui); color: var(--texte); }
+.onglet-scene__fermer[aria-disabled="true"] { color: var(--texte-inerte); cursor: not-allowed; background: transparent; }
+.onglets-scenes__ancre { position: relative; flex-shrink: 0; align-self: center; }
+.onglets-scenes__fin { display: flex; align-items: center; gap: var(--espace-proche); flex-shrink: 0; margin-left: auto; align-self: center; }
+.onglets-scenes__statut { display: inline-flex; align-items: center; gap: var(--espace-serre); color: var(--texte-2); white-space: nowrap; }
+
+/* Panneaux flottants de la barre : choix de la carte d'une nouvelle scène, scènes fermées */
+.flottant-scenes {
+  position: absolute;
+  z-index: 25; /* au-dessus de la carte et des tiroirs, sous les modales */
+  top: calc(100% + var(--espace-serre));
+  left: 0;
+  width: min(380px, calc(100vw - 2 * var(--espace-proche)));
+  max-height: min(70vh, 560px);
+  overflow-y: auto;
+  background: var(--etain-releve);
+  border-radius: var(--rayon-panneau);
+  box-shadow: var(--elevation-flottante);
+  transform-origin: top left;
+  animation: etain-apparition var(--duree-panneau) var(--courbe-sortie);
+}
+.flottant-scenes--droite { left: auto; right: 0; transform-origin: top right; }
+.flottant-scenes__tete { padding: var(--espace-interne) var(--espace-bloc) 0; }
+.flottant-scenes__titre { margin: 0 0 var(--espace-serre); font-size: var(--taille-bloc); font-weight: var(--graisse-forte); }
+.flottant-scenes__corps { padding: var(--espace-proche) var(--espace-bloc) var(--espace-bloc); }
+.flottant-scenes__groupe { margin: var(--espace-proche) 0 var(--espace-serre); }
+.flottant-scenes .liste__ligne { gap: var(--espace-proche); }
+.flottant-scenes .liste__texte { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (max-width: 1023.98px) {
+  .onglet-scene__titre { max-width: 160px; }
+  .onglets-scenes__statut { display: none; }
+}

@@ -5,6 +5,7 @@
 const { randomBytes } = require('crypto');
 const Roleplay = require('./models/Roleplay');
 const AdventureCharacter = require('./models/AdventureCharacter');
+const Scene = require('./models/Scene');
 
 const TYPES = ['oneshot', 'aventure'];
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -138,6 +139,7 @@ async function updateRoleplay(id, data, ownerId) {
 
 async function deleteRoleplay(id, ownerId) {
   const result = await Roleplay.deleteOne({ _id: id, owner: ownerId }).catch(() => ({ deletedCount: 0 }));
+  if (result.deletedCount > 0) await Scene.deleteMany({ roleplay: id }).catch(() => {});
   return result.deletedCount > 0;
 }
 

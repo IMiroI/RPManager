@@ -258,10 +258,16 @@ async function buildAdventureGmState(roleplayId) {
   if (roleplayDoc) await roleplayDoc.populate('members', 'username');
   const seance = adventureEngine.getSeance(roleplayId);
   const characters = await AdventureCharacter.find({ roleplay: roleplayId }).populate('player', 'username');
-  const tokenPositions = seance?.nowShowing ? await adv.getMapTokenPositions(roleplayId, seance.nowShowing.mediaId) : [];
-  const fog = seance?.nowShowing ? await adv.getFog(roleplayId, seance.nowShowing.mediaId) : null;
+  // Toutes les scènes (onglets ouverts ET fermés), avec leur placement complet : le MJ passe d'un
+  // onglet à l'autre sans aller-retour serveur.
+  const scenes = await adv.listScenes(roleplayId);
+  // La scène en direct a pu disparaître (carte supprimée depuis l'éditeur) : la séance l'oublie.
+  if (seance?.liveSceneId && !scenes.some(s => s.id === seance.liveSceneId)) {
+    seance.liveSceneId = null;
+    seance.mapVisible = false;
+  }
   return {
-    roleplay: roleplayDoc ? { id: roleplayDoc._id.toString(), name: roleplayDoc.name, themeColor: roleplayDoc.themeColor, statDefinitions: roleplayDoc.statDefinitions, statModifiersEnabled: roleplayDoc.statModifiersEnabled, gridSize: roleplayDoc.gridSize } : null,
+    roleplay: roleplayDoc ? { id: roleplayDoc._id.toString(), name: roleplayDoc.name, themeColor: roleplayDoc.themeColor, statDefinitions: roleplayDoc.statDefinitions, statModifiersEnabled: roleplayDoc.statModifiersEnabled } : null,
     chapters: roleplayDoc?.chapters || [],
     npcs: roleplayDoc?.npcs || [],
     // Membres ayant résolu le lien d'invitation (avec ou sans personnage) — sert au MJ pour
@@ -269,11 +275,10 @@ async function buildAdventureGmState(roleplayId) {
     members: roleplayDoc ? roleplayDoc.members.map(m => ({ id: m._id.toString(), username: m.username })) : [],
     isLive: !!seance,
     connectedPlayers: seance ? [...seance.connectedPlayers.values()] : [],
-    nowShowing: seance?.nowShowing || null,
+    liveSceneId: seance?.liveSceneId || null,
     mapVisible: seance?.mapVisible || false,
     music: adventureEngine.musicPublicState(seance),
-    tokenPositions,
-    fog,
+    scenes,
     initiative: seance?.initiative || null,
     journal: seance?.journal || [], // le MJ voit tout, y compris les jets de compétence PNJ cachés
     characters: characters.map(c => {
@@ -282,6 +287,47 @@ async function buildAdventureGmState(roleplayId) {
       return j;
     })
   };
+}
+
+// ─── Scènes : ce que voient les joueurs ───────────────
+// Les joueurs ne voient qu'UNE scène : celle en direct (seance.liveSceneId), et seulement si elle
+// n'est pas masquée. Les onglets que le MJ prépare ne leur envoient jamais rien.
+function playersSeeScene(roleplayId, sceneId) {
+  const seance = adventureEngine.getSeance(roleplayId);
+  return !!(seance && seance.mapVisible && seance.liveSceneId && sceneId && seance.liveSceneId === String(sceneId));
+}
+
+// Salles à prévenir d'un changement sur une scène : toujours le MJ, les joueurs si elle est en direct.
+function sceneRooms(roleplayId, sceneId) {
+  const rooms = [`adv-gm:${roleplayId}`];
+  if (playersSeeScene(roleplayId, sceneId)) rooms.push(`adv-players:${roleplayId}`);
+  return rooms;
+}
+
+// Scène en direct telle qu'envoyée aux joueurs (image, placement, brouillard, grille), ou null si
+// rien n'est montré.
+async function liveScenePayload(roleplayId, seance) {
+  if (!seance || !seance.mapVisible || !seance.liveSceneId) return null;
+  const scene = await adv.getScene(roleplayId, seance.liveSceneId);
+  if (!scene) return null;
+  const j = scene.toJSON();
+  return {
+    sceneId: j.id,
+    mediaId: j.mapMediaId,
+    url: `/api/adventures/${roleplayId}/media/${j.mapMediaId}/file`,
+    tokenPositions: j.tokenPositions || [],
+    fog: adv.toFogState(scene),
+    gridSize: j.gridSize || 20
+  };
+}
+
+async function emitLiveSceneToPlayers(roleplayId) {
+  const seance = adventureEngine.getSeance(roleplayId);
+  const live = await liveScenePayload(roleplayId, seance);
+  if (!live) { io.to(`adv-players:${roleplayId}`).emit('adv:player:mapHidden'); return; }
+  const partyMembers = await adv.listPartyMembers(roleplayId);
+  const npcRoster = await adv.listNpcRoster(roleplayId);
+  io.to(`adv-players:${roleplayId}`).emit('adv:player:nowShowing', { ...live, partyMembers, npcRoster });
 }
 
 // Instantané d'une piste de la bibliothèque tel qu'envoyé aux clients — l'URL passe toujours par la
@@ -763,39 +809,82 @@ io.on('connection', (socket) => {
     io.to(`adv-players:${roleplayId}`).emit('adv:player:chapterChanged', { chapterId, title: chapter?.title });
   });
 
-  // Changer de carte repart TOUJOURS en préparation (pas visible des joueurs) : le MJ a ainsi le
-  // temps de placer tokens/sprites et de peindre le brouillard avant de révéler la scène via
-  // adv:gm:setMapVisible. Les joueurs qui regardaient la carte précédente la voient se masquer.
-  socket.on('adv:gm:showMedia', async ({ roleplayId, mediaId }) => {
-    if (advRole !== 'gm' || advRoleplayId !== roleplayId) return;
-    const seance = adventureEngine.getSeance(roleplayId);
-    if (!seance) return;
-    seance.nowShowing = { mediaId };
-    seance.mapVisible = false;
-    io.to(`adv-players:${roleplayId}`).emit('adv:player:mapHidden');
+  // ─── Scènes (onglets du MJ) ──────────────────────────
+  // Persistées avec l'aventure : on peut les préparer séance fermée. Seule la diffusion aux joueurs
+  // (adv:gm:showScene / setMapVisible) demande une séance ouverte.
+  function gmGuard(roleplayId) {
+    return advRole === 'gm' && advRoleplayId === roleplayId;
+  }
+  async function broadcastGmState(roleplayId) {
     io.to(`adv-gm:${roleplayId}`).emit('adv:gm:state', await buildAdventureGmState(roleplayId));
+  }
+  function isLiveScene(roleplayId, sceneId) {
+    const seance = adventureEngine.getSeance(roleplayId);
+    return !!(seance && seance.liveSceneId && seance.liveSceneId === String(sceneId));
+  }
+
+  socket.on('adv:gm:scene:create', async ({ roleplayId, mapMediaId }) => {
+    if (!gmGuard(roleplayId)) return;
+    const scene = await adv.createScene(roleplayId, getAdvUserId(), mapMediaId);
+    if (!scene) return socket.emit('adv:error', 'Impossible de créer la scène : carte introuvable.');
+    await broadcastGmState(roleplayId);
+    socket.emit('adv:gm:sceneCreated', { sceneId: scene.id }); // seul l'auteur bascule sur le nouvel onglet
   });
 
-  // Bascule la visibilité de la carte actuellement affichée pour les joueurs — indépendante du
-  // brouillard (qui reste appliqué normalement une fois la carte révélée).
-  socket.on('adv:gm:setMapVisible', async ({ roleplayId, visible }) => {
-    if (advRole !== 'gm' || advRoleplayId !== roleplayId) return;
+  socket.on('adv:gm:scene:rename', async ({ roleplayId, sceneId, name }) => {
+    if (!gmGuard(roleplayId)) return;
+    const scene = await adv.renameScene(roleplayId, getAdvUserId(), sceneId, name);
+    if (!scene) return;
+    await broadcastGmState(roleplayId);
+  });
+
+  socket.on('adv:gm:scene:archive', async ({ roleplayId, sceneId }) => {
+    if (!gmGuard(roleplayId)) return;
+    if (isLiveScene(roleplayId, sceneId)) return socket.emit('adv:error', 'Cette scène est celle des joueurs : montrez-leur une autre scène avant de la fermer.');
+    const scene = await adv.setSceneArchived(roleplayId, getAdvUserId(), sceneId, true);
+    if (!scene) return;
+    await broadcastGmState(roleplayId);
+  });
+
+  socket.on('adv:gm:scene:restore', async ({ roleplayId, sceneId }) => {
+    if (!gmGuard(roleplayId)) return;
+    const scene = await adv.setSceneArchived(roleplayId, getAdvUserId(), sceneId, false);
+    if (!scene) return;
+    await broadcastGmState(roleplayId);
+    socket.emit('adv:gm:sceneCreated', { sceneId: scene.id });
+  });
+
+  socket.on('adv:gm:scene:delete', async ({ roleplayId, sceneId }) => {
+    if (!gmGuard(roleplayId)) return;
+    if (isLiveScene(roleplayId, sceneId)) return socket.emit('adv:error', 'Cette scène est celle des joueurs : elle ne peut pas être supprimée.');
+    const ok = await adv.deleteScene(roleplayId, getAdvUserId(), sceneId);
+    if (!ok) return;
+    await broadcastGmState(roleplayId);
+  });
+
+  // Montre une scène aux joueurs : elle devient la scène en direct, visible tout de suite (le MJ l'a
+  // déjà préparée dans son onglet, à l'abri des joueurs).
+  socket.on('adv:gm:showScene', async ({ roleplayId, sceneId }) => {
+    if (!gmGuard(roleplayId)) return;
     const seance = adventureEngine.getSeance(roleplayId);
-    if (!seance || !seance.nowShowing) return;
+    if (!seance) return;
+    const scene = await adv.getScene(roleplayId, sceneId);
+    if (!scene || scene.archived) return;
+    seance.liveSceneId = scene._id.toString();
+    seance.mapVisible = true;
+    await emitLiveSceneToPlayers(roleplayId);
+    await broadcastGmState(roleplayId);
+  });
+
+  // Masque / réaffiche la scène en direct sans en changer — indépendant du brouillard (qui reste
+  // appliqué normalement une fois la scène réaffichée).
+  socket.on('adv:gm:setMapVisible', async ({ roleplayId, visible }) => {
+    if (!gmGuard(roleplayId)) return;
+    const seance = adventureEngine.getSeance(roleplayId);
+    if (!seance || !seance.liveSceneId) return;
     seance.mapVisible = !!visible;
-    if (seance.mapVisible) {
-      const mediaId = seance.nowShowing.mediaId;
-      const tokenPositions = await adv.getMapTokenPositions(roleplayId, mediaId);
-      const partyMembers = await adv.listPartyMembers(roleplayId);
-      const npcRoster = await adv.listNpcRoster(roleplayId);
-      const fog = await adv.getFog(roleplayId, mediaId);
-      io.to(`adv-players:${roleplayId}`).emit('adv:player:nowShowing', {
-        mediaId, url: `/api/adventures/${roleplayId}/media/${mediaId}/file`, tokenPositions, partyMembers, npcRoster, fog
-      });
-    } else {
-      io.to(`adv-players:${roleplayId}`).emit('adv:player:mapHidden');
-    }
-    io.to(`adv-gm:${roleplayId}`).emit('adv:gm:state', await buildAdventureGmState(roleplayId));
+    await emitLiveSceneToPlayers(roleplayId);
+    await broadcastGmState(roleplayId);
   });
 
   // ─── Musique : lecteur piloté par le MJ ──────────────
@@ -1129,29 +1218,23 @@ io.on('connection', (socket) => {
     const roleplayDoc = await Roleplay.findById(roleplayId);
     const chapter = (roleplayDoc?.chapters || []).find(c => c.id === seance.currentChapterId)
       || (roleplayDoc?.chapters || []).find(c => c.isCurrent);
-    // Tant que le MJ n'a pas révélé la carte (mapVisible), le joueur ne reçoit ni son image, ni les
-    // positions de tokens, ni l'état du brouillard — le temps que le MJ prépare la scène.
-    const mapVisible = !!seance.mapVisible;
-    const hasMap = mapVisible && seance.nowShowing;
-    const tokenPositions = hasMap ? await adv.getMapTokenPositions(roleplayId, seance.nowShowing.mediaId) : [];
+    // Tant que le MJ ne montre pas de scène, le joueur ne reçoit ni image, ni positions de tokens,
+    // ni état du brouillard — le temps que le MJ prépare la scène.
+    const live = await liveScenePayload(roleplayId, seance);
     const partyMembers = await adv.listPartyMembers(roleplayId);
     const npcRoster = await adv.listNpcRoster(roleplayId);
-    const fog = hasMap ? await adv.getFog(roleplayId, seance.nowShowing.mediaId) : null;
-    const nowShowing = hasMap
-      ? { mediaId: seance.nowShowing.mediaId, url: `/api/adventures/${roleplayId}/media/${seance.nowShowing.mediaId}/file` }
-      : null;
 
     socket.emit('adv:player:state', {
       characters,
       chapterTitle: chapter?.title || null,
-      mapVisible,
-      nowShowing,
+      mapVisible: !!live,
+      nowShowing: live ? { sceneId: live.sceneId, mediaId: live.mediaId, url: live.url } : null,
       music: adventureEngine.musicPublicState(seance),
-      tokenPositions,
+      tokenPositions: live?.tokenPositions || [],
       partyMembers,
       npcRoster,
-      fog,
-      gridSize: roleplayDoc?.gridSize || 20,
+      fog: live?.fog || null,
+      gridSize: live?.gridSize || 20,
       initiative: seance.initiative,
       journal: (seance.journal || []).filter(e => e.visibility === 'public' || (e.visibility === 'private' && advCharacterIds.has(e.counterpartCharacterId))),
       connectedCount: seance.connectedPlayers.size
@@ -1342,36 +1425,33 @@ io.on('connection', (socket) => {
     if (existingInfo) {
       existingInfo.characters = characters.map(c => ({ id: c.id, name: c.name, icon: c.icon, tokenMediaId: c.tokenMediaId }));
     }
-    const roleplayDoc = await Roleplay.findById(roleplayId).select('gridSize');
-    const mapVisible = !!seance.mapVisible;
-    const hasMap = mapVisible && seance.nowShowing;
-    const tokenPositions = hasMap ? await adv.getMapTokenPositions(roleplayId, seance.nowShowing.mediaId) : [];
+    const live = await liveScenePayload(roleplayId, seance);
     const partyMembers = await adv.listPartyMembers(roleplayId);
     const npcRoster = await adv.listNpcRoster(roleplayId);
-    const fog = hasMap ? await adv.getFog(roleplayId, seance.nowShowing.mediaId) : null;
     socket.emit('adv:player:state', {
       characters,
-      mapVisible,
-      nowShowing: hasMap ? seance.nowShowing : null,
+      mapVisible: !!live,
+      nowShowing: live ? { sceneId: live.sceneId, mediaId: live.mediaId, url: live.url } : null,
       music: adventureEngine.musicPublicState(seance),
-      tokenPositions,
-      fog,
+      tokenPositions: live?.tokenPositions || [],
+      fog: live?.fog || null,
       partyMembers,
       npcRoster,
-      gridSize: roleplayDoc?.gridSize || 20,
+      gridSize: live?.gridSize || 20,
       initiative: seance.initiative,
       journal: (seance.journal || []).filter(e => e.visibility === 'public' || (e.visibility === 'private' && advCharacterIds.has(e.counterpartCharacterId))),
       connectedCount: seance.connectedPlayers.size
     });
   });
 
-  // Taille de la grille tactique (nombre de colonnes) — réglée par le MJ, diffusée en direct.
-  socket.on('adv:gm:setGridSize', async ({ roleplayId, gridSize }) => {
+  // Taille de la grille tactique (nombre de colonnes) d'une scène — réglée par le MJ ; les joueurs
+  // ne la reçoivent que si c'est la scène qu'ils voient.
+  socket.on('adv:gm:setGridSize', async ({ roleplayId, sceneId, gridSize }) => {
     if (advRole !== 'gm' || advRoleplayId !== roleplayId) return;
-    const value = await adv.setGridSize(roleplayId, getAdvUserId(), gridSize);
+    const value = await adv.setGridSize(roleplayId, getAdvUserId(), sceneId, gridSize);
     if (value === null) return;
-    socket.emit('adv:gm:state', await buildAdventureGmState(roleplayId));
-    io.to(`adv-players:${roleplayId}`).emit('adv:player:gridSize', { gridSize: value });
+    socket.to(`adv-gm:${roleplayId}`).emit('adv:scene:gridSize', { sceneId, gridSize: value });
+    if (playersSeeScene(roleplayId, sceneId)) io.to(`adv-players:${roleplayId}`).emit('adv:player:gridSize', { gridSize: value });
   });
 
   // ─── Suivi d'initiative (combat) — transitoire, propre à la séance en cours, contrôlé par le MJ ───
@@ -1424,36 +1504,32 @@ io.on('connection', (socket) => {
     io.to(`adv-gm:${roleplayId}`).to(`adv-players:${roleplayId}`).emit('adv:initiative:state', seance.initiative);
   });
 
-  // ─── Brouillard de guerre (carte actuellement affichée) — grille FIXE, propre au brouillard et
-  // indépendante de la grille tactique des tokens (voir FOG_GRID_COLUMNS côté client). Masque des
-  // zones que les joueurs découvrent en s'approchant ou que le MJ révèle/masque manuellement ; côté
-  // joueur, une case non révélée masque aussi le décor/PNJ/tokens des autres joueurs qui s'y
-  // trouvent (jamais les siens). Le MJ voit toujours la carte et tous les tokens dans son panneau.
-  socket.on('adv:gm:fog:setEnabled', async ({ roleplayId, enabled }) => {
+  // ─── Brouillard de guerre (par scène) — grille FIXE, propre au brouillard et indépendante de la
+  // grille tactique des tokens (voir FOG_GRID_COLUMNS côté client). Masque des zones que les joueurs
+  // découvrent en s'approchant ou que le MJ révèle/masque manuellement ; côté joueur, une case non
+  // révélée masque aussi le décor/PNJ/tokens des autres joueurs qui s'y trouvent (jamais les siens).
+  // Le MJ voit toujours la carte et tous les tokens dans son panneau. Il peut préparer le brouillard
+  // de n'importe quelle scène : seul celui de la scène en direct est relayé aux joueurs.
+  function emitFog(roleplayId, sceneId, fog) {
+    io.to(sceneRooms(roleplayId, sceneId)).emit('adv:fog:state', { sceneId: String(sceneId), ...fog });
+  }
+
+  socket.on('adv:gm:fog:setEnabled', async ({ roleplayId, sceneId, enabled }) => {
     if (advRole !== 'gm' || advRoleplayId !== roleplayId) return;
-    const seance = adventureEngine.getSeance(roleplayId);
-    if (!seance || !seance.nowShowing) return;
-    const fog = await adv.setFogEnabled(roleplayId, getAdvUserId(), seance.nowShowing.mediaId, enabled);
-    if (!fog) return;
-    io.to(`adv-gm:${roleplayId}`).to(`adv-players:${roleplayId}`).emit('adv:fog:state', { mediaId: seance.nowShowing.mediaId, ...fog });
+    const fog = await adv.setFogEnabled(roleplayId, getAdvUserId(), sceneId, enabled);
+    if (fog) emitFog(roleplayId, sceneId, fog);
   });
 
-  socket.on('adv:gm:fog:setCells', async ({ roleplayId, cells, revealed }) => {
+  socket.on('adv:gm:fog:setCells', async ({ roleplayId, sceneId, cells, revealed }) => {
     if (advRole !== 'gm' || advRoleplayId !== roleplayId) return;
-    const seance = adventureEngine.getSeance(roleplayId);
-    if (!seance || !seance.nowShowing) return;
-    const fog = await adv.setFogCells(roleplayId, getAdvUserId(), seance.nowShowing.mediaId, cells, !!revealed);
-    if (!fog) return;
-    io.to(`adv-gm:${roleplayId}`).to(`adv-players:${roleplayId}`).emit('adv:fog:state', { mediaId: seance.nowShowing.mediaId, ...fog });
+    const fog = await adv.setFogCells(roleplayId, getAdvUserId(), sceneId, cells, !!revealed);
+    if (fog) emitFog(roleplayId, sceneId, fog);
   });
 
-  socket.on('adv:gm:fog:reset', async ({ roleplayId }) => {
+  socket.on('adv:gm:fog:reset', async ({ roleplayId, sceneId }) => {
     if (advRole !== 'gm' || advRoleplayId !== roleplayId) return;
-    const seance = adventureEngine.getSeance(roleplayId);
-    if (!seance || !seance.nowShowing) return;
-    const fog = await adv.resetFog(roleplayId, getAdvUserId(), seance.nowShowing.mediaId);
-    if (!fog) return;
-    io.to(`adv-gm:${roleplayId}`).to(`adv-players:${roleplayId}`).emit('adv:fog:state', { mediaId: seance.nowShowing.mediaId, ...fog });
+    const fog = await adv.resetFog(roleplayId, getAdvUserId(), sceneId);
+    if (fog) emitFog(roleplayId, sceneId, fog);
   });
 
   // ─── Token (déplacement sur la carte, façon Roll20) ─────────
@@ -1466,70 +1542,88 @@ io.on('connection', (socket) => {
     return false;
   }
 
-  socket.on('adv:token:drag', ({ roleplayId, characterId, kind, x, y }) => {
+  // Scène visée par une action de placement. Le MJ agit sur l'onglet qu'il a sous les yeux (sceneId
+  // fourni). Un joueur agit TOUJOURS sur la scène en direct, et seulement si elle est montrée : il ne
+  // peut ni viser ni deviner une scène en préparation.
+  function targetSceneId(roleplayId, sceneId) {
+    const seance = adventureEngine.getSeance(roleplayId);
+    if (advRole === 'gm') return (typeof sceneId === 'string' && sceneId) ? sceneId : (seance?.liveSceneId || null);
+    return (seance && seance.mapVisible && seance.liveSceneId) ? seance.liveSceneId : null;
+  }
+
+  socket.on('adv:token:drag', ({ roleplayId, sceneId, characterId, kind, x, y }) => {
     if (!canMoveToken(roleplayId, characterId, kind)) return;
-    socket.to(`adv-players:${roleplayId}`).to(`adv-gm:${roleplayId}`).emit('adv:token:position', { characterId, kind, x, y, final: false });
+    const target = targetSceneId(roleplayId, sceneId);
+    if (!target) return;
+    socket.to(sceneRooms(roleplayId, target)).emit('adv:token:position', { sceneId: target, characterId, kind, x, y, final: false });
   });
 
   // Rayon (en cases de la grille FIXE du brouillard, voir FOG_GRID_COLUMNS côté client) découvert
   // autour d'un personnage qui se déplace.
   const FOG_REVEAL_RADIUS = 2;
 
-  socket.on('adv:token:drop', async ({ roleplayId, characterId, kind, x, y, col, row }) => {
+  socket.on('adv:token:drop', async ({ roleplayId, sceneId, characterId, kind, x, y, col, row }) => {
     if (!canMoveToken(roleplayId, characterId, kind)) return;
-    const seance = adventureEngine.getSeance(roleplayId);
-    if (!seance || !seance.nowShowing) return;
-    await adv.setTokenPosition(roleplayId, seance.nowShowing.mediaId, characterId, x, y, kind);
-    io.to(`adv-players:${roleplayId}`).to(`adv-gm:${roleplayId}`).emit('adv:token:position', { characterId, kind, x, y, final: true });
+    const target = targetSceneId(roleplayId, sceneId);
+    if (!target) return;
+    const positions = await adv.setTokenPosition(roleplayId, target, characterId, x, y, kind);
+    if (!positions) return;
+    const saved = positions.find(p => p.characterId === characterId);
+    io.to(sceneRooms(roleplayId, target)).emit('adv:token:position', { sceneId: target, characterId, kind, x: saved?.x ?? x, y: saved?.y ?? y, final: true });
 
     if (kind === 'character' && Number.isInteger(col) && Number.isInteger(row)) {
-      const fog = await adv.autoRevealFog(roleplayId, seance.nowShowing.mediaId, col, row, FOG_REVEAL_RADIUS);
-      if (fog) io.to(`adv-players:${roleplayId}`).to(`adv-gm:${roleplayId}`).emit('adv:fog:state', { mediaId: seance.nowShowing.mediaId, ...fog });
+      const fog = await adv.autoRevealFog(roleplayId, target, col, row, FOG_REVEAL_RADIUS);
+      if (fog) emitFog(roleplayId, target, fog);
     }
   });
 
-  // Pose un nouveau sprite de décor sur la carte affichée (MJ uniquement) — un id d'instance est
-  // généré côté serveur pour permettre de poser plusieurs fois le même sprite sur une même carte.
-  socket.on('adv:sprite:place', async ({ roleplayId, spriteMediaId }) => {
+  // Pose un nouveau sprite de décor sur une scène (MJ uniquement) — un id d'instance est généré
+  // côté serveur pour permettre de poser plusieurs fois le même sprite sur une même scène.
+  socket.on('adv:sprite:place', async ({ roleplayId, sceneId, spriteMediaId }) => {
     if (advRole !== 'gm' || advRoleplayId !== roleplayId) return;
     if (!spriteMediaId) return;
-    const seance = adventureEngine.getSeance(roleplayId);
-    if (!seance || !seance.nowShowing) return;
+    const target = targetSceneId(roleplayId, sceneId);
+    if (!target) return;
     const instanceId = `sprite_${randomBytes(6).toString('hex')}`;
-    await adv.setTokenPosition(roleplayId, seance.nowShowing.mediaId, instanceId, 50, 50, 'sprite', spriteMediaId);
-    io.to(`adv-players:${roleplayId}`).to(`adv-gm:${roleplayId}`).emit('adv:token:position', {
-      characterId: instanceId, kind: 'sprite', spriteMediaId, x: 50, y: 50, final: true
+    const positions = await adv.setTokenPosition(roleplayId, target, instanceId, 50, 50, 'sprite', spriteMediaId);
+    if (!positions) return;
+    io.to(sceneRooms(roleplayId, target)).emit('adv:token:position', {
+      sceneId: target, characterId: instanceId, kind: 'sprite', spriteMediaId, x: 50, y: 50, final: true
     });
   });
 
   // Rotation discrète du token (touches Ctrl + flèches côté client)
-  socket.on('adv:token:rotate', async ({ roleplayId, characterId, kind, rotation }) => {
+  socket.on('adv:token:rotate', async ({ roleplayId, sceneId, characterId, kind, rotation }) => {
     if (!canMoveToken(roleplayId, characterId, kind)) return;
-    const seance = adventureEngine.getSeance(roleplayId);
-    if (!seance || !seance.nowShowing) return;
-    const positions = await adv.setTokenRotation(roleplayId, seance.nowShowing.mediaId, characterId, rotation);
+    const target = targetSceneId(roleplayId, sceneId);
+    if (!target) return;
+    const positions = await adv.setTokenRotation(roleplayId, target, characterId, rotation);
     if (!positions) return;
     const safeRotation = ((Number(rotation) || 0) % 360 + 360) % 360;
-    io.to(`adv-players:${roleplayId}`).to(`adv-gm:${roleplayId}`).emit('adv:token:rotated', { characterId, kind, rotation: safeRotation });
+    io.to(sceneRooms(roleplayId, target)).emit('adv:token:rotated', { sceneId: target, characterId, kind, rotation: safeRotation });
   });
 
   // Retrait du token de la carte (touche Suppr côté client)
-  socket.on('adv:token:remove', async ({ roleplayId, characterId, kind }) => {
+  socket.on('adv:token:remove', async ({ roleplayId, sceneId, characterId, kind }) => {
     if (!canMoveToken(roleplayId, characterId, kind)) return;
-    const seance = adventureEngine.getSeance(roleplayId);
-    if (!seance || !seance.nowShowing) return;
-    await adv.removeTokenPosition(roleplayId, seance.nowShowing.mediaId, characterId);
-    io.to(`adv-players:${roleplayId}`).to(`adv-gm:${roleplayId}`).emit('adv:token:removed', { characterId, kind });
+    const target = targetSceneId(roleplayId, sceneId);
+    if (!target) return;
+    const positions = await adv.removeTokenPosition(roleplayId, target, characterId);
+    if (!positions) return;
+    io.to(sceneRooms(roleplayId, target)).emit('adv:token:removed', { sceneId: target, characterId, kind });
   });
 
-  // Ping visuel (clic droit sur la carte ou un token) — purement transitoire, non persisté.
-  socket.on('adv:ping', ({ roleplayId, x, y, color }) => {
+  // Ping visuel (clic droit sur la carte ou un token) — purement transitoire, non persisté. Un ping
+  // du MJ sur un onglet en préparation ne part pas chez les joueurs.
+  socket.on('adv:ping', ({ roleplayId, sceneId, x, y, color }) => {
     if (!advRole || advRoleplayId !== roleplayId) return;
+    const target = targetSceneId(roleplayId, sceneId);
+    if (!target) return;
     const px = Number(x), py = Number(y);
     if (!Number.isFinite(px) || !Number.isFinite(py)) return;
     const safeColor = adv.sanitizeTokenColor(color);
-    io.to(`adv-players:${roleplayId}`).to(`adv-gm:${roleplayId}`).emit('adv:ping', {
-      x: Math.min(100, Math.max(0, px)), y: Math.min(100, Math.max(0, py)), color: safeColor
+    io.to(sceneRooms(roleplayId, target)).emit('adv:ping', {
+      sceneId: target, x: Math.min(100, Math.max(0, px)), y: Math.min(100, Math.max(0, py)), color: safeColor
     });
   });
 

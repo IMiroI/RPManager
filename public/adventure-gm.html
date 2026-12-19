@@ -39,7 +39,7 @@
         <!-- Sous 1024 px CSS (zoom 200 %) seulement : la colonne devient un tiroir à droite -->
         <button type="button" class="bouton seulement-etroit" id="btn-colonne" aria-expanded="false" aria-controls="gm-sidebar-tabs" onclick="basculerColonne()">Initiative et journal</button>
         <button type="button" class="interrupteur" role="switch" id="btn-map-visible" aria-checked="false" hidden
-                onclick="toggleMapVisible()" data-exige="seance"><span class="interrupteur__piste" aria-hidden="true"></span>Carte visible des joueurs</button>
+                onclick="toggleMapVisible()" data-exige="seance"><span class="interrupteur__piste" aria-hidden="true"></span>Scène visible des joueurs</button>
         <button type="button" class="bouton bouton--campagne" id="btn-open-seance" onclick="toggleSeance()" data-exige="connexion" hidden>Ouvrir la séance</button>
         <button type="button" class="bouton bouton--danger entete-seance__danger" id="btn-close-seance" onclick="toggleSeance()" data-exige="connexion" hidden>Fermer la séance…</button>
       </div>
@@ -172,7 +172,7 @@
 
       <aside class="tiroir" id="drawer-brouillard" aria-labelledby="titre-tiroir-brouillard" hidden>
         <div class="tiroir__tete">
-          <div><h2 class="tiroir__titre" id="titre-tiroir-brouillard" tabindex="-1">Brouillard</h2><div class="tiroir__contexte">Sur la carte qui est sur la table</div></div>
+          <div><h2 class="tiroir__titre" id="titre-tiroir-brouillard" tabindex="-1">Brouillard</h2><div class="tiroir__contexte" id="contexte-brouillard">Sur la scène affichée</div></div>
           <button type="button" class="bouton bouton--discret bouton--icone tiroir__fermer" aria-label="Fermer le tiroir Brouillard" onclick="fermerTiroir(true)"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-fermer"/></svg></button>
         </div>
         <div class="tiroir__corps">
@@ -196,6 +196,22 @@
 
       <!-- Carte + bande « À la table » -->
       <main class="scene" aria-label="Table">
+        <!-- Onglets de scènes : le MJ prépare une scène pendant que les joueurs en voient une autre.
+             Chaque onglet est une scène (une instance de carte avec son propre placement). -->
+        <nav class="onglets-scenes" id="onglets-scenes" aria-label="Scènes">
+          <ul class="onglets-scenes__liste" id="onglets-scenes-liste"></ul>
+          <div class="onglets-scenes__ancre">
+            <button type="button" class="bouton bouton--discret bouton--icone bouton--petit" id="btn-nouvelle-scene" aria-label="Nouvelle scène" title="Nouvelle scène" aria-expanded="false" aria-controls="choix-carte" data-exige="connexion" onclick="basculerFlottantScenes('choix-carte')"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-ajouter"/></svg></button>
+            <div class="flottant-scenes" id="choix-carte" role="region" aria-label="Nouvelle scène" hidden></div>
+          </div>
+          <div class="onglets-scenes__fin">
+            <div class="onglets-scenes__action" id="action-scene"></div>
+            <div class="onglets-scenes__ancre">
+              <button type="button" class="bouton bouton--discret bouton--petit" id="btn-scenes-fermees" aria-expanded="false" aria-controls="liste-scenes-fermees" hidden onclick="basculerFlottantScenes('liste-scenes-fermees')">Scènes fermées <span class="chiffres" id="nb-scenes-fermees"></span></button>
+              <div class="flottant-scenes flottant-scenes--droite" id="liste-scenes-fermees" role="region" aria-label="Scènes fermées" hidden></div>
+            </div>
+          </div>
+        </nav>
         <div class="scene__carte" id="gm-stage-container">
           <div class="scene__haut">
             <div class="scene__etiquettes" id="carte-etiquettes"></div>
@@ -203,9 +219,9 @@
               <label class="outil-carte" title="Zoom de la carte, pour vous seulement">Zoom
                 <input type="range" id="zoom-slider" min="50" max="300" value="100" oninput="onZoomInput(this.value)">
                 <b class="chiffres" id="zoom-label">100 %</b><small>pour moi</small></label>
-              <label class="outil-carte" title="Taille des cases de la grille, pour toute la table">Cases
-                <input type="range" id="grid-size-slider" min="5" max="60" value="20" oninput="onGridSizeInput(this.value)" data-exige="connexion">
-                <b class="chiffres" id="grid-size-label">20</b><small>pour tous</small></label>
+              <label class="outil-carte" title="Taille des cases de la grille de cette scène (les joueurs la voient quand la scène leur est montrée)">Cases
+                <input type="range" id="grid-size-slider" min="5" max="60" value="20" oninput="onGridSizeInput(this.value)" data-exige="carte">
+                <b class="chiffres" id="grid-size-label">20</b><small>cette scène</small></label>
               <button type="button" class="outil-carte outil-carte--bouton" id="grid-toggle-btn" aria-pressed="true" onclick="toggleGrid()"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-grille"/></svg>Grille <b id="grid-toggle-label">affichée</b></button>
             </div>
           </div>
@@ -224,6 +240,8 @@
           <div class="avis-pile" id="toast-container" role="status" aria-live="polite"></div>
           <div class="lecteur-seul" id="avis-alerte" role="alert"></div>
           <div class="lecteur-seul" id="annonce-carte" role="status" aria-live="polite"></div>
+          <p class="lecteur-seul" id="expl-scene" hidden>Indisponible : ouvrez d'abord une scène avec le bouton « Nouvelle scène » au-dessus de la carte.</p>
+          <p class="lecteur-seul" id="expl-montrer" hidden>Indisponible : ouvrez la séance pour montrer une scène aux joueurs.</p>
           <p class="lecteur-seul" id="expl-table" hidden>Indisponible : la séance est fermée ou la connexion est perdue. Les jets, le placement et la musique s'appliquent à la séance ouverte.</p>
           <p class="lecteur-seul" id="consigne-carte">Flèches : faire défiler la carte, ou déplacer le jeton sélectionné. Entrée sur un jeton : le sélectionner.</p>
         </div>
@@ -590,9 +608,14 @@
       });
     });
 
-    socket.on('adv:fog:state', ({ mediaId, enabled, revealedCells }) => {
-      if (!gmState || mediaId !== currentMediaId) return;
-      gmState.fog = { enabled, revealedCells };
+    // Le brouillard de n'importe quelle scène peut changer (révélation par un joueur sur la scène en
+    // direct pendant que le MJ prépare un autre onglet) : on tient le cache de chaque scène à jour,
+    // et on ne redessine que si c'est l'onglet affiché.
+    socket.on('adv:fog:state', ({ sceneId, enabled, revealedCells }) => {
+      const scene = sceneParId(sceneId);
+      if (!scene) return;
+      scene.fog = { enabled, revealedCells };
+      if (sceneId !== currentSceneId) return;
       preserverFocus(() => {
         renderFogDrawer();
         renderFogOverlay();
@@ -601,19 +624,53 @@
       });
     });
 
-    socket.on('adv:token:position', ({ characterId, kind, x, y, final, spriteMediaId }) => preserverFocus(() => updateTokenPosition(characterId, kind, x, y, final, spriteMediaId)));
+    // Placement d'une scène qui n'est pas l'onglet affiché (ex. un joueur bouge son jeton sur la scène
+    // en direct pendant que le MJ en prépare une autre) : mise à jour du cache seulement.
+    function majPlacementHorsOnglet(sceneId, { characterId, kind, x, y, final, spriteMediaId, rotation, retire }) {
+      const scene = sceneParId(sceneId);
+      if (!scene) return;
+      const positions = scene.tokenPositions || (scene.tokenPositions = []);
+      if (retire) { scene.tokenPositions = positions.filter(p => p.characterId !== characterId); return; }
+      const existing = positions.find(p => p.characterId === characterId);
+      if (rotation !== undefined) { if (existing) existing.rotation = rotation; return; }
+      if (!final) return;
+      if (existing) { existing.x = x; existing.y = y; existing.kind = kind; if (spriteMediaId) existing.spriteMediaId = spriteMediaId; }
+      else positions.push({ characterId, kind, x, y, rotation: 0, spriteMediaId });
+    }
 
-    socket.on('adv:token:rotated', ({ characterId, rotation }) => {
+    socket.on('adv:token:position', (d) => {
+      if (d.sceneId && d.sceneId !== currentSceneId) { majPlacementHorsOnglet(d.sceneId, d); return; }
+      preserverFocus(() => updateTokenPosition(d.characterId, d.kind, d.x, d.y, d.final, d.spriteMediaId));
+    });
+
+    socket.on('adv:token:rotated', ({ sceneId, characterId, rotation }) => {
+      if (sceneId && sceneId !== currentSceneId) { majPlacementHorsOnglet(sceneId, { characterId, rotation }); return; }
       const existing = currentTokenPositions.find(p => p.characterId === characterId);
       if (existing) existing.rotation = rotation;
       const el = document.querySelector(`#gm-token-layer .jeton[data-character-id="${characterId}"]`);
       if (el) el.style.transform = `translate(-50%,-50%) rotate(${rotation}deg)`;
     });
 
-    socket.on('adv:token:removed', ({ characterId }) => {
+    socket.on('adv:token:removed', ({ sceneId, characterId }) => {
+      if (sceneId && sceneId !== currentSceneId) { majPlacementHorsOnglet(sceneId, { characterId, retire: true }); return; }
       currentTokenPositions = currentTokenPositions.filter(p => p.characterId !== characterId);
       if (selectedToken && selectedToken.characterId === characterId) selectedToken = null;
       preserverFocus(() => { renderTokens(currentTokenPositions); renderListesPlacement(); });
+    });
+
+    // Taille de grille changée depuis un autre onglet du navigateur du MJ
+    socket.on('adv:scene:gridSize', ({ sceneId, gridSize }) => {
+      const scene = sceneParId(sceneId);
+      if (!scene) return;
+      scene.gridSize = gridSize;
+      if (sceneId === currentSceneId) { appliquerGrilleScene(); recomputeGrid(); renderTokens(currentTokenPositions); }
+    });
+
+    // Scène créée (ou rouverte) par ce MJ : l'état complet est déjà arrivé, on bascule dessus.
+    socket.on('adv:gm:sceneCreated', ({ sceneId }) => {
+      fermerFlottantsScenes(false);
+      changerScene(sceneId);
+      document.querySelector(`[data-focus-id="onglet-${CSS.escape(sceneId)}"]`)?.focus({ preventScroll: true });
     });
 
     socket.on('adv:gm:playerMessage', ({ name }) => {
@@ -634,7 +691,7 @@
         mediaEnErreur = true;
       }
       preserverFocus(() => {
-        if (gmState) { renderStage(); renderChapterAssets(); renderCharacters(); }
+        if (gmState) { renderStage(); renderChapterAssets(); renderCharacters(); renderFlottantsScenes(); }
         renderSpriteList(document.getElementById('sprite-search-input')?.value || '');
         majDisponibilite();
       });
@@ -659,12 +716,6 @@
       if (couleurValide(gmState.roleplay?.themeColor)) document.documentElement.style.setProperty('--theme', gmState.roleplay.themeColor);
       else document.documentElement.style.removeProperty('--theme');
       document.getElementById('lien-editeur').href = `/aventure-editor/${roleplayId}`;
-
-      if (gmState.roleplay?.gridSize) {
-        gridColumns = gmState.roleplay.gridSize;
-        document.getElementById('grid-size-slider').value = gridColumns;
-        document.getElementById('grid-size-label').textContent = gridColumns;
-      }
 
       // Séance fermée : le serveur a effacé le journal, l'affichage local suit.
       if (!gmState.isLive) { journalEntries = []; renderJournalFeed(); }
@@ -728,7 +779,7 @@
           : `Les ${n} joueurs connectés verront « Le MJ a fermé la séance. » puis reviendront à la page de l'aventure.`);
       demanderConfirmation({
         titre: 'Fermer la séance ?',
-        texte: `Fermer la séance efface pour tous le journal, l'initiative, la carte sur la table et la musique. ${qui}`,
+        texte: `Fermer la séance efface pour tous le journal, l'initiative et la musique, et les joueurs ne voient plus de scène. Vos scènes et leur placement restent enregistrés. ${qui}`,
         action: 'Fermer la séance',
         danger: true,
         surConfirmation: () => socket.emit('adv:gm:closeSeance', { roleplayId })
@@ -756,7 +807,7 @@
       return { el, cle: cleFocus(el), tiroir: tiroir ? tiroir.id.replace('drawer-', '') : null, zone: zoneFocus(el) };
     }
     function zoneFocus(el) {
-      return el.closest && el.closest('.tiroir, .fiche, #gm-sidebar-tabs, .a-la-table, #gm-stage-container, .entete-seance');
+      return el.closest && el.closest('.tiroir, .fiche, #gm-sidebar-tabs, .a-la-table, #gm-stage-container, .onglets-scenes, .entete-seance');
     }
     // Équivalences quand une commande est remplacée par une autre au même endroit
     const FOCUS_EQUIVALENT = {
@@ -775,6 +826,7 @@
       if (zone.id === 'gm-sidebar-tabs') return [document.getElementById('initiative-titre'), document.getElementById('initiative-ajouter-vide'), document.getElementById('journal-feed')].find(estVisible);
       if (zone.classList.contains('a-la-table')) return zone.querySelector('.puce-joueur') || null;
       if (zone.id === 'gm-stage-container') return document.getElementById('gm-stage-scroll');
+      if (zone.classList.contains('onglets-scenes')) return zone.querySelector('.onglet-scene__titre[aria-current="true"]') || document.getElementById('btn-nouvelle-scene');
       return null;
     }
     function restaurerFocus(d) {
@@ -796,7 +848,8 @@
     // data-exige="etat"     : utilisable dès que l'état est reçu (consultation)
     // data-exige="connexion": écrit en base, la séance peut être fermée
     // data-exige="seance"   : ignoré par le serveur hors séance
-    // data-exige="carte"    : il faut une séance ouverte ET une carte sur la table
+    // data-exige="carte"    : il faut une scène ouverte dans un onglet (séance ouverte ou non : on
+    //                         prépare ses scènes à l'avance, elles sont enregistrées)
     // data-explication      : id de la phrase qui dit pourquoi (aria-describedby)
     function majDisponibilite() {
       const charge = !!gmState;
@@ -807,7 +860,7 @@
         if (!charge) bloque = true;
         else if (!connecte && besoin !== 'etat') { bloque = true; raison = 'bandeau-connexion'; }
         else if (besoin === 'seance' && !ouverte) { bloque = true; raison = el.dataset.explication || null; }
-        else if (besoin === 'carte' && (!ouverte || !currentMediaId)) { bloque = true; raison = el.dataset.explication || null; }
+        else if (besoin === 'carte' && !currentSceneId) { bloque = true; raison = el.dataset.explication || 'expl-scene'; }
         if (['INPUT', 'SELECT', 'TEXTAREA'].includes(el.tagName)) { el.disabled = bloque; return; }
         if (bloque) el.setAttribute('aria-disabled', 'true'); else el.removeAttribute('aria-disabled');
         if (bloque && raison) el.setAttribute('aria-describedby', raison); else el.removeAttribute('aria-describedby');
@@ -816,7 +869,8 @@
       document.getElementById('initiative-note').hidden = !ferme;
       document.getElementById('char-edit-fermee').hidden = !ferme;
       document.getElementById('npc-detail-fermee').hidden = !ferme;
-      ['expl-cartes', 'expl-musique', 'expl-pnj'].forEach(id => { document.getElementById(id).hidden = !ferme; });
+      // Cartes et PNJ se préparent séance fermée (scènes enregistrées) : seule la musique l'exige.
+      document.getElementById('expl-musique').hidden = !ferme;
       // N7 : ces phrases (lues via aria-describedby même masquées) ne restent pas dans l'arbre en séance ouverte.
       document.getElementById('expl-table').hidden = ouverte;
       document.getElementById('journal-ferme').hidden = ouverte;
@@ -828,7 +882,31 @@
       if (bloque) { e.preventDefault(); e.stopPropagation(); }
     }, true);
 
-    let currentMediaId = null;
+    // ─── Scènes (onglets) ────
+    // Une scène = une instance de carte avec son propre placement (tokens, brouillard, grille). Le MJ
+    // en ouvre plusieurs en onglets ; gmState.liveSceneId est celle que voient les joueurs, quel que
+    // soit l'onglet affiché ici. L'onglet affiché est propre à ce navigateur (localStorage).
+    let currentSceneId = null;  // scène de l'onglet affiché
+    let currentMediaId = null;  // image de cette scène (null : aucune carte à l'écran)
+    const CLE_ONGLET = `adv_scene_active_${roleplayId}`;
+    let activeSceneId = localStorage.getItem(CLE_ONGLET) || null; // onglet voulu, validé à chaque état
+
+    function scenesOuvertes() { return (gmState?.scenes || []).filter(s => !s.archived); }
+    function scenesFermees() { return (gmState?.scenes || []).filter(s => s.archived); }
+    function sceneParId(id) { return id ? (gmState?.scenes || []).find(s => s.id === id) || null : null; }
+    function sceneActive() { return sceneParId(currentSceneId); }
+    function fogActif() { return sceneActive()?.fog || null; }
+    function estEnDirect(sceneId) { return !!(gmState?.isLive && sceneId && gmState.liveSceneId === sceneId); }
+    function vueParLesJoueurs(sceneId) { return estEnDirect(sceneId) && !!gmState.mapVisible; }
+    function nomImage(mediaId) { return (mediaList.find(m => m.id === mediaId) || {}).originalName || ''; }
+
+    // L'onglet voulu n'existe plus (fermé, supprimé, autre navigateur) : la scène en direct, sinon la première.
+    function choisirSceneActive() {
+      const ouvertes = scenesOuvertes();
+      if (ouvertes.some(s => s.id === activeSceneId)) return;
+      activeSceneId = (ouvertes.find(s => s.id === gmState?.liveSceneId) || ouvertes[0] || {}).id || null;
+    }
+
     let gridVisible = localStorage.getItem('adv_grid_visible') !== 'false';
     let gridColumns = 20;
     let cellPx = 40;
@@ -906,7 +984,7 @@
 
     // Jeton de PNJ ou de décor posé dans une case non révélée : les joueurs ne le voient pas.
     function isTokenHiddenByFog(p) {
-      const fog = gmState?.fog;
+      const fog = fogActif();
       if (!fog || !fog.enabled) return false;
       if ((p.kind || 'character') === 'character') return false;
       const cell = cellFromPercent(p.x, p.y);
@@ -914,11 +992,21 @@
       return !(fog.revealedCells || []).includes(`${cell.col},${cell.row}`);
     }
 
+    // Chaque scène a sa grille : le curseur reflète celle de l'onglet affiché.
+    function appliquerGrilleScene() {
+      gridColumns = sceneActive()?.gridSize || 20;
+      document.getElementById('grid-size-slider').value = gridColumns;
+      document.getElementById('grid-size-label').textContent = gridColumns;
+    }
+
     function onGridSizeInput(value) {
+      const scene = sceneActive();
+      if (!scene) return;
       gridColumns = Math.min(60, Math.max(5, parseInt(value) || 20));
+      scene.gridSize = gridColumns;
       document.getElementById('grid-size-label').textContent = gridColumns;
       recomputeGrid();
-      socket.emit('adv:gm:setGridSize', { roleplayId, gridSize: gridColumns });
+      socket.emit('adv:gm:setGridSize', { roleplayId, sceneId: scene.id, gridSize: gridColumns });
     }
 
     // ─── Zoom local (uniquement côté de ce spectateur, n'affecte ni les autres ni la position
@@ -1029,10 +1117,12 @@
       const key = `${col},${row}`;
       if (fogStrokeCells.has(key)) return;
       fogStrokeCells.add(key);
-      if (!gmState.fog) gmState.fog = { enabled: true, revealedCells: [] };
-      const set = new Set(gmState.fog.revealedCells);
+      const scene = sceneActive();
+      if (!scene) return;
+      if (!scene.fog) scene.fog = { enabled: true, revealedCells: [] };
+      const set = new Set(scene.fog.revealedCells);
       if (fogPaintMode === 'reveal') set.add(key); else set.delete(key);
-      gmState.fog.revealedCells = [...set];
+      scene.fog.revealedCells = [...set];
       renderFogOverlay();
     }
 
@@ -1051,9 +1141,10 @@
     function onFogPaintPointerUp() {
       if (!fogPainting) return;
       fogPainting = false;
-      if (fogStrokeCells.size) {
+      if (fogStrokeCells.size && currentSceneId) {
         socket.emit('adv:gm:fog:setCells', {
           roleplayId,
+          sceneId: currentSceneId,
           cells: [...fogStrokeCells].map(k => { const [col, row] = k.split(',').map(Number); return { col, row }; }),
           revealed: fogPaintMode === 'reveal'
         });
@@ -1110,37 +1201,49 @@
       const { x, y } = computePercentFromEvent(e);
       const entity = selectedToken ? findTokenEntity(selectedToken.characterId, selectedToken.kind) : null;
       const color = (entity && entity.tokenColor) || '#c9a227';
-      socket.emit('adv:ping', { roleplayId, x, y, color });
+      socket.emit('adv:ping', { roleplayId, sceneId: currentSceneId, x, y, color });
     });
 
-    socket.on('adv:ping', ({ x, y, color }) => spawnPing('gm-ping-layer', x, y, color));
+    // Un ping ne s'affiche que sur la scène où il a été fait.
+    socket.on('adv:ping', ({ sceneId, x, y, color }) => {
+      if (sceneId && sceneId !== currentSceneId) return;
+      spawnPing('gm-ping-layer', x, y, color);
+    });
 
-    // ─── Carte affichée, états de la scène ────
+    // ─── Carte affichée (onglet actif), états de la scène ────
     let imageEnErreur = false;
 
     function renderStage() {
+      choisirSceneActive();
       const media = document.getElementById('gm-stage-media');
+      const previousSceneId = currentSceneId;
       const previousMediaId = currentMediaId;
-      if (gmState.nowShowing) {
-        currentMediaId = gmState.nowShowing.mediaId;
+      const scene = sceneParId(activeSceneId);
+      currentSceneId = scene ? scene.id : null;
+      if (scene) {
+        currentMediaId = scene.mapMediaId;
+        // Deux scènes peuvent partager la même image : on ne la recharge que si elle change.
         if (previousMediaId !== currentMediaId || !document.getElementById('gm-stage-image')) {
           imageEnErreur = false;
-          const nom = (mediaList.find(m => m.id === currentMediaId) || {}).originalName || '';
-          media.innerHTML = `<img id="gm-stage-image" alt="${esc(nom ? 'Carte : ' + nom : 'Carte sur la table')}" src="/api/adventures/${roleplayId}/media/${gmState.nowShowing.mediaId}/file" onload="recomputeGrid(); renderTokens(currentTokenPositions)" onerror="this.hidden = true; imageEnErreur = true; renderSceneEtat()">`;
+          const nom = nomImage(currentMediaId);
+          media.innerHTML = `<img id="gm-stage-image" alt="${esc(nom ? 'Carte : ' + nom : 'Carte de la scène')}" src="/api/adventures/${roleplayId}/media/${currentMediaId}/file" onload="recomputeGrid(); renderTokens(currentTokenPositions)" onerror="this.hidden = true; imageEnErreur = true; renderSceneEtat()">`;
         }
       } else {
         currentMediaId = null;
         imageEnErreur = false;
         media.innerHTML = '';
       }
-      if (previousMediaId !== currentMediaId) selectedToken = null; // la carte a changé, la sélection précédente ne s'applique plus
-      document.getElementById('gm-stage-container').classList.toggle('cadre-invisible', !!(gmState.nowShowing && !gmState.mapVisible));
+      if (previousSceneId !== currentSceneId) selectedToken = null; // la scène a changé, la sélection précédente ne s'applique plus
+      // Cadre hachuré : ce qui est à l'écran n'est PAS ce que voient les joueurs.
+      document.getElementById('gm-stage-container').classList.toggle('cadre-invisible', !!(scene && !vueParLesJoueurs(scene.id)));
+      appliquerGrilleScene();
       updateGridOverlay();
       recomputeGrid();
-      renderTokens(gmState.tokenPositions || []);
+      renderTokens(scene ? (scene.tokenPositions || (scene.tokenPositions = [])) : []);
       renderMapVisibleButton();
       renderEtiquettesCarte();
       renderSceneEtat();
+      renderOngletsScenes();
       // La lecture elle-même est pilotée par js/music-gm.js (état 'adv:music:state' du serveur)
       renderTableMusique();
     }
@@ -1148,23 +1251,27 @@
     function renderSceneEtat() {
       const el = document.getElementById('scene-etat');
       let html = '';
+      const nouvelle = `<button type="button" class="bouton" data-exige="connexion" onclick="ouvrirFlottantScenes('choix-carte')">${ic('ajouter')}Nouvelle scène</button>`;
       if (!gmState) html = '<span class="chargement">Connexion à la séance…</span>';
-      else if (!gmState.isLive) html = `
+      else if (!currentSceneId && !gmState.isLive) html = `
         <div class="etat-vide">
           <h2 class="etat-vide__titre">Séance fermée</h2>
-          <p>Les joueurs ne peuvent pas encore rejoindre. Vous pouvez déjà consulter chapitres, notes et fiches, et modifier les statistiques.</p>
-          <button type="button" class="bouton" data-exige="connexion" onclick="toggleSeance()">Ouvrir la séance</button>
+          <p>Les joueurs ne peuvent pas encore rejoindre. Vous pouvez déjà préparer vos scènes, consulter chapitres, notes et fiches, et modifier les statistiques.</p>
+          <div class="tiroir-section__actions">
+            <button type="button" class="bouton" data-exige="connexion" onclick="toggleSeance()">Ouvrir la séance</button>
+            ${nouvelle}
+          </div>
         </div>`;
-      else if (!currentMediaId) html = `
+      else if (!currentSceneId) html = `
         <div class="etat-vide">
-          <h2 class="etat-vide__titre">Aucune carte sur la table.</h2>
-          <p>Choisissez une carte du chapitre : vous la préparez à l'abri des joueurs, puis vous la leur montrez.</p>
-          <button type="button" class="bouton" onclick="ouvrirTiroir('cartes')">${ic('cartes')}Choisir une carte</button>
+          <h2 class="etat-vide__titre">Aucune scène ouverte.</h2>
+          <p>Créez une scène à partir d'une carte : vous la préparez à l'abri des joueurs, puis vous la leur montrez. Chaque scène garde son propre placement, même si deux scènes utilisent la même carte.</p>
+          ${nouvelle}
         </div>`;
       else if (imageEnErreur) html = `
         <div class="etat-vide">
           <h2 class="etat-vide__titre">Impossible de charger cette carte.</h2>
-          <p>Le fichier est peut-être introuvable. Le reste de la séance reste utilisable ; choisissez une autre carte dans le tiroir Cartes.</p>
+          <p>Le fichier est peut-être introuvable. Le reste de la séance reste utilisable ; ouvrez une autre scène.</p>
         </div>`;
       el.innerHTML = html;
       el.hidden = !html;
@@ -1174,14 +1281,255 @@
     function renderEtiquettesCarte() {
       const el = document.getElementById('carte-etiquettes');
       let html = '';
-      if (gmState?.nowShowing && !gmState.mapVisible) {
-        html += `<span class="etiquette-carte">${ic('cache')}Invisible des joueurs</span>`;
+      const scene = sceneActive();
+      if (scene) {
+        if (!gmState.isLive) {
+          html += `<span class="etiquette-carte">${ic('cache')}Séance fermée : préparation</span>`;
+        } else if (estEnDirect(scene.id)) {
+          if (!gmState.mapVisible) html += `<span class="etiquette-carte">${ic('cache')}Masquée aux joueurs</span>`;
+        } else {
+          const enDirect = sceneParId(gmState.liveSceneId);
+          const voient = enDirect && gmState.mapVisible ? `les joueurs voient « ${esc(enDirect.name)} »` : 'les joueurs ne voient aucune scène';
+          html += `<span class="etiquette-carte">${ic('cache')}En préparation : ${voient}</span>`;
+        }
       }
       if (fogPaintMode) {
         html += `<span class="etiquette-carte">${ic('peindre')}Peinture : ${fogPaintMode === 'reveal' ? 'révéler' : 'masquer'}
           <button type="button" class="bouton bouton--petit" data-focus-id="peinture-arreter" onclick="toggleFogPaint('${fogPaintMode}')">Arrêter</button></span>`;
       }
       el.innerHTML = html;
+    }
+
+    // ─── Barre d'onglets de scènes ────
+    // Un onglet = un bouton (aria-current sur l'onglet affiché) suivi de son bouton de fermeture :
+    // pas de role="tab", qui interdirait le bouton de fermeture imbriqué.
+    let renommageSceneId = null; // onglet en cours de renommage : la barre n'est pas redessinée par-dessus
+
+    function renderOngletsScenes() {
+      if (!gmState || renommageSceneId) return;
+      const liste = document.getElementById('onglets-scenes-liste');
+      const ouvertes = scenesOuvertes();
+      liste.innerHTML = ouvertes.length ? ouvertes.map(s => {
+        const actif = s.id === currentSceneId;
+        const direct = estEnDirect(s.id);
+        const masquee = direct && !gmState.mapVisible;
+        const pastille = direct ? `<span class="onglet-scene__direct${masquee ? ' est-masquee' : ''}" aria-hidden="true">${masquee ? 'Masquée' : 'En direct'}</span>` : '';
+        const etatLu = direct ? (masquee ? ', scène des joueurs, masquée' : ', vue par les joueurs') : ', en préparation';
+        return `
+          <li class="onglet-scene${actif ? ' est-actif' : ''}${direct ? ' est-direct' : ''}" data-scene-id="${s.id}">
+            <button type="button" class="onglet-scene__titre" data-focus-id="onglet-${s.id}"${actif ? ' aria-current="true"' : ''} title="${esc(s.name)} (double-clic ou F2 : renommer)" aria-keyshortcuts="F2" onclick="changerScene('${s.id}')" onkeydown="toucheOnglet(event, '${s.id}')">
+              <span class="onglet-scene__nom">${esc(s.name)}</span>${pastille}<span class="lecteur-seul">${etatLu}</span>
+            </button>
+            <button type="button" class="onglet-scene__fermer" data-focus-id="fermer-onglet-${s.id}" aria-label="Fermer l'onglet ${esc(s.name)}" title="Fermer l'onglet (la scène est gardée dans « Scènes fermées »)" data-exige="connexion" onclick="fermerScene('${s.id}')">${ic('fermer', 'icone--petite')}</button>
+          </li>`;
+      }).join('') : '<li class="onglets-scenes__vide">Aucune scène ouverte</li>';
+      renderActionScene();
+      renderFlottantsScenes();
+      majDisponibilite();
+    }
+
+    // Double-clic sur un onglet : renommer. Écouté sur la liste (stable) car le premier clic redessine l'onglet.
+    document.getElementById('onglets-scenes-liste').addEventListener('dblclick', (e) => {
+      const li = e.target.closest('.onglet-scene');
+      if (li && !e.target.closest('.onglet-scene__fermer')) commencerRenommage(li.dataset.sceneId);
+    });
+
+    function toucheOnglet(e, sceneId) {
+      if (e.key === 'F2') { e.preventDefault(); commencerRenommage(sceneId); return; }
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+      const titres = [...document.querySelectorAll('#onglets-scenes-liste .onglet-scene__titre')];
+      const i = titres.indexOf(e.currentTarget);
+      const cible = titres[i + (e.key === 'ArrowRight' ? 1 : -1)];
+      if (cible) { e.preventDefault(); cible.focus(); }
+    }
+
+    // L'action de l'onglet affiché : le montrer aux joueurs, ou dire qu'ils le voient déjà.
+    function renderActionScene() {
+      const el = document.getElementById('action-scene');
+      const scene = sceneActive();
+      if (!scene) { el.innerHTML = ''; return; }
+      if (estEnDirect(scene.id)) {
+        el.innerHTML = `<span class="onglets-scenes__statut">${ic(gmState.mapVisible ? 'visible' : 'cache', 'icone--petite')}${gmState.mapVisible ? 'Les joueurs voient cette scène' : 'Scène des joueurs, masquée'}</span>`;
+        return;
+      }
+      el.innerHTML = `<button type="button" class="bouton bouton--campagne bouton--petit" data-focus-id="montrer-scene" data-exige="seance" data-explication="expl-montrer" onclick="montrerScene('${scene.id}')">${ic('visible', 'icone--petite')}Montrer aux joueurs</button>`;
+    }
+
+    function changerScene(sceneId) {
+      if (!sceneParId(sceneId)) return;
+      activeSceneId = sceneId;
+      localStorage.setItem(CLE_ONGLET, sceneId);
+      if (sceneId === currentSceneId) return;
+      preserverFocus(() => {
+        renderStage();
+        renderFogDrawer();
+        renderRail();
+        renderListesPlacement();
+        renderSpriteList(document.getElementById('sprite-search-input')?.value || '');
+        renderCartesTiroir(chapitreConsulte());
+        majDisponibilite();
+      });
+      const scene = sceneActive();
+      annoncerCarte(`Scène « ${scene.name} »${vueParLesJoueurs(scene.id) ? ', vue par les joueurs' : ', en préparation'}.`);
+    }
+
+    function creerScene(mapMediaId) {
+      socket.emit('adv:gm:scene:create', { roleplayId, mapMediaId });
+    }
+
+    function montrerScene(sceneId) {
+      const scene = sceneParId(sceneId);
+      if (!scene) return;
+      socket.emit('adv:gm:showScene', { roleplayId, sceneId });
+      showToast(`« ${scene.name} » est montrée aux joueurs.`, 'success', 'visible');
+    }
+
+    function fermerScene(sceneId) {
+      const scene = sceneParId(sceneId);
+      if (!scene) return;
+      if (estEnDirect(sceneId)) { showToast('Les joueurs voient cette scène : montrez-leur une autre scène avant de la fermer.', 'error'); return; }
+      socket.emit('adv:gm:scene:archive', { roleplayId, sceneId });
+      annoncerCarte(`Onglet « ${scene.name} » fermé. Il reste dans « Scènes fermées ».`);
+    }
+
+    function rouvrirScene(sceneId) {
+      socket.emit('adv:gm:scene:restore', { roleplayId, sceneId });
+    }
+
+    function supprimerScene(sceneId) {
+      const scene = sceneParId(sceneId);
+      if (!scene) return;
+      demanderConfirmation({
+        titre: 'Supprimer la scène ?',
+        texte: `« ${scene.name} » et tout son placement (jetons, décors, brouillard) seront définitivement effacés. La carte elle-même reste dans la médiathèque.`,
+        action: 'Supprimer la scène',
+        danger: true,
+        surConfirmation: () => socket.emit('adv:gm:scene:delete', { roleplayId, sceneId })
+      });
+    }
+
+    function commencerRenommage(sceneId) {
+      const scene = sceneParId(sceneId);
+      const titre = document.querySelector(`#onglets-scenes-liste .onglet-scene[data-scene-id="${CSS.escape(sceneId)}"] .onglet-scene__titre`);
+      if (!scene || !titre || renommageSceneId) return;
+      renommageSceneId = sceneId;
+      const champ = document.createElement('input');
+      champ.type = 'text';
+      champ.className = 'champ onglet-scene__champ';
+      champ.value = scene.name;
+      champ.maxLength = 80;
+      champ.setAttribute('aria-label', 'Nom de la scène, Entrée pour valider, Échap pour annuler');
+      titre.replaceWith(champ);
+      champ.focus();
+      champ.select();
+      let fini = false;
+      const terminer = (valider) => {
+        if (fini) return;
+        fini = true;
+        renommageSceneId = null;
+        const nom = champ.value.replace(/\s+/g, ' ').trim();
+        if (valider && nom && nom !== scene.name) {
+          scene.name = nom; // affichage immédiat ; le serveur renvoie l'état à jour
+          socket.emit('adv:gm:scene:rename', { roleplayId, sceneId, name: nom });
+        }
+        renderOngletsScenes();
+        renderEtiquettesCarte();
+        document.querySelector(`[data-focus-id="onglet-${CSS.escape(sceneId)}"]`)?.focus({ preventScroll: true });
+      };
+      champ.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); terminer(true); }
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); terminer(false); }
+      });
+      champ.addEventListener('blur', () => terminer(true));
+    }
+
+    // ─── Panneaux flottants de la barre : « Nouvelle scène » (choix de la carte) et « Scènes fermées » ────
+    const FLOTTANTS_SCENES = { 'choix-carte': 'btn-nouvelle-scene', 'liste-scenes-fermees': 'btn-scenes-fermees' };
+
+    function basculerFlottantScenes(id) {
+      if (document.getElementById(id).hidden) ouvrirFlottantScenes(id); else fermerFlottantsScenes(true);
+    }
+
+    function ouvrirFlottantScenes(id) {
+      fermerFlottantsScenes(false);
+      const panneau = document.getElementById(id);
+      panneau.hidden = false;
+      document.getElementById(FLOTTANTS_SCENES[id]).setAttribute('aria-expanded', 'true');
+      renderFlottantsScenes();
+      (panneau.querySelector('button:not([aria-disabled="true"])') || panneau).focus({ preventScroll: true });
+    }
+
+    // Retourne vrai si un panneau était ouvert. rendreFocus : le focus revient au bouton qui l'a ouvert.
+    function fermerFlottantsScenes(rendreFocus) {
+      let ouvert = null;
+      for (const [id, bouton] of Object.entries(FLOTTANTS_SCENES)) {
+        const panneau = document.getElementById(id);
+        if (!panneau.hidden) ouvert = bouton;
+        panneau.hidden = true;
+        document.getElementById(bouton).setAttribute('aria-expanded', 'false');
+      }
+      if (ouvert && rendreFocus) document.getElementById(ouvert)?.focus({ preventScroll: true });
+      return !!ouvert;
+    }
+
+    // Clic hors d'un panneau ouvert : il se ferme.
+    document.addEventListener('pointerdown', (e) => {
+      if (e.target.closest && e.target.closest('.onglets-scenes__ancre')) return;
+      if (e.target.closest && e.target.closest('.modal-overlay')) return;
+      fermerFlottantsScenes(false);
+    });
+
+    function vignetteNouvelleScene(m) {
+      const n = scenesOuvertes().filter(s => s.mapMediaId === m.id).length;
+      return `
+        <button type="button" class="vignette" data-focus-id="choix-carte-${m.id}" data-exige="connexion" aria-label="Nouvelle scène avec ${esc(m.originalName)}${n ? `, déjà dans ${n} onglet${n > 1 ? 's' : ''}` : ''}" onclick="creerScene('${m.id}')">
+          <img src="/api/adventures/${roleplayId}/media/${m.id}/file" alt="" loading="lazy">
+          <span class="vignette__nom" title="${esc(m.originalName)}">${esc(m.originalName)}</span>
+          ${n ? `<span class="vignette__etat" aria-hidden="true">Dans ${n} onglet${n > 1 ? 's' : ''}</span>` : ''}
+        </button>`;
+    }
+
+    function renderFlottantsScenes() {
+      if (!gmState) return;
+      // Bouton « Scènes fermées » : seulement s'il y en a
+      const fermees = scenesFermees();
+      const btnFermees = document.getElementById('btn-scenes-fermees');
+      document.getElementById('nb-scenes-fermees').textContent = fermees.length ? `(${fermees.length})` : '';
+      if (!fermees.length && !document.getElementById('liste-scenes-fermees').hidden) fermerFlottantsScenes(true);
+      btnFermees.hidden = !fermees.length;
+
+      const choix = document.getElementById('choix-carte');
+      if (!choix.hidden) {
+        const chapitre = chapitreConsulte();
+        const duChapitre = new Set(chapitre?.mediaIds || []);
+        const cartes = mediaList.filter(m => m.kind === 'map');
+        const duChap = cartes.filter(m => duChapitre.has(m.id));
+        const autres = cartes.filter(m => !duChapitre.has(m.id));
+        let corps;
+        if (mediaEnErreur) corps = etatMediatheque();
+        else if (!cartes.length) corps = '<p class="texte-aide">Aucune carte dans la médiathèque. Ajoutez-en depuis le tiroir Cartes ou l\'éditeur.</p>';
+        else corps = (duChap.length ? `<h3 class="libelle flottant-scenes__groupe">Du chapitre consulté${chapitre ? ` : ${esc(chapitre.title)}` : ''}</h3><div class="vignettes">${duChap.map(vignetteNouvelleScene).join('')}</div>` : '')
+          + (autres.length ? `<h3 class="libelle flottant-scenes__groupe">${duChap.length ? 'Autres cartes' : 'Cartes de l\'aventure'}</h3><div class="vignettes">${autres.map(vignetteNouvelleScene).join('')}</div>` : '');
+        choix.innerHTML = `
+          <div class="flottant-scenes__tete">
+            <h2 class="flottant-scenes__titre">Nouvelle scène</h2>
+            <p class="texte-aide">Choisissez une carte. La scène démarre vierge, même si la carte sert déjà dans un autre onglet. Les joueurs ne la voient pas tant que vous ne la leur montrez pas.</p>
+          </div>
+          <div class="flottant-scenes__corps">${corps}</div>`;
+      }
+
+      const liste = document.getElementById('liste-scenes-fermees');
+      if (!liste.hidden) {
+        liste.innerHTML = `
+          <div class="flottant-scenes__tete"><h2 class="flottant-scenes__titre">Scènes fermées</h2>
+            <p class="texte-aide">Leur placement est conservé. Rouvrez-les pour les remettre en onglet.</p></div>
+          <ul class="liste flottant-scenes__corps">${fermees.map(s => `
+            <li class="liste__ligne">
+              <span class="liste__texte" title="${esc(s.name)}">${esc(s.name)}<span class="liste__meta"> ${esc(nomImage(s.mapMediaId))}</span></span>
+              <button type="button" class="bouton bouton--petit" data-focus-id="rouvrir-${s.id}" data-exige="connexion" aria-label="Rouvrir ${esc(s.name)}" onclick="rouvrirScene('${s.id}')">Rouvrir</button>
+              <button type="button" class="bouton bouton--discret bouton--icone bouton--petit" data-focus-id="supprimer-scene-${s.id}" data-exige="connexion" aria-label="Supprimer définitivement ${esc(s.name)}…" title="Supprimer définitivement…" onclick="supprimerScene('${s.id}')">${ic('supprimer', 'icone--petite')}</button>
+            </li>`).join('')}</ul>`;
+      }
     }
 
     // ─── Tokens (le MJ peut déplacer n'importe quel token) ────
@@ -1203,6 +1551,8 @@
 
     function renderTokens(positions) {
       currentTokenPositions = positions;
+      const scene = sceneActive();
+      if (scene) scene.tokenPositions = positions; // le cache de la scène suit (retrait = nouveau tableau)
       const layer = document.getElementById('gm-token-layer');
       if (!currentMediaId || !gmState) { layer.innerHTML = ''; renderTokenBadges(); return; }
       const focusId = document.activeElement?.closest?.('#gm-token-layer .jeton')?.dataset.characterId;
@@ -1349,7 +1699,7 @@
       const { x, y } = computePercentFromEvent(e);
       draggingToken.el.style.left = `${x}%`;
       draggingToken.el.style.top = `${y}%`;
-      socket.emit('adv:token:drag', { roleplayId, characterId: draggingToken.characterId, kind: draggingToken.kind, x, y });
+      socket.emit('adv:token:drag', { roleplayId, sceneId: currentSceneId, characterId: draggingToken.characterId, kind: draggingToken.kind, x, y });
     }
 
     function onTokenPointerUp(e) {
@@ -1360,7 +1710,7 @@
         const { x, y } = gridVisible ? snapToGrid(raw.x, raw.y) : raw;
         el.style.left = `${x}%`;
         el.style.top = `${y}%`;
-        socket.emit('adv:token:drop', { roleplayId, characterId, kind, x, y });
+        socket.emit('adv:token:drop', { roleplayId, sceneId: currentSceneId, characterId, kind, x, y });
       }
       el.classList.remove('est-deplace');
       el.removeEventListener('pointermove', onTokenPointerMove);
@@ -1394,8 +1744,8 @@
 
     // Place un token qui n'est pas encore sur la carte (position par défaut au centre)
     function placeTokenOnMap(entityId, kind) {
-      if (!currentMediaId) { showToast('Mettez d\'abord une carte sur la table.', 'error'); return; }
-      socket.emit('adv:token:drop', { roleplayId, characterId: entityId, kind, x: 50, y: 50 });
+      if (!currentSceneId) { showToast('Ouvrez d\'abord une scène.', 'error'); return; }
+      socket.emit('adv:token:drop', { roleplayId, sceneId: currentSceneId, characterId: entityId, kind, x: 50, y: 50 });
     }
 
     // ─── Sélection d'un token : barre d'action + contrôle clavier ────
@@ -1475,7 +1825,7 @@
 
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault();
-        socket.emit('adv:token:remove', { roleplayId, characterId, kind });
+        socket.emit('adv:token:remove', { roleplayId, sceneId: currentSceneId, characterId, kind });
         deselectToken(false);
         annoncerCarte(`${nom} retiré de la carte.`);
         return;
@@ -1493,7 +1843,7 @@
         const dir = (e.key === 'ArrowRight' || e.key === 'ArrowDown') ? 1 : -1;
         current.rotation = (((current.rotation || 0) + dir * TOKEN_ROTATE_STEP) % 360 + 360) % 360;
         if (el) el.style.transform = `translate(-50%,-50%) rotate(${current.rotation}deg)`;
-        socket.emit('adv:token:rotate', { roleplayId, characterId, kind, rotation: current.rotation });
+        socket.emit('adv:token:rotate', { roleplayId, sceneId: currentSceneId, characterId, kind, rotation: current.rotation });
       } else {
         const [dx, dy] = arrowDeltas[e.key];
         const rect = document.getElementById('gm-zoom-content').getBoundingClientRect();
@@ -1511,7 +1861,7 @@
         }
         current.x = x; current.y = y;
         if (el) { el.style.left = `${x}%`; el.style.top = `${y}%`; }
-        socket.emit('adv:token:drop', { roleplayId, characterId, kind, x, y });
+        socket.emit('adv:token:drop', { roleplayId, sceneId: currentSceneId, characterId, kind, x, y });
       }
     });
 
@@ -1553,7 +1903,7 @@
       const musique = musiqueActive();
       document.getElementById('signal-musique').hidden = !musique;
       document.getElementById('signal-musique-texte').hidden = !musique;
-      const brouillard = !!gmState?.fog?.enabled;
+      const brouillard = !!fogActif()?.enabled;
       const actif = brouillard || !!fogPaintMode;
       document.getElementById('signal-brouillard').hidden = !actif;
       const texte = document.getElementById('signal-brouillard-texte');
@@ -1689,33 +2039,29 @@
         return;
       }
       const maps = mediaList.filter(m => m.kind === 'map' && (chapter.mediaIds || []).includes(m.id));
-      const surTable = gmState.nowShowing?.mediaId || null;
-      if (!maps.some(m => m.id === previewMediaId)) previewMediaId = maps.some(m => m.id === surTable) ? surTable : null;
+      // Image de la scène que voient les joueurs, et image de l'onglet affiché
+      const enDirect = gmState.isLive ? (sceneParId(gmState.liveSceneId)?.mapMediaId || null) : null;
+      const aLEcran = currentMediaId;
+      if (!maps.some(m => m.id === previewMediaId)) previewMediaId = maps.some(m => m.id === aLEcran) ? aLEcran : (maps.some(m => m.id === enDirect) ? enDirect : null);
       list.innerHTML = maps.length ? `<div class="vignettes">${maps.map(m => `
         <button type="button" class="vignette" data-focus-id="carte-${m.id}" aria-pressed="${previewMediaId === m.id}" onclick="previewMap('${m.id}')">
           <img src="/api/adventures/${roleplayId}/media/${m.id}/file" alt="" loading="lazy">
           <span class="vignette__nom" title="${esc(m.originalName)}">${esc(m.originalName)}</span>
-          ${surTable === m.id ? `<span class="vignette__etat">Sur la table</span>` : ''}
+          ${enDirect === m.id ? `<span class="vignette__etat">En direct</span>` : (scenesOuvertes().some(s => s.mapMediaId === m.id) ? `<span class="vignette__etat">En onglet</span>` : '')}
         </button>`).join('')}</div>`
-        : `<div class="etat-vide"><span class="etat-vide__titre">Aucune image liée à ce chapitre.</span><span>Ajoutez une image : elle reste invisible des joueurs jusqu'à « Montrer aux joueurs ».</span></div>`;
+        : `<div class="etat-vide"><span class="etat-vide__titre">Aucune image liée à ce chapitre.</span><span>Ajoutez une image : elle reste invisible des joueurs tant qu'aucune scène ne la leur montre.</span></div>`;
 
       const m = maps.find(x => x.id === previewMediaId);
       if (!m) { apercu.innerHTML = maps.length ? '<p class="texte-aide apercu-carte">Cliquez une carte pour la consulter. Rien n\'est montré aux joueurs.</p>' : ''; return; }
-      let etat, actions;
-      if (surTable === m.id) {
-        etat = gmState.mapVisible ? 'Sur la table, visible des joueurs.' : 'Sur la table, en préparation : invisible des joueurs.';
-        actions = gmState.mapVisible
-          ? `<button type="button" class="bouton" data-focus-id="apercu-masquer" data-exige="seance" data-explication="expl-cartes" onclick="setMapVisibility(false)">${ic('cache')}Masquer aux joueurs</button>`
-          : `<button type="button" class="bouton" data-focus-id="apercu-montrer" data-exige="seance" data-explication="expl-cartes" onclick="setMapVisibility(true)">${ic('visible')}Montrer aux joueurs</button>`;
-      } else {
-        etat = 'Consultée : les joueurs ne la voient pas.';
-        const avertissement = gmState.nowShowing && gmState.mapVisible
-          ? '<p class="texte-aide">Les joueurs ne voient plus la carte actuelle : « Le MJ prépare la scène… »</p>' : '';
-        actions = `
-          <button type="button" class="bouton" data-focus-id="apercu-preparer" data-exige="seance" data-explication="expl-cartes" onclick="showMedia('${m.id}')">${ic('placer')}Préparer sur la table</button>
-          ${avertissement}
-          <button type="button" class="bouton" data-focus-id="apercu-montrer" data-exige="seance" data-explication="expl-cartes" onclick="showMapToPlayers('${m.id}')">${ic('visible')}Montrer aux joueurs</button>`;
-      }
+      // Une carte n'est jamais montrée directement : on crée une scène (un onglet) à partir d'elle,
+      // on la prépare, puis on montre la scène depuis la barre d'onglets.
+      const scenesImage = scenesOuvertes().filter(s => s.mapMediaId === m.id);
+      const etat = scenesImage.length
+        ? `Utilisée par ${scenesImage.length} onglet${scenesImage.length > 1 ? 's' : ''}.${enDirect === m.id ? ' Les joueurs voient l\'une de ces scènes.' : ''}`
+        : 'Aucun onglet ne l\'utilise : les joueurs ne la voient pas.';
+      const actions = `
+        <button type="button" class="bouton" data-focus-id="apercu-nouvelle-scene" data-exige="connexion" onclick="creerScene('${m.id}')">${ic('ajouter')}Nouvelle scène avec cette carte</button>
+        ${scenesImage.map(s => `<button type="button" class="bouton bouton--discret" data-focus-id="apercu-aller-${s.id}"${s.id === currentSceneId ? ' aria-current="true"' : ''} onclick="changerScene('${s.id}')">${ic('cartes')}${s.id === currentSceneId ? 'Affichée' : 'Aller à'} : ${esc(s.name)}${estEnDirect(s.id) ? ' (en direct)' : ''}</button>`).join('')}`;
       apercu.innerHTML = `
         <section class="apercu-carte" aria-label="Aperçu de la carte">
           <img src="/api/adventures/${roleplayId}/media/${m.id}/file" alt="Aperçu : ${esc(m.originalName)}">
@@ -1774,7 +2120,7 @@
 
     function lignePnj(n, placedIds) {
       const placer = currentMediaId && !placedIds.has(n.id)
-        ? `<button type="button" class="bouton bouton--petit" data-focus-id="placer-pnj-${n.id}" data-exige="seance" data-explication="expl-pnj" aria-label="Placer ${esc(n.name)} sur la carte" onclick="placeTokenOnMap('${n.id}','npc')">${ic('placer', 'icone--petite')}Placer</button>` : '';
+        ? `<button type="button" class="bouton bouton--petit" data-focus-id="placer-pnj-${n.id}" data-exige="carte" data-explication="expl-scene" aria-label="Placer ${esc(n.name)} sur la carte" onclick="placeTokenOnMap('${n.id}','npc')">${ic('placer', 'icone--petite')}Placer</button>` : '';
       return `
         <li class="liste__ligne"${viewingNpcId === n.id ? ' aria-current="true"' : ''}>
           <button type="button" class="ligne-bouton__principal" data-focus-id="pnj-${n.id}" onclick="openNpcDetailModal('${n.id}')">
@@ -2045,24 +2391,12 @@
       marquerEnregistrement('npc-detail-statut', 'npc-detail-enregistrer');
     }
 
-    function showMedia(mediaId) { socket.emit('adv:gm:showMedia', { roleplayId, mediaId }); }
-
-    // « Montrer aux joueurs » (Q2) : même enchaînement que le parcours manuel d'aujourd'hui —
-    // adv:gm:showMedia puis adv:gm:setMapVisible, ou seulement le second si la carte est déjà sur la table.
-    function showMapToPlayers(mediaId) {
-      if (gmState?.nowShowing?.mediaId !== mediaId) showMedia(mediaId);
-      socket.emit('adv:gm:setMapVisible', { roleplayId, visible: true });
-    }
-    function setMapVisibility(visible) {
-      socket.emit('adv:gm:setMapVisible', { roleplayId, visible });
-    }
-
     // ─── Décor (posé sur la carte comme un token, mais sans contour) ────
     function renderSpriteList(filter) {
       const container = document.getElementById('sprite-list');
       const expl = document.getElementById('expl-decor');
       const explTexte = document.getElementById('expl-decor-texte');
-      const raison = !gmState ? '' : (!gmState.isLive ? 'Ouvrez la séance pour poser un décor sur la carte.' : (!currentMediaId ? 'Mettez d\'abord une carte sur la table.' : ''));
+      const raison = !gmState ? '' : (!currentSceneId ? 'Ouvrez d\'abord une scène : bouton « Nouvelle scène » au-dessus de la carte.' : '');
       explTexte.textContent = raison;
       expl.hidden = !raison;
       if (mediaEnErreur) { container.innerHTML = etatMediatheque(); return; }
@@ -2094,8 +2428,8 @@
     }
 
     function placeSprite(spriteMediaId) {
-      if (!currentMediaId) { showToast('Mettez d\'abord une carte sur la table.', 'error'); return; }
-      socket.emit('adv:sprite:place', { roleplayId, spriteMediaId });
+      if (!currentSceneId) { showToast('Ouvrez d\'abord une scène.', 'error'); return; }
+      socket.emit('adv:sprite:place', { roleplayId, sceneId: currentSceneId, spriteMediaId });
     }
 
     // ─── G8 : bande « À la table » ────
@@ -2110,7 +2444,7 @@
         : characters.map(c => {
           const enLigne = connectedIds.has(c.id);
           const placer = currentMediaId && !placedIds.has(c.id)
-            ? `<button type="button" class="bouton bouton--petit" data-focus-id="placer-perso-${c.id}" data-exige="seance" data-explication="expl-table" aria-label="Placer ${esc(c.name)} sur la carte" onclick="placeTokenOnMap('${c.id}','character')">${ic('placer', 'icone--petite')}Placer</button>` : '';
+            ? `<button type="button" class="bouton bouton--petit" data-focus-id="placer-perso-${c.id}" data-exige="carte" data-explication="expl-scene" aria-label="Placer ${esc(c.name)} sur la carte" onclick="placeTokenOnMap('${c.id}','character')">${ic('placer', 'icone--petite')}Placer</button>` : '';
           return `
             <span class="puce-groupe">
               <button type="button" class="puce-joueur${enLigne ? '' : ' est-hors-ligne'}" data-focus-id="puce-${c.id}" title="${esc(c.name)} (${esc(c.playerUsername || '?')})" onclick="openCharEditModal('${c.id}')">
@@ -2248,7 +2582,7 @@
     function renderFogOverlay() {
       const layer = document.getElementById('gm-fog-layer');
       if (!layer) return;
-      const fog = gmState?.fog;
+      const fog = fogActif();
       if (!fog || !fog.enabled || !currentMediaId) { layer.innerHTML = ''; return; }
       const geo = getFogGeometry();
       if (!geo.cellPx) { layer.innerHTML = ''; return; }
@@ -2269,22 +2603,26 @@
 
     function renderFogDrawer() {
       const sw = document.getElementById('fog-enabled-checkbox');
-      sw.setAttribute('aria-checked', String(!!gmState?.fog?.enabled));
-      const raison = !gmState ? '' : (!gmState.isLive ? 'Ouvrez la séance pour mettre une carte sur la table.' : (!currentMediaId ? 'Mettez d\'abord une carte sur la table.' : ''));
+      sw.setAttribute('aria-checked', String(!!fogActif()?.enabled));
+      const scene = sceneActive();
+      document.getElementById('contexte-brouillard').textContent = scene ? `Scène : ${scene.name}${vueParLesJoueurs(scene.id) ? ' (vue par les joueurs)' : ' (en préparation)'}` : 'Aucune scène ouverte';
+      const raison = !gmState ? '' : (!currentSceneId ? 'Ouvrez d\'abord une scène : bouton « Nouvelle scène » au-dessus de la carte.' : '');
       document.getElementById('expl-brouillard-texte').textContent = raison;
       document.getElementById('expl-brouillard').hidden = !raison;
       if (!currentMediaId && fogPaintMode) toggleFogPaint(fogPaintMode); // plus de carte : la peinture s'arrête
     }
 
     function toggleFogEnabled(enabled) {
-      socket.emit('adv:gm:fog:setEnabled', { roleplayId, enabled });
+      if (!currentSceneId) return;
+      socket.emit('adv:gm:fog:setEnabled', { roleplayId, sceneId: currentSceneId, enabled });
     }
 
     // ─── Visibilité de la carte pour les joueurs (temps de préparation) ────
     function renderMapVisibleButton() {
       const btn = document.getElementById('btn-map-visible');
       if (!btn) return;
-      btn.hidden = !gmState?.nowShowing;
+      // Masque / réaffiche la scène des joueurs, quel que soit l'onglet affiché
+      btn.hidden = !(gmState?.isLive && gmState.liveSceneId);
       btn.setAttribute('aria-checked', String(!!gmState?.mapVisible));
     }
 
@@ -2302,15 +2640,16 @@
     }
 
     function revealAllFog() {
-      if (!currentMediaId) return;
+      if (!currentSceneId) return;
       const geo = getFogGeometry();
       const cells = [];
       for (let r = 0; r < geo.rows; r++) for (let c = 0; c < geo.cols; c++) cells.push({ col: c, row: r });
-      socket.emit('adv:gm:fog:setCells', { roleplayId, cells, revealed: true });
+      socket.emit('adv:gm:fog:setCells', { roleplayId, sceneId: currentSceneId, cells, revealed: true });
     }
 
     function hideAllFog() {
-      socket.emit('adv:gm:fog:reset', { roleplayId });
+      if (!currentSceneId) return;
+      socket.emit('adv:gm:fog:reset', { roleplayId, sceneId: currentSceneId });
     }
 
     // ─── Fiche d'un personnage ────
@@ -2803,6 +3142,7 @@
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       const modale = document.querySelector('.modal-overlay.open');
       if (modale) { e.preventDefault(); fermerModale(modale); return; }
+      if (fermerFlottantsScenes(true)) { e.preventDefault(); return; } // « Nouvelle scène » / « Scènes fermées »
       const a = document.activeElement;
       if (!a) return;
       if (a.closest('#char-edit-modal')) { e.preventDefault(); closeCharEditModal(); return; }
