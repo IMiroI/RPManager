@@ -380,6 +380,7 @@
   <div class="lecteur-seul" id="annonce-statut" role="status"></div>
 
   <script src="/js/galerie-jetons.js"></script>
+  <script src="/js/dice-formula.js"></script>
   <script>
     // ─── Utilitaires d'interface ─────────────────────
     const $ = (id) => document.getElementById(id);
@@ -940,15 +941,19 @@
       renderNpcSkillsList('hidden', []);
     }
 
-    // Une compétence : nom, dé, retirer, puis description sur toute la largeur
+    // Une compétence : nom, jet de dés (formule libre, ex. 1d20+3), retirer, puis description sur toute
+    // la largeur. L'id d'une compétence existante est gardé (data-skill-id).
+    function formuleCompetence(s) {
+      return s ? (s.formula || DiceFormula.legacyFormula(s.diceSides)) : '1d20';
+    }
     function ligneCompetenceNpc(type, i, s) {
       const nom = s?.name || '';
       const genre = type === 'hidden' ? 'cachée' : 'visible';
       const qui = esc(nom) || `la compétence ${genre} ${i + 1}`;
       return `
-        <div class="competence-edition" id="npc-${type}-skill-${i}">
+        <div class="competence-edition" id="npc-${type}-skill-${i}"${s && s.id ? ` data-skill-id="${esc(s.id)}"` : ''}>
           <input type="text" class="champ champ--petit" placeholder="Nom" value="${esc(nom)}" data-type="${type}" data-field="name" data-index="${i}" aria-label="Nom de la compétence ${genre} ${i + 1}">
-          <input type="number" class="champ champ--petit champ--nombre" placeholder="Dé" value="${s ? (s.diceSides || 6) : 6}" data-type="${type}" data-field="dice" data-index="${i}" min="2" max="1000" aria-label="Dé de ${qui} (1d100 + 1dX)" title="Taille du dé de compétence (1d100 + 1dX)">
+          <input type="text" class="champ champ--petit chiffres" placeholder="1d20+3" value="${esc(formuleCompetence(s))}" data-type="${type}" data-field="formula" data-index="${i}" maxlength="${DiceFormula.MAX_LENGTH}" spellcheck="false" autocomplete="off" aria-label="Jet de dés de ${qui}" title="Jet de dés : 1d20+3, 2d6+1d4, 1d100…">
           <button type="button" class="bouton bouton--discret bouton--petit bouton--icone skill-remove" aria-label="Retirer ${esc(nom) || 'cette compétence'}" onclick="removeNpcSkill('${type}', ${i})">${ic('retirer')}</button>
           <input type="text" class="champ champ--petit champ--description" placeholder="Description" value="${esc(s?.description || '')}" data-type="${type}" data-field="desc" data-index="${i}" aria-label="Description de ${qui}">
         </div>`;
@@ -1004,7 +1009,7 @@
       const genre = type === 'hidden' ? 'cachée' : 'visible';
       const qui = ligne.querySelector('[data-field="name"]').value.trim() || `la compétence ${genre} ${i + 1}`;
       ligne.querySelector('[data-field="name"]').setAttribute('aria-label', `Nom de la compétence ${genre} ${i + 1}`);
-      ligne.querySelector('[data-field="dice"]')?.setAttribute('aria-label', `Dé de ${qui} (1d100 + 1dX)`);
+      ligne.querySelector('[data-field="formula"]')?.setAttribute('aria-label', `Jet de dés de ${qui}`);
       ligne.querySelector('[data-field="desc"]')?.setAttribute('aria-label', `Description de ${qui}`);
     }
 
@@ -1015,8 +1020,8 @@
       container.querySelectorAll('.competence-edition').forEach((item, i) => {
         const name = item.querySelector('[data-field="name"]')?.value?.trim();
         const desc = item.querySelector('[data-field="desc"]')?.value?.trim();
-        const diceSides = parseInt(item.querySelector('[data-field="dice"]')?.value) || 6;
-        if (name) skills.push({ id: slugify(name) + '_' + i, name, description: desc || '', diceSides });
+        const formula = item.querySelector('[data-field="formula"]')?.value || '';
+        if (name) skills.push({ id: item.dataset.skillId || `${type}_${slugify(name)}_${i}`, name, description: desc || '', formula });
       });
       return skills;
     }
@@ -1045,6 +1050,19 @@
         return;
       }
       effacerErreur(champNom);
+
+      // Jets de dés vérifiés avec le même code que le serveur (qui écarterait sinon la compétence).
+      for (const champ of overlay.querySelectorAll('.competence-edition [data-field="formula"]')) {
+        champ.removeAttribute('aria-invalid');
+        const nomComp = champ.parentElement.querySelector('[data-field="name"]').value.trim();
+        const verdict = DiceFormula.parse(champ.value);
+        if (nomComp && verdict.error) {
+          champ.setAttribute('aria-invalid', 'true');
+          statutModale('npc-modal-statut', `Compétence « ${nomComp} » : ${verdict.error}`, 'erreur');
+          champ.focus();
+          return;
+        }
+      }
 
       const payload = {
         name,

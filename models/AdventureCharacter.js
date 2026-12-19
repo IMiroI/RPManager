@@ -24,7 +24,9 @@ const skillSchema = new mongoose.Schema({
   id: { type: String, required: true },
   name: { type: String, required: true },
   description: { type: String, default: '' },
-  // Taille du second dé lancé pour cette compétence (1d100 + 1dDiceSides)
+  // Formule de dés libre (public/js/dice-formula.js), ex : « 1d20+5 ». Vide sur une compétence d'avant
+  // les formules : elle se lance alors en 1d100 + 1d(diceSides).
+  formula: { type: String, default: '' },
   diceSides: { type: Number, default: 6 }
 }, { _id: false });
 

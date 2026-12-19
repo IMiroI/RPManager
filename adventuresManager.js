@@ -11,6 +11,7 @@ const AdventureCharacter = require('./models/AdventureCharacter');
 const MusicTrack = require('./models/MusicTrack');
 const MusicLibrary = require('./musicLibrary');
 const { UPLOAD_ROOT } = require('./uploadStorage');
+const DiceFormula = require('./public/js/dice-formula');
 
 function newId() {
   return randomBytes(6).toString('hex');
@@ -149,8 +150,8 @@ async function createNpc(roleplayId, ownerId, data) {
     backstory: data.backstory || '',
     stats: data.stats || {},
     statModifiers: data.statModifiers || {},
-    visibleSkills: data.visibleSkills || [],
-    hiddenSkills: data.hiddenSkills || [],
+    visibleSkills: sanitizeSkills(data.visibleSkills),
+    hiddenSkills: sanitizeSkills(data.hiddenSkills),
     tokenColor: sanitizeTokenColor(data.tokenColor),
     ko: false
   };
@@ -172,8 +173,8 @@ async function updateNpc(roleplayId, ownerId, npcId, data) {
   if (data.backstory !== undefined) npc.backstory = data.backstory;
   if (data.stats !== undefined) npc.stats = data.stats;
   if (data.statModifiers !== undefined) npc.statModifiers = data.statModifiers;
-  if (data.visibleSkills !== undefined) npc.visibleSkills = data.visibleSkills;
-  if (data.hiddenSkills !== undefined) npc.hiddenSkills = data.hiddenSkills;
+  if (data.visibleSkills !== undefined) npc.visibleSkills = sanitizeSkills(data.visibleSkills);
+  if (data.hiddenSkills !== undefined) npc.hiddenSkills = sanitizeSkills(data.hiddenSkills);
   if (data.tokenColor !== undefined) npc.tokenColor = sanitizeTokenColor(data.tokenColor);
 
   doc.markModified('npcs');
@@ -318,17 +319,103 @@ function sanitizeAndValidateStats(stats, statDefinitions, pointBudget) {
   return { stats: sanitized };
 }
 
+// ─── Compétences ──────────────────────────────────────
+// Une compétence : un nom, une description et une formule de dés libre (« 1d20+5 », « 2d6+1d4 »…),
+// comme sur Roll20. Les compétences d'avant les formules gardent leur jet d'origine, 1d100 + 1dX.
+const MAX_SKILLS = 30;
+const SKILL_NAME_MAX = 60;
+const SKILL_DESC_MAX = 300;
+
+function skillFormula(skill) {
+  return (skill && skill.formula) || DiceFormula.legacyFormula(skill && skill.diceSides);
+}
+
+// Valide une compétence venue du client. Garde son id s'il est propre (une compétence modifiée reste
+// la même, pour les boutons de jet déjà affichés). Renvoie { skill } ou { error }.
+function sanitizeSkill(s) {
+  if (!s || typeof s !== 'object') return { error: 'Compétence invalide.' };
+  const name = typeof s.name === 'string' ? s.name.trim().replace(/\s+/g, ' ').slice(0, SKILL_NAME_MAX) : '';
+  if (!name) return { error: 'Le nom de la compétence est obligatoire.' };
+  const parsed = DiceFormula.parse(s.formula !== undefined && s.formula !== '' ? s.formula : DiceFormula.legacyFormula(s.diceSides));
+  if (parsed.error) return { error: parsed.error };
+  return {
+    skill: {
+      id: typeof s.id === 'string' && /^[\w-]{1,40}$/.test(s.id) ? s.id : newId(),
+      name,
+      description: typeof s.description === 'string' ? s.description.trim().slice(0, SKILL_DESC_MAX) : '',
+      formula: parsed.formula
+    }
+  };
+}
+
+// Liste complète (création de personnage, fiche PNJ de l'éditeur) : les compétences invalides sont
+// écartées (le client valide déjà les formules avec le même code), les ids en double sont refaits.
 function sanitizeSkills(skills) {
   if (!Array.isArray(skills)) return [];
-  return skills
-    .filter(s => s && typeof s.name === 'string' && s.name.trim())
-    .slice(0, 12)
-    .map(s => ({
-      id: newId(),
-      name: s.name.trim().slice(0, 60),
-      description: (s.description || '').trim().slice(0, 300),
-      diceSides: Math.min(1000, Math.max(2, parseInt(s.diceSides) || 6))
-    }));
+  const seen = new Set();
+  const out = [];
+  for (const raw of skills) {
+    const { skill } = sanitizeSkill(raw);
+    if (!skill) continue;
+    if (seen.has(skill.id)) skill.id = newId();
+    seen.add(skill.id);
+    out.push(skill);
+    if (out.length >= MAX_SKILLS) break;
+  }
+  return out;
+}
+
+// Charge un PJ si `userId` peut gérer ses compétences : son joueur, ou le MJ de l'aventure.
+async function loadSkillOwner(roleplayId, userId, characterId) {
+  const character = await AdventureCharacter.findOne({ _id: characterId, roleplay: roleplayId }).catch(() => null);
+  if (!character) return null;
+  if (character.player.toString() === String(userId)) return character;
+  return (await getOwnedAdventure(roleplayId, userId)) ? character : null;
+}
+
+// Les compétences d'avant les formules reçoivent la leur au premier enregistrement.
+function normalizedSkills(character) {
+  return (character.skills || []).map(s => ({
+    id: s.id, name: s.name, description: s.description || '', formula: skillFormula(s)
+  }));
+}
+
+async function addCharacterSkill(roleplayId, userId, characterId, data) {
+  const character = await loadSkillOwner(roleplayId, userId, characterId);
+  if (!character) return null;
+  const skills = normalizedSkills(character);
+  if (skills.length >= MAX_SKILLS) return { error: `${MAX_SKILLS} compétences au plus par personnage.` };
+  const { skill, error } = sanitizeSkill({ ...data, id: undefined });
+  if (error) return { error };
+  skills.push(skill);
+  character.skills = skills;
+  await character.save();
+  return { entity: character.toJSON(), skill };
+}
+
+async function updateCharacterSkill(roleplayId, userId, characterId, skillId, data) {
+  const character = await loadSkillOwner(roleplayId, userId, characterId);
+  if (!character) return null;
+  const skills = normalizedSkills(character);
+  const index = skills.findIndex(s => s.id === skillId);
+  if (index === -1) return null;
+  const { skill, error } = sanitizeSkill({ ...skills[index], ...data, id: skillId });
+  if (error) return { error };
+  skills[index] = skill;
+  character.skills = skills;
+  await character.save();
+  return { entity: character.toJSON(), skill };
+}
+
+async function deleteCharacterSkill(roleplayId, userId, characterId, skillId) {
+  const character = await loadSkillOwner(roleplayId, userId, characterId);
+  if (!character) return null;
+  const skills = normalizedSkills(character);
+  const remaining = skills.filter(s => s.id !== skillId);
+  if (remaining.length === skills.length) return null;
+  character.skills = remaining;
+  await character.save();
+  return { entity: character.toJSON() };
 }
 
 // Un joueur peut avoir plusieurs personnages sur une même aventure — toujours retourné en liste.
@@ -918,6 +1005,7 @@ module.exports = {
   listCharacters, updateCharacterStatsById, updateCharacterInventoryById, updateCharacterSkillsById, appendJournalEntry, getCharacterById,
   findCharacterByPlayerUsername, addInventoryDocument, removeInventoryDocument,
   appendPrivateMessage,
+  addCharacterSkill, updateCharacterSkill, deleteCharacterSkill, skillFormula, MAX_SKILLS,
   addTokenImage, renameTokenImage, activateTokenImage, deleteTokenImage, tokenImagesOf, MAX_TOKEN_IMAGES,
   listPartyMembers, listNpcRoster, setTokenPosition,
   setTokenRotation, removeTokenPosition, getNpcById, setGridSize,

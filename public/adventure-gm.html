@@ -275,8 +275,8 @@
           </section>
           <section class="fiche__section" aria-labelledby="char-edit-t-comp">
             <h3 class="fiche__titre" id="char-edit-t-comp">Compétences</h3>
-            <div id="char-edit-skills-list"></div>
-            <button type="button" class="bouton bouton--discret bouton--petit" onclick="addCharEditSkill()"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-ajouter"/></svg>Ajouter une compétence</button>
+            <p class="texte-aide">Enregistrées tout de suite, comme quand le joueur les modifie depuis sa fiche.</p>
+            <div id="char-edit-skills"></div>
           </section>
           <section class="fiche__section" aria-labelledby="char-edit-t-inv">
             <h3 class="fiche__titre" id="char-edit-t-inv">Inventaire</h3>
@@ -540,6 +540,8 @@
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="/js/galerie-jetons.js"></script>
+  <script src="/js/dice-formula.js"></script>
+  <script src="/js/competences.js"></script>
   <script>
     const roleplayId = window.location.pathname.split('/').pop();
     const socket = io();
@@ -1801,7 +1803,7 @@
       bar.innerHTML = `
         <button type="button" class="barre-jeton__qui" data-focus-id="barre-qui" title="Ouvrir la fiche de ${esc(entity.name)}" onclick="ouvrirFicheEntite('${selectedToken.kind}','${entity.id}')"><span class="pastille"${stylePeinture(entity.tokenColor)}></span>${esc(entity.name)}</button>
         ${skills.length
-          ? skills.map(s => `<button type="button" class="bouton bouton--jet${s.locked ? ' est-cachee' : ''}" data-focus-id="jet-${s.id}" title="${esc(s.description || '')}" data-exige="seance" data-explication="expl-table" onclick="rollBadgeSkill('${s.id}')">${ic(s.locked ? 'cache' : 'de')}${esc(s.name)} <small>1d100 + 1d${s.diceSides || 6}${s.locked ? ', MJ seul' : ''}</small></button>`).join('')
+          ? skills.map(s => `<button type="button" class="bouton bouton--jet${s.locked ? ' est-cachee' : ''}" data-focus-id="jet-${s.id}" title="${esc(s.description || '')}" data-exige="seance" data-explication="expl-table" onclick="rollBadgeSkill('${s.id}')">${ic(s.locked ? 'cache' : 'de')}${esc(s.name)} <small>${esc(skillFormulaOf(s))}${s.locked ? ', MJ seul' : ''}</small></button>`).join('')
           : '<span class="barre-jeton__aide">Aucune compétence.</span>'}
         <button type="button" class="bouton" data-focus-id="barre-ko" aria-pressed="${!!entity.ko}" data-exige="connexion" onclick="toggleEntityKo()">${ic('ko')}Marquer KO</button>
         <span class="barre-jeton__aide">Flèches : déplacer, Ctrl + flèches : pivoter, Suppr : retirer</span>
@@ -2311,7 +2313,7 @@
       // saisie) — on rafraîchit seulement les documents, l'en-tête et les actions de table.
       if (editingCharacterId && ficheVisible('char-edit-modal')) {
         const c = (gmState.characters || []).find(x => x.id === editingCharacterId);
-        if (c) { renderInventoryDocs(c.inventoryDocuments || []); renderCharEnTete(c); renderFicheTable('char-edit-table', 'character', c); galerieCharEdit.render(); }
+        if (c) { renderInventoryDocs(c.inventoryDocuments || []); renderCharEnTete(c); renderFicheTable('char-edit-table', 'character', c); galerieCharEdit.render(); listeCompetencesPj.render(); }
       }
       if (viewingNpcId && ficheVisible('npc-detail-modal')) {
         const n = (gmState.npcs || []).find(x => x.id === viewingNpcId);
@@ -2343,8 +2345,8 @@
       document.getElementById('npc-detail-skills-list').innerHTML = skills.length ? skills.map(s => `
         <div class="competence${s.locked ? ' competence--cachee' : ''}">
           <span class="competence__nom">${esc(s.name)}${s.locked ? ` <span class="etiquette etiquette--mj-seul">${ic('cache', 'icone--petite')}MJ seul</span>` : ''}</span>
-          <span class="competence__actions"><button type="button" class="bouton bouton--petit" aria-label="Lancer ${esc(s.name)}, 1d100 + 1d${s.diceSides || 6}" data-exige="seance" data-explication="npc-detail-fermee" onclick="rollNpcDetailSkill('${s.id}')">${ic('de')}Lancer</button></span>
-          <span class="competence__detail"><span class="chiffres">1d100 + 1d${s.diceSides || 6}</span>${s.description ? `, ${esc(s.description)}` : ''}</span>
+          <span class="competence__actions"><button type="button" class="bouton bouton--petit" aria-label="Lancer ${esc(s.name)}, ${esc(skillFormulaOf(s))}" data-exige="seance" data-explication="npc-detail-fermee" onclick="rollNpcDetailSkill('${s.id}')">${ic('de')}Lancer</button>${s.locked ? '' : `<button type="button" class="bouton bouton--discret bouton--petit bouton--icone" aria-label="Lancer ${esc(s.name)} en secret, visible du MJ seulement" title="Lancer en secret (MJ seulement)" data-exige="seance" data-explication="npc-detail-fermee" onclick="rollNpcDetailSkill('${s.id}', true)">${ic('prive')}</button>`}</span>
+          <span class="competence__detail"><span class="chiffres">${esc(skillFormulaOf(s))}</span>${s.description ? `, ${esc(s.description)}` : ''}</span>
         </div>
       `).join('') : '<p class="fiche__vide">Aucune compétence.</p>';
       const members = gmState.members || [];
@@ -2388,9 +2390,10 @@
       if (etaitOuverte) rendreFocusFiche();
     }
 
-    function rollNpcDetailSkill(skillId) {
+    // secret : le jet reste « MJ seul » (une compétence cachée l'est toujours).
+    function rollNpcDetailSkill(skillId, secret = false) {
       if (!viewingNpcId) return;
-      socket.emit('adv:skill:roll', { roleplayId, characterId: viewingNpcId, kind: 'npc', skillId });
+      socket.emit('adv:skill:roll', { roleplayId, characterId: viewingNpcId, kind: 'npc', skillId, secret });
     }
 
     function rollNpcDetailStat(statKey) {
@@ -2720,7 +2723,7 @@
       document.getElementById('char-edit-stats').innerHTML = statsHtml(c, 'rollCharEditStat', null);
       document.getElementById('char-edit-inventory').value = (c.inventory || []).join('\n');
       renderInventoryDocs(c.inventoryDocuments || []);
-      renderCharEditSkills(c.skills || []);
+      listeCompetencesPj.render();
       document.getElementById('char-edit-journal-entry').value = '';
       selectedJournalDocFile = null;
       document.getElementById('char-edit-journal-doc-label').textContent = '';
@@ -2739,52 +2742,26 @@
       if (etaitOuverte) rendreFocusFiche();
     }
 
-    function competenceEditionHtml(s) {
-      const roll = s && s.id
-        ? `<button type="button" class="bouton bouton--petit" aria-label="Lancer ${esc(s.name)}" data-exige="seance" data-explication="char-edit-fermee" onclick="rollCharEditSkill('${s.id}')">${ic('de', 'icone--petite')}Lancer</button>`
-        : '<span></span>';
-      return `
-        <div class="competence-edition"${s && s.id ? ` data-skill-id="${s.id}"` : ''}>
-          <input type="text" class="champ champ--petit" placeholder="Nom" aria-label="Nom de la compétence" value="${esc(s?.name || '')}" data-field="name">
-          <input type="number" class="champ champ--petit champ--nombre" value="${s?.diceSides || 6}" data-field="dice" min="2" max="1000" aria-label="Dé de compétence (1d100 + 1dX)" title="Taille du dé de compétence (1d100 + 1dX)">
-          ${roll}
-          <button type="button" class="bouton bouton--discret bouton--petit bouton--icone" aria-label="Retirer la compétence ${esc(s?.name || 'nouvelle')}" onclick="this.closest('.competence-edition').remove()">${ic('retirer', 'icone--petite')}</button>
-          <input type="text" class="champ champ--petit champ--description" placeholder="Description" aria-label="Description de la compétence" value="${esc(s?.description || '')}" data-field="desc">
-        </div>`;
-    }
-
-    function renderCharEditSkills(skills) {
-      document.getElementById('char-edit-skills-list').innerHTML = skills.length
-        ? skills.map(competenceEditionHtml).join('')
-        : '<p class="fiche__vide">Aucune compétence.</p>';
-      majDisponibilite();
-    }
-
-    function addCharEditSkill() {
-      const container = document.getElementById('char-edit-skills-list');
-      container.querySelector('.fiche__vide')?.remove();
-      container.insertAdjacentHTML('beforeend', competenceEditionHtml(null));
-      container.lastElementChild.querySelector('[data-field="name"]').focus();
-    }
-
-    function rollCharEditSkill(skillId) {
-      socket.emit('adv:skill:roll', { roleplayId, characterId: editingCharacterId, skillId });
-    }
+    // Compétences du PJ : liste éditable partagée avec la fiche du joueur (competences.js).
+    const listeCompetencesPj = createSkillList(document.getElementById('char-edit-skills'), {
+      roleplayId, idPrefix: 'mj-pj',
+      getEntity: () => (gmState?.characters || []).find(x => x.id === editingCharacterId),
+      roll: (skillId, secret) => socket.emit('adv:skill:roll', { roleplayId, characterId: editingCharacterId, skillId, secret }),
+      rollAttrs: 'data-exige="seance" data-explication="char-edit-fermee"',
+      onUpdated: (c) => {
+        const local = (gmState?.characters || []).find(x => x.id === c.id);
+        if (local) local.skills = c.skills;
+      },
+      afterRender: () => majDisponibilite(),
+      toast: (message, type) => showToast(message, type),
+      confirmer: (texte) => new Promise((resolve) => demanderConfirmation({
+        titre: 'Supprimer cette compétence ?', texte, action: 'Supprimer', danger: true, surConfirmation: () => resolve(true)
+      }))
+    });
 
     function rollCharEditStat(statKey) {
       if (!editingCharacterId) return;
       socket.emit('adv:stat:roll', { roleplayId, characterId: editingCharacterId, statKey });
-    }
-
-    function collectCharEditSkills() {
-      const skills = [];
-      document.querySelectorAll('#char-edit-skills-list .competence-edition').forEach(item => {
-        const name = item.querySelector('[data-field="name"]')?.value?.trim();
-        const description = item.querySelector('[data-field="desc"]')?.value?.trim();
-        const diceSides = parseInt(item.querySelector('[data-field="dice"]')?.value) || 6;
-        if (name) skills.push({ name, description: description || '', diceSides });
-      });
-      return skills;
     }
 
     function saveCharEdit() {
@@ -2798,10 +2775,8 @@
         statModifiers[input.dataset.statModifier] = parseInt(input.value) || 0;
       });
       const inventory = document.getElementById('char-edit-inventory').value.split('\n').map(s => s.trim()).filter(Boolean);
-      const skills = collectCharEditSkills();
       socket.emit('adv:gm:updateCharacterStats', { roleplayId, characterId: editingCharacterId, stats, statModifiers });
       socket.emit('adv:gm:updateCharacterInventory', { roleplayId, characterId: editingCharacterId, inventory });
-      socket.emit('adv:gm:updateCharacterSkills', { roleplayId, characterId: editingCharacterId, skills });
       // La fiche reste ouverte (Q7) ; le statut du pied remplace le toast (R6).
       marquerEnregistrement('char-edit-statut', 'char-edit-enregistrer');
     }
@@ -2912,7 +2887,7 @@
 
     function formatJournalEntry(e) {
       if (e.kind === 'chat') return esc(e.text);
-      if (e.kind === 'skill') return `<span class="entree__quoi">${esc(e.skillName)}</span> <span class="des"><span class="des__type">1d100</span>${d100Span(e.percentile)}<span class="des__type">1d${e.diceSides}</span><span class="des__valeur">${e.skillRoll}</span></span>${mentionCritique(e.percentile)}`;
+      if (e.kind === 'skill') return formatSkillRoll(e, d100Span, mentionCritique);
       if (e.kind === 'stat') {
         const mod = e.statModifier ? `<span class="des__type">${e.statModifier > 0 ? '+' : ''}${e.statModifier} =</span><span class="des__valeur">${e.total}</span>` : '';
         return `<span class="entree__quoi">${esc(e.statLabel)}</span> <span class="chiffres">(${e.statValue})</span> <span class="des"><span class="des__type">1d100</span>${d100Span(e.percentile)}${mod}</span>${mentionCritique(e.percentile)}`;
@@ -2935,7 +2910,7 @@
       let etiquette = '';
       if (e.visibility === 'gm') etiquette = `<span class="etiquette etiquette--mj-seul">${ic('cache', 'icone--petite')}MJ seul</span>`;
       else if (e.visibility === 'private') {
-        let texte = 'Privé';
+        let texte = e.kind === 'skill' && e.secret ? 'Jet secret' : 'Privé';
         if (e.mp) {
           const cible = (gmState?.characters || []).find(c => c.id === e.counterpartCharacterId);
           texte = mj ? `Privé, à ${cible ? cible.name : 'un joueur'}` : 'Privé, au MJ';

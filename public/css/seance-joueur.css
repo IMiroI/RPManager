@@ -95,7 +95,7 @@
 .creation-stat { display: flex; align-items: center; justify-content: space-between; gap: var(--espace-proche); color: var(--texte-2); font-weight: var(--graisse-moyenne); }
 .creation-stat > span { min-width: 0; overflow-wrap: anywhere; }
 .creation-stat .champ { width: 64px; flex-shrink: 0; }
-.creation .competence-edition { grid-template-columns: minmax(0, 1fr) 64px auto; }
+.creation .competence-edition { grid-template-columns: minmax(0, 1fr) 7.5rem auto; }
 .creation__pied { display: flex; flex-direction: column; align-items: stretch; gap: var(--espace-interne); padding-top: var(--espace-bloc); border-top: 1px solid var(--filet); }
 
 /* Titres qui reçoivent le focus par programme (arrivée sur un écran) : pas d'anneau (DESIGN.md §9) */

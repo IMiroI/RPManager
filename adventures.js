@@ -12,7 +12,7 @@ const router = express.Router();
 
 // Branché par server.js : prévient la séance en direct quand l'image active d'un personnage change,
 // pour que tout le monde voie le nouveau jeton sans recharger.
-const hooks = { onTokenImageChanged: null };
+const hooks = { onTokenImageChanged: null, onCharacterChanged: null };
 function tokenImageChanged(roleplayId, kind, entity) {
   if (typeof hooks.onTokenImageChanged === 'function') {
     Promise.resolve(hooks.onTokenImageChanged(roleplayId, kind, entity)).catch(e => console.error('[jetons]', e));
@@ -266,6 +266,29 @@ router.put('/:id/character/:characterId', requireAuth, async (req, res) => {
   const character = await adv.updateCharacterProfile(req.params.id, req.session.userId, req.params.characterId, req.body);
   if (!character) return res.status(404).json({ error: 'Aucun personnage' });
   res.json(character);
+});
+
+// ─── Compétences d'un PJ (le joueur qui le possède, ou le MJ) ─────
+// Nom, description et formule de dés libre. Chaque réponse renvoie le personnage à jour.
+function characterChanged(roleplayId, entity) {
+  if (typeof hooks.onCharacterChanged === 'function') {
+    Promise.resolve(hooks.onCharacterChanged(roleplayId, entity)).catch(e => console.error('[compétences]', e));
+  }
+}
+function skillResult(req, res, result, status = 200) {
+  if (!result) return res.status(404).json({ error: 'Compétence ou personnage introuvable' });
+  if (result.error) return res.status(400).json({ error: result.error });
+  characterChanged(req.params.id, result.entity);
+  res.status(status).json(result.entity);
+}
+router.post('/:id/character/:characterId/skills', requireAuth, async (req, res) => {
+  skillResult(req, res, await adv.addCharacterSkill(req.params.id, req.session.userId, req.params.characterId, req.body || {}), 201);
+});
+router.put('/:id/character/:characterId/skills/:skillId', requireAuth, async (req, res) => {
+  skillResult(req, res, await adv.updateCharacterSkill(req.params.id, req.session.userId, req.params.characterId, req.params.skillId, req.body || {}));
+});
+router.delete('/:id/character/:characterId/skills/:skillId', requireAuth, async (req, res) => {
+  skillResult(req, res, await adv.deleteCharacterSkill(req.params.id, req.session.userId, req.params.characterId, req.params.skillId));
 });
 
 // Ancienne adresse d'envoi de l'image d'un PJ (création de personnage) : ajoute une image à sa galerie.

@@ -8,7 +8,7 @@ const http = require('http');
 const { Server } = require('socket.io');
 const path = require('path');
 const os = require('os');
-const { randomBytes } = require('crypto');
+const { randomBytes, randomInt } = require('crypto');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const session = require('express-session');
@@ -20,6 +20,7 @@ const { connectDB, MONGODB_URI } = require('./db');
 const User = require('./models/User');
 const { router: authRouter, requireAuth, readVgamesProfile } = require('./auth');
 const { router: adventuresRouter, hooks: adventuresHooks } = require('./adventures');
+const DiceFormula = require('./public/js/dice-formula');
 const { router: musicRouter } = require('./musicRoutes');
 const musicLibrary = require('./musicLibrary');
 const adv = require('./adventuresManager');
@@ -383,6 +384,13 @@ adventuresHooks.onTokenImageChanged = async (roleplayId, kind, entity) => {
   io.to(`adv-gm:${roleplayId}`).to(`adv-players:${roleplayId}`).emit('adv:entity:tokenImage', {
     characterId: entity.id, kind: kind === 'npc' ? 'npc' : 'character', tokenMediaId
   });
+  io.to(`adv-gm:${roleplayId}`).emit('adv:gm:state', await buildAdventureGmState(roleplayId));
+};
+
+// Un PJ a changé hors des événements de séance (compétences, REST) : son joueur reçoit sa fiche à jour,
+// le MJ son état.
+adventuresHooks.onCharacterChanged = async (roleplayId, character) => {
+  notifyAdventureCharacterUpdate(roleplayId, character);
   io.to(`adv-gm:${roleplayId}`).emit('adv:gm:state', await buildAdventureGmState(roleplayId));
 };
 
@@ -1255,80 +1263,68 @@ io.on('connection', (socket) => {
     }
   });
 
-  // ─── Jet de compétence (1d100 + 1d(taille définie sur la compétence)) ───
-  // Autorisation : le MJ peut lancer n'importe quelle compétence (personnage ou PNJ),
-  // le joueur uniquement les siennes — jamais celles d'un PNJ.
-  socket.on('adv:skill:roll', async ({ roleplayId, characterId, kind, skillId }) => {
+  // ─── Jet de compétence : la formule de dés de la compétence (« 1d20+5 », « 2d6+1d4 »…) ───
+  // Autorisation : le MJ peut lancer n'importe quelle compétence (personnage ou PNJ), le joueur
+  // uniquement les siennes — jamais celles d'un PNJ.
+  // `secret` : seuls le MJ et le joueur du personnage voient le jet (comme un « whisper » Roll20).
+  // Une compétence cachée de PNJ reste toujours entre le MJ et lui-même.
+  socket.on('adv:skill:roll', async ({ roleplayId, characterId, kind, skillId, secret }) => {
     const isGm = advRole === 'gm' && advRoleplayId === roleplayId;
     const isOwner = advRole === 'player' && advRoleplayId === roleplayId && advCharacterIds.has(characterId);
+    const seance = adventureEngine.getSeance(roleplayId);
+    const enSecret = secret === true;
 
-    if (kind === 'npc') {
+    let author, skill, visibility, isNpc = kind === 'npc';
+    if (isNpc) {
       if (!isGm) return;
       const npc = await adv.getNpcById(roleplayId, characterId);
       if (!npc) return;
       const isHidden = (npc.hiddenSkills || []).some(s => s.id === skillId);
-      const skill = [...(npc.visibleSkills || []), ...(npc.hiddenSkills || [])].find(s => s.id === skillId);
-      if (!skill) return;
-
-      const percentile = adventureEngine.rollDice(1, 100).rolls[0];
-      const skillRoll = adventureEngine.rollDice(1, skill.diceSides || 6).rolls[0];
-      const result = {
-        characterId, kind: 'npc', characterName: npc.name,
-        skillId, skillName: skill.name, diceSides: skill.diceSides || 6,
-        percentile, skillRoll
-      };
-      socket.emit('adv:skill:result', result);
-      if (!isHidden) socket.to(`adv-players:${roleplayId}`).emit('adv:skill:result', result);
-
-      const seanceNpc = adventureEngine.getSeance(roleplayId);
-      if (seanceNpc) {
-        const entry = adventureEngine.addJournalEntry(seanceNpc, {
-          kind: 'skill', visibility: isHidden ? 'gm' : 'public',
-          authorName: npc.name, authorIcon: npc.icon || '', authorTokenMediaId: npc.tokenMediaId || null,
-          skillName: skill.name, diceSides: skill.diceSides || 6, percentile, skillRoll
-        });
-        io.to(`adv-gm:${roleplayId}`).emit('adv:journal:entry', entry);
-        if (!isHidden) io.to(`adv-players:${roleplayId}`).emit('adv:journal:entry', entry);
-      }
-      return;
+      skill = [...(npc.visibleSkills || []), ...(npc.hiddenSkills || [])].find(s => s.id === skillId);
+      author = npc;
+      visibility = (isHidden || enSecret) ? 'gm' : 'public';
+    } else {
+      if (!isGm && !isOwner) return;
+      author = await adv.getCharacterById(roleplayId, characterId);
+      if (!author) return;
+      skill = (author.skills || []).find(s => s.id === skillId);
+      visibility = enSecret ? 'private' : 'public';
     }
-
-    if (!isGm && !isOwner) return;
-
-    const character = await adv.getCharacterById(roleplayId, characterId);
-    if (!character) return;
-    const skill = (character.skills || []).find(s => s.id === skillId);
     if (!skill) return;
 
-    const percentile = adventureEngine.rollDice(1, 100).rolls[0];
-    const skillRoll = adventureEngine.rollDice(1, skill.diceSides || 6).rolls[0];
-    const result = {
-      characterId, kind: 'character', characterName: character.name,
-      skillId, skillName: skill.name, diceSides: skill.diceSides || 6,
-      percentile, skillRoll
+    const parsed = DiceFormula.parse(adv.skillFormula(skill));
+    if (parsed.error) return socket.emit('adv:error', `Formule de « ${skill.name} » invalide : ${parsed.error}`);
+    const { total, parts } = DiceFormula.roll(parsed.terms, (sides) => randomInt(1, sides + 1));
+    // Un 1d100 dans la formule garde les critiques du système d'origine (≤ 5 réussite, ≥ 95 échec).
+    const d100 = parts.find(p => p.type === 'dice' && p.count === 1 && p.sides === 100);
+    const roll = {
+      skillId, skillName: skill.name, formula: parsed.formula, total, parts,
+      percentile: d100 ? d100.rolls[0] : null, secret: visibility !== 'public'
+    };
+    const result = { characterId, kind: isNpc ? 'npc' : 'character', characterName: author.name, ...roll };
+
+    // Sockets du joueur du personnage (le jet privé lui revient même si c'est le MJ qui l'a lancé).
+    const ownerSockets = () => {
+      if (isNpc || !seance) return [];
+      return [...seance.connectedPlayers].filter(([, info]) => info.characters?.some(c => c.id === characterId)).map(([id]) => id);
     };
 
     socket.emit('adv:skill:result', result);
-    if (isOwner) {
-      io.to(`adv-gm:${roleplayId}`).emit('adv:skill:result', result);
-    } else {
-      const seance = adventureEngine.getSeance(roleplayId);
-      if (seance) {
-        for (const [socketId, info] of seance.connectedPlayers) {
-          if (info.characters?.some(c => c.id === characterId)) { io.to(socketId).emit('adv:skill:result', result); break; }
-        }
-      }
+    if (visibility === 'public') socket.to(`adv-gm:${roleplayId}`).to(`adv-players:${roleplayId}`).emit('adv:skill:result', result);
+    else {
+      if (!isGm) io.to(`adv-gm:${roleplayId}`).emit('adv:skill:result', result);
+      if (visibility === 'private') ownerSockets().filter(id => id !== socket.id).forEach(id => io.to(id).emit('adv:skill:result', result));
     }
 
-    const seanceChar = adventureEngine.getSeance(roleplayId);
-    if (seanceChar) {
-      const entry = adventureEngine.addJournalEntry(seanceChar, {
-        kind: 'skill', visibility: 'public',
-        authorName: character.name, authorIcon: character.icon || '', authorTokenMediaId: character.tokenMediaId || null,
-        skillName: skill.name, diceSides: skill.diceSides || 6, percentile, skillRoll
-      });
-      io.to(`adv-gm:${roleplayId}`).to(`adv-players:${roleplayId}`).emit('adv:journal:entry', entry);
-    }
+    if (!seance) return;
+    const entry = adventureEngine.addJournalEntry(seance, {
+      kind: 'skill', visibility, ...(visibility === 'private' ? { counterpartCharacterId: characterId } : {}),
+      authorName: author.name, authorIcon: author.icon || '', authorTokenMediaId: author.tokenMediaId || null,
+      ...roll
+    });
+    io.to(`adv-gm:${roleplayId}`).emit('adv:journal:entry', entry);
+    if (visibility === 'public') io.to(`adv-players:${roleplayId}`).emit('adv:journal:entry', entry);
+    else if (visibility === 'private') ownerSockets().forEach(id => io.to(id).emit('adv:journal:entry', entry));
   });
 
   // ─── Jet de statistique (1d100 simple, avec la valeur de la stat en note) ───

@@ -1525,10 +1525,10 @@ body:has(> .page-seance:not([hidden])) { overflow: auto; }
 .fiche__statut[data-etat="ok"] { color: var(--texte-2); }
 .fiche__corps > .fiche__bio { margin-bottom: var(--espace-section); }
 
-/* Compétence éditable (fiche d'un personnage côté MJ, création côté joueur) */
+/* Compétence éditable en ligne (création du personnage, PNJ dans l'éditeur) */
 .competence-edition {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 52px auto auto;
+  grid-template-columns: minmax(0, 1fr) 7.5rem auto auto; /* nom, jet de dés, actions */
   gap: var(--espace-serre);
   padding: var(--espace-proche) 0;
   border-top: 1px solid var(--filet);
@@ -1782,3 +1782,26 @@ body:has(> .page-seance:not([hidden])) { overflow: auto; }
 .galerie-jetons__etat { color: var(--texte); font-weight: var(--graisse-forte); }
 .galerie-jetons__actions { display: flex; gap: 2px; }
 .galerie-jetons__renommer { width: 100%; min-width: 0; }
+
+/* ─── Compétences d'un PJ, éditables (public/js/competences.js) ─── */
+.competences { display: grid; gap: var(--espace-proche); justify-items: start; }
+.competences__liste { width: 100%; margin: 0; padding: 0; list-style: none; }
+.competences__liste > .competence:first-child { border-top: 0; }
+.competences .competence__detail { display: flex; flex-wrap: wrap; gap: 0 var(--espace-proche); }
+.competences__formulaire {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 9rem);
+  gap: var(--espace-proche);
+  width: 100%;
+  padding: var(--espace-interne);
+  border: 1px solid var(--filet-fort);
+  border-radius: var(--rayon-commande);
+  background: var(--etain-creux);
+}
+.competences__titre-form { grid-column: 1 / -1; margin: 0; font-weight: var(--graisse-forte); }
+.competences__champ { display: grid; gap: var(--espace-serre); align-content: start; min-width: 0; }
+.competences__champ--large, .competences__boutons { grid-column: 1 / -1; }
+.competences__champ .texte-aide { margin: 0; font-size: var(--taille-legende); }
+.competences__champ textarea { resize: vertical; min-height: calc(var(--hauteur-commande-petite) * 2); height: auto; }
+.competences__boutons { display: flex; gap: var(--espace-proche); }
+@media (max-width: 480px) { .competences__formulaire { grid-template-columns: minmax(0, 1fr); } }

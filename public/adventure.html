@@ -114,7 +114,7 @@
               <h2 class="bloc__titre" id="titre-comp-creation">Compétences</h2>
               <button type="button" class="bouton" onclick="addCreateSkill()"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-ajouter"/></svg>Ajouter une compétence</button>
             </div>
-            <p class="bloc__aide">Une compétence se lance en 1d100 + 1dX : choisissez la taille X de son dé.</p>
+            <p class="bloc__aide">Chaque compétence a son jet de dés : 1d20+3, 2d6+1d4, 1d100… Vous pourrez en ajouter, modifier ou supprimer à tout moment depuis votre fiche.</p>
             <div id="create-skills-list"></div>
           </section>
 
@@ -283,6 +283,8 @@
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="/js/galerie-jetons.js"></script>
+  <script src="/js/dice-formula.js"></script>
+  <script src="/js/competences.js"></script>
   <script src="/js/music-sync.js"></script>
   <script>
     // ─── État de la page ────
@@ -471,7 +473,7 @@
       div.className = 'competence-edition';
       div.innerHTML = `
         <input type="text" class="champ" placeholder="Nom de la compétence" data-field="name" aria-label="Nom de la compétence ${n}">
-        <input type="number" class="champ champ--nombre" data-field="dice" value="6" min="2" max="1000" aria-label="Taille du dé de la compétence ${n} (1d100 + 1dX)">
+        <input type="text" class="champ chiffres" data-field="formula" value="1d20" maxlength="${DiceFormula.MAX_LENGTH}" spellcheck="false" autocomplete="off" placeholder="1d20+3" aria-label="Jet de dés de la compétence ${n}, par exemple 1d20+3">
         <button type="button" class="bouton bouton--discret bouton--icone" aria-label="Retirer la compétence ${n}" onclick="retirerCompetence(this)">${ic('retirer')}</button>
         <input type="text" class="champ champ--description" placeholder="Description (facultatif)" data-field="desc" aria-label="Description de la compétence ${n}">
       `;
@@ -492,8 +494,8 @@
       document.querySelectorAll('#create-skills-list .competence-edition').forEach(item => {
         const name = item.querySelector('[data-field="name"]')?.value?.trim();
         const description = item.querySelector('[data-field="desc"]')?.value?.trim();
-        const diceSides = parseInt(item.querySelector('[data-field="dice"]')?.value) || 6;
-        if (name) skills.push({ name, description: description || '', diceSides });
+        const formula = item.querySelector('[data-field="formula"]')?.value || '';
+        if (name) skills.push({ name, description: description || '', formula });
       });
       return skills;
     }
@@ -572,6 +574,20 @@
         return;
       }
 
+      // Formules vérifiées avec le même code que le serveur, qui écarterait sinon la compétence.
+      for (const ligne of document.querySelectorAll('#create-skills-list .competence-edition')) {
+        const nomComp = ligne.querySelector('[data-field="name"]').value.trim();
+        const champFormule = ligne.querySelector('[data-field="formula"]');
+        const verdict = DiceFormula.parse(champFormule.value);
+        champFormule.removeAttribute('aria-invalid');
+        if (nomComp && verdict.error) {
+          champFormule.setAttribute('aria-invalid', 'true');
+          erreurCreation(`Compétence « ${nomComp} » : ${verdict.error}`);
+          champFormule.focus();
+          return;
+        }
+      }
+
       const payload = {
         name,
         backstory: document.getElementById('char-backstory').value.trim(),
@@ -619,15 +635,10 @@
       </div>`;
     }
 
+    // Compétences : liste éditable (competences.js), montée par monterGaleries. avecJets : boutons de jet
+    // (fiche de séance) ; la fiche « Vos personnages » sert à les préparer hors séance.
     function competencesHtml(character, avecJets) {
-      const skills = character.skills || [];
-      if (!skills.length) return '<p class="fiche__vide">Aucune compétence.</p>';
-      return skills.map(s => `
-        <div class="competence">
-          <span class="competence__nom">${esc(s.name)}</span>
-          <span class="competence__detail">${s.description ? `<span class="competence__desc">${esc(s.description)}</span>` : ''}<span class="chiffres">1d100 + 1d${s.diceSides || 6}</span></span>
-          ${avecJets ? `<span class="competence__actions"><button type="button" class="bouton bouton--petit" data-focus-id="comp-${s.id}" aria-label="Lancer ${esc(s.name)}, 1d100 + 1d${s.diceSides || 6}" data-exige="perso" onclick="rollSkill('${s.id}','${character.id}')">${ic('de', 'icone--petite')}Lancer</button></span>` : ''}
-        </div>`).join('');
+      return `<div data-competences-personnage="${character.id}" data-jets="${avecJets ? '1' : ''}"></div>`;
     }
 
     // data-* plutôt qu'un argument inline dans onclick : un nom de fichier peut contenir des
@@ -700,6 +711,21 @@
     // ne doit pas s'annoncer comme un changement du MJ.
     const changementsPropres = new Map(); // characterId → horodatage
     function monterGaleries(racine) {
+      racine.querySelectorAll('[data-competences-personnage]').forEach((hote) => {
+        const id = hote.dataset.competencesPersonnage;
+        const avecJets = !!hote.dataset.jets;
+        createSkillList(hote, {
+          roleplayId: adventure.id,
+          idPrefix: avecJets ? 'live' : 'detail',
+          getEntity: () => myCharacters.find(c => c.id === id),
+          roll: avecJets ? (skillId, secret) => rollSkill(skillId, id, secret) : null,
+          rollAttrs: 'data-exige="perso"',
+          onStart: (characterId) => changementsPropres.set(characterId, Date.now()),
+          onUpdated: (character) => majPersonnage(character),
+          afterRender: () => { if (avecJets) majDisponibilite(); },
+          toast: (message, type) => showToast(message, type)
+        }).render();
+      });
       racine.querySelectorAll('[data-galerie-personnage]').forEach((hote) => {
         const id = hote.dataset.galeriePersonnage;
         createTokenGallery(hote, {
@@ -1235,9 +1261,10 @@
       socket.emit('adv:stat:roll', { roleplayId: adventure.id, characterId: activeCharacterId, statKey });
     }
 
-    function rollSkill(skillId, characterId) {
+    // secret : seuls le MJ et ce joueur voient le jet.
+    function rollSkill(skillId, characterId, secret = false) {
       if (!socket || !characterId) return;
-      socket.emit('adv:skill:roll', { roleplayId: adventure.id, characterId, skillId });
+      socket.emit('adv:skill:roll', { roleplayId: adventure.id, characterId, skillId, secret: !!secret });
     }
 
     // ─── Journal de groupe (chat, jets de dés et de compétences, messages privés) ────
@@ -1262,7 +1289,7 @@
 
     function formatJournalEntry(e) {
       if (e.kind === 'chat') return esc(e.text);
-      if (e.kind === 'skill') return `<span class="entree__quoi">${esc(e.skillName)}</span> <span class="des"><span class="des__type">1d100</span>${d100Span(e.percentile)}<span class="des__type">1d${e.diceSides}</span><span class="des__valeur">${e.skillRoll}</span></span>${mentionCritique(e.percentile)}`;
+      if (e.kind === 'skill') return formatSkillRoll(e, d100Span, mentionCritique);
       if (e.kind === 'stat') {
         const mod = e.statModifier ? `<span class="des__type">${e.statModifier > 0 ? '+' : ''}${e.statModifier} =</span><span class="des__valeur">${e.total}</span>` : '';
         return `<span class="entree__quoi">${esc(e.statLabel)}</span> <span class="chiffres">(${e.statValue})</span> <span class="des"><span class="des__type">1d100</span>${d100Span(e.percentile)}${mod}</span>${mentionCritique(e.percentile)}`;
@@ -1286,7 +1313,7 @@
       const auteur = mj ? null : [...myCharacters, ...partyMembers, ...npcRoster].find(x => x.name === e.authorName);
       const pastille = mj ? '<span class="pastille pastille--mj" aria-hidden="true"></span>' : `<span class="pastille"${stylePeinture(auteur?.tokenColor)} aria-hidden="true"></span>`;
       const etiquette = e.visibility === 'private'
-        ? `<span class="etiquette">${ic('prive', 'icone--petite')}${mj ? 'Privé, du MJ' : 'Privé, au MJ'}</span>`
+        ? `<span class="etiquette">${ic('prive', 'icone--petite')}${e.kind === 'skill' && e.secret ? 'Jet secret, avec le MJ' : (mj ? 'Privé, du MJ' : 'Privé, au MJ')}</span>`
         : '';
       const heure = e.createdAt ? `<span class="entree__heure">${new Date(e.createdAt).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}</span>` : '';
       return `
@@ -1926,7 +1953,7 @@
       bar.innerHTML = `
         <button type="button" class="barre-jeton__qui" data-focus-id="barre-qui" title="Ouvrir la fiche de ${esc(character.name)}" onclick="ouvrirFichePersonnage('${character.id}')"><span class="pastille"${stylePeinture(character.tokenColor)}></span>${esc(character.name)}</button>
         ${skills.length
-          ? skills.map(s => `<button type="button" class="bouton bouton--jet" data-focus-id="jet-${s.id}" title="${esc(s.description || '')}" data-exige="seance" onclick="rollSkill('${s.id}','${character.id}')">${ic('de')}${esc(s.name)} <small>1d100 + 1d${s.diceSides || 6}</small></button>`).join('')
+          ? skills.map(s => `<button type="button" class="bouton bouton--jet" data-focus-id="jet-${s.id}" title="${esc(s.description || '')}" data-exige="seance" onclick="rollSkill('${s.id}','${character.id}')">${ic('de')}${esc(s.name)} <small>${esc(skillFormulaOf(s))}</small></button>`).join('')
           : '<span class="barre-jeton__aide">Aucune compétence.</span>'}
         <span class="barre-jeton__aide">Flèches : déplacer, Ctrl + flèches : pivoter, Suppr : retirer</span>
       `;
