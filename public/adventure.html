@@ -2192,6 +2192,7 @@
     const liveAudio = document.getElementById('live-audio');
     const liveUnlock = document.getElementById('live-music-unlock');
     const liveMute = document.getElementById('live-music-mute');
+    let musiqueBloquee = false;
 
     function majBoutonMuet() {
       const muet = liveMedia.muted || liveMedia.volume === 0;
@@ -2207,9 +2208,13 @@
         const el = document.getElementById('live-music-title');
         el.textContent = titre;
         el.title = titre;
-        if (!active) liveUnlock.hidden = true;
+        if (!active) { liveUnlock.hidden = true; musiqueBloquee = false; }
       },
-      onBlocked: () => { liveUnlock.hidden = false; },
+      onBlocked: () => {
+        liveUnlock.hidden = false;
+        if (!musiqueBloquee) showToast('Votre navigateur a bloqué le son : cliquez n\'importe où dans la page pour entendre la musique de la séance.', 'info', 'volume');
+        musiqueBloquee = true;
+      },
       onError: () => showToast('La musique n\'a pas pu être lue.', 'error')
     });
 
@@ -2217,13 +2222,20 @@
     const liveMedia = liveMusic.media;
     liveMedia.volume = Number(localStorage.getItem(MUSIC_VOLUME_KEY) ?? 0.7);
     document.getElementById('live-music-volume').value = liveMedia.volume;
-    liveMedia.addEventListener('playing', () => { liveUnlock.hidden = true; });
+    liveMedia.addEventListener('playing', () => { liveUnlock.hidden = true; musiqueBloquee = false; });
 
-    liveUnlock.addEventListener('click', () => {
+    // Son bloqué par le navigateur (aucun geste depuis l'ouverture de la page, ex. après un rechargement) :
+    // le premier clic ou la première touche, n'importe où dans la page, relance la musique.
+    function debloquerMusique() {
+      if (!musiqueBloquee) return;
+      musiqueBloquee = false;
       liveUnlock.hidden = true;
       liveMusic.retry();
       socket.emit('adv:music:request', { roleplayId: adventure.id }); // se recale sur la position actuelle
-    });
+    }
+    liveUnlock.addEventListener('click', () => { musiqueBloquee = true; debloquerMusique(); });
+    document.addEventListener('pointerdown', debloquerMusique, true);
+    document.addEventListener('keydown', debloquerMusique, true);
 
     document.getElementById('live-music-volume').addEventListener('input', (ev) => {
       liveMedia.volume = Number(ev.target.value);

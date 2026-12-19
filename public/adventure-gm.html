@@ -1166,7 +1166,7 @@
 
     function onMapPanPointerDown(e) {
       if (fogPaintMode || outilMurs) return; // la peinture du brouillard et le tracé des murs prennent la main sur le pan
-      if (e.button !== 0 || e.target.closest('.jeton')) return; // laisse le glisser-déposer du token gérer ce cas
+      if (e.button !== 0 || e.target.closest('.jeton, .porte')) return; // le jeton gère son glisser-déposer, la poignée de porte son clic
       e.preventDefault();
       const scrollEl = document.getElementById('gm-stage-scroll');
       scrollEl.focus({ preventScroll: true });
