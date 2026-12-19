@@ -308,19 +308,49 @@ function sceneRooms(roleplayId, sceneId) {
 
 // Scène en direct telle qu'envoyée aux joueurs (image, placement, brouillard, grille), ou null si
 // rien n'est montré.
+// En lumière dynamique, les jetons de PNJ qu'aucun personnage joueur ne voit sont retirés.
 async function liveScenePayload(roleplayId, seance) {
   if (!seance || !seance.mapVisible || !seance.liveSceneId) return null;
-  const scene = await adv.getScene(roleplayId, seance.liveSceneId);
+  let scene = await adv.getScene(roleplayId, seance.liveSceneId);
   if (!scene) return null;
+  sceneModes.set(String(scene._id), adv.isDynamic(scene) ? 'dynamic' : 'fog');
+  if (adv.isDynamic(scene) && await adv.updateExplored(roleplayId, scene._id)) scene = await adv.getScene(roleplayId, seance.liveSceneId);
   const j = scene.toJSON();
   return {
     sceneId: j.id,
     mediaId: j.mapMediaId,
     url: `/api/adventures/${roleplayId}/media/${j.mapMediaId}/file`,
-    tokenPositions: j.tokenPositions || [],
+    tokenPositions: adv.playerTokenPositions(scene),
     fog: adv.toFogState(scene),
+    lighting: adv.toLightingState(scene),
     gridSize: j.gridSize || 20
   };
+}
+
+// Mode de lumière des scènes déjà lues (id → 'fog' | 'dynamic') : le glisser d'un jeton, très
+// fréquent, décide sans relire la base s'il peut être relayé aux joueurs.
+const sceneModes = new Map();
+
+// Lumière dynamique : murs, portes, mode et cases explorées d'une scène, au MJ et, si la scène est en
+// direct, aux joueurs.
+function emitLighting(roleplayId, scene) {
+  sceneModes.set(String(scene._id), adv.isDynamic(scene) ? 'dynamic' : 'fog');
+  io.to(sceneRooms(roleplayId, scene._id)).emit('adv:lighting:state', { sceneId: String(scene._id), ...adv.toLightingState(scene) });
+}
+
+// Après un déplacement, une porte ou un mur sur la scène en direct : nouvelles cases explorées, et
+// jetons que les joueurs ont le droit de voir (un PNJ entre ou sort de leur champ de vision).
+async function refreshPlayerVision(roleplayId, sceneId) {
+  if (!playersSeeScene(roleplayId, sceneId)) return;
+  try {
+    const explored = await adv.updateExplored(roleplayId, sceneId);
+    const scene = await adv.getScene(roleplayId, sceneId);
+    if (!scene) return;
+    if (explored) io.to(sceneRooms(roleplayId, sceneId)).emit('adv:lighting:explored', { sceneId: String(sceneId), explored });
+    io.to(`adv-players:${roleplayId}`).emit('adv:player:tokens', { sceneId: String(sceneId), tokenPositions: adv.playerTokenPositions(scene) });
+  } catch (err) {
+    console.error('[lumière] vision des joueurs non recalculée :', err.message);
+  }
 }
 
 async function emitLiveSceneToPlayers(roleplayId) {
@@ -1233,6 +1263,7 @@ io.on('connection', (socket) => {
       partyMembers,
       npcRoster,
       fog: live?.fog || null,
+      lighting: live?.lighting || null,
       gridSize: live?.gridSize || 20,
       initiative: seance.initiative,
       journal: (seance.journal || []).filter(e => e.visibility === 'public' || (e.visibility === 'private' && advCharacterIds.has(e.counterpartCharacterId))),
@@ -1422,6 +1453,7 @@ io.on('connection', (socket) => {
       music: adventureEngine.musicPublicState(seance),
       tokenPositions: live?.tokenPositions || [],
       fog: live?.fog || null,
+      lighting: live?.lighting || null,
       partyMembers,
       npcRoster,
       gridSize: live?.gridSize || 20,
@@ -1429,6 +1461,61 @@ io.on('connection', (socket) => {
       journal: (seance.journal || []).filter(e => e.visibility === 'public' || (e.visibility === 'private' && advCharacterIds.has(e.counterpartCharacterId))),
       connectedCount: seance.connectedPlayers.size
     });
+  });
+
+  // ─── Lumière dynamique : mode, murs, portes, exploration (MJ seulement) ───
+  // Le MJ prépare les murs sur n'importe quelle scène ; seule la scène en direct prévient les joueurs.
+  function lightingGuard(roleplayId) { return advRole === 'gm' && advRoleplayId === roleplayId; }
+
+  socket.on('adv:gm:lighting:set', async ({ roleplayId, sceneId, mode, explorer }) => {
+    if (!lightingGuard(roleplayId)) return;
+    const scene = await adv.setLighting(roleplayId, getAdvUserId(), sceneId, { mode, explorer });
+    if (!scene) return;
+    emitLighting(roleplayId, scene);
+    await refreshPlayerVision(roleplayId, sceneId);
+  });
+
+  socket.on('adv:gm:walls:add', async ({ roleplayId, sceneId, segments }) => {
+    if (!lightingGuard(roleplayId)) return;
+    const scene = await adv.addWalls(roleplayId, getAdvUserId(), sceneId, segments);
+    if (!scene) { socket.emit('adv:gm:wallsRefused', { sceneId, max: adv.MAX_WALLS }); return; }
+    emitLighting(roleplayId, scene);
+    await refreshPlayerVision(roleplayId, sceneId);
+  });
+
+  socket.on('adv:gm:walls:update', async ({ roleplayId, sceneId, wallId, changes }) => {
+    if (!lightingGuard(roleplayId)) return;
+    const result = await adv.updateWall(roleplayId, getAdvUserId(), sceneId, wallId, changes || {});
+    if (!result) return;
+    if (result.locked) { socket.emit('adv:gm:doorLocked', { sceneId, wallId }); return; }
+    emitLighting(roleplayId, result.scene);
+    await refreshPlayerVision(roleplayId, sceneId);
+  });
+
+  socket.on('adv:gm:walls:delete', async ({ roleplayId, sceneId, wallIds }) => {
+    if (!lightingGuard(roleplayId)) return;
+    const scene = await adv.deleteWalls(roleplayId, getAdvUserId(), sceneId, wallIds);
+    if (!scene) return;
+    emitLighting(roleplayId, scene);
+    await refreshPlayerVision(roleplayId, sceneId);
+  });
+
+  // Oublie les zones explorées ; ce que les personnages voient en ce moment est aussitôt réexploré.
+  socket.on('adv:gm:explored:reset', async ({ roleplayId, sceneId }) => {
+    if (!lightingGuard(roleplayId)) return;
+    const scene = await adv.resetExplored(roleplayId, getAdvUserId(), sceneId);
+    if (!scene) return;
+    emitLighting(roleplayId, scene);
+    await refreshPlayerVision(roleplayId, sceneId);
+  });
+
+  // Ratio de l'image, mesuré par le navigateur du MJ une fois la carte chargée.
+  socket.on('adv:gm:scene:aspect', async ({ roleplayId, sceneId, aspect }) => {
+    if (!lightingGuard(roleplayId)) return;
+    const scene = await adv.setSceneAspect(roleplayId, getAdvUserId(), sceneId, aspect);
+    if (!scene || !adv.isDynamic(scene)) return;
+    emitLighting(roleplayId, scene);
+    await refreshPlayerVision(roleplayId, sceneId);
   });
 
   // Taille de la grille tactique (nombre de colonnes) d'une scène — réglée par le MJ ; les joueurs
@@ -1538,11 +1625,18 @@ io.on('connection', (socket) => {
     return (seance && seance.mapVisible && seance.liveSceneId) ? seance.liveSceneId : null;
   }
 
+  // En lumière dynamique, le glisser d'un PNJ n'est relayé qu'au MJ : les joueurs ne reçoivent sa
+  // position qu'au dépôt, et seulement s'ils le voient.
+  function tokenRooms(roleplayId, sceneId, kind) {
+    if (kind === 'npc' && sceneModes.get(String(sceneId)) === 'dynamic') return [`adv-gm:${roleplayId}`];
+    return sceneRooms(roleplayId, sceneId);
+  }
+
   socket.on('adv:token:drag', ({ roleplayId, sceneId, characterId, kind, x, y }) => {
     if (!canMoveToken(roleplayId, characterId, kind)) return;
     const target = targetSceneId(roleplayId, sceneId);
     if (!target) return;
-    socket.to(sceneRooms(roleplayId, target)).emit('adv:token:position', { sceneId: target, characterId, kind, x, y, final: false });
+    socket.to(tokenRooms(roleplayId, target, kind)).emit('adv:token:position', { sceneId: target, characterId, kind, x, y, final: false });
   });
 
   // Rayon (en cases de la grille FIXE du brouillard, voir FOG_GRID_COLUMNS côté client) découvert
@@ -1553,11 +1647,21 @@ io.on('connection', (socket) => {
     if (!canMoveToken(roleplayId, characterId, kind)) return;
     const target = targetSceneId(roleplayId, sceneId);
     if (!target) return;
+    const scene = await adv.getScene(roleplayId, target);
+    if (!scene) return;
+    const dynamic = adv.isDynamic(scene);
+    sceneModes.set(String(target), dynamic ? 'dynamic' : 'fog');
+    // Lumière dynamique : un joueur ne fait pas traverser un mur à son jeton, il s'arrête contre.
+    if (dynamic && advRole !== 'gm') ({ x, y } = adv.limitPlayerMove(scene, characterId, x, y));
     const positions = await adv.setTokenPosition(roleplayId, target, characterId, x, y, kind);
     if (!positions) return;
     const saved = positions.find(p => p.characterId === characterId);
-    io.to(sceneRooms(roleplayId, target)).emit('adv:token:position', { sceneId: target, characterId, kind, x: saved?.x ?? x, y: saved?.y ?? y, final: true });
+    io.to(tokenRooms(roleplayId, target, kind)).emit('adv:token:position', { sceneId: target, characterId, kind, x: saved?.x ?? x, y: saved?.y ?? y, final: true });
 
+    if (dynamic) {
+      if (kind !== 'sprite') await refreshPlayerVision(roleplayId, target);
+      return;
+    }
     if (kind === 'character' && Number.isInteger(col) && Number.isInteger(row)) {
       const fog = await adv.autoRevealFog(roleplayId, target, col, row, FOG_REVEAL_RADIUS);
       if (fog) emitFog(roleplayId, target, fog);
@@ -1587,7 +1691,12 @@ io.on('connection', (socket) => {
     const positions = await adv.setTokenRotation(roleplayId, target, characterId, rotation);
     if (!positions) return;
     const safeRotation = ((Number(rotation) || 0) % 360 + 360) % 360;
-    io.to(sceneRooms(roleplayId, target)).emit('adv:token:rotated', { sceneId: target, characterId, kind, rotation: safeRotation });
+    let rooms = sceneRooms(roleplayId, target);
+    if (kind === 'npc' && sceneModes.get(String(target)) === 'dynamic') {
+      const scene = await adv.getScene(roleplayId, target);
+      if (scene && !adv.isNpcVisibleToPlayers(scene, characterId)) rooms = [`adv-gm:${roleplayId}`];
+    }
+    io.to(rooms).emit('adv:token:rotated', { sceneId: target, characterId, kind, rotation: safeRotation });
   });
 
   // Retrait du token de la carte (touche Suppr côté client)
@@ -1598,6 +1707,7 @@ io.on('connection', (socket) => {
     const positions = await adv.removeTokenPosition(roleplayId, target, characterId);
     if (!positions) return;
     io.to(sceneRooms(roleplayId, target)).emit('adv:token:removed', { sceneId: target, characterId, kind });
+    if (kind === 'character' && sceneModes.get(String(target)) === 'dynamic') await refreshPlayerVision(roleplayId, target);
   });
 
   // Ping visuel (clic droit sur la carte ou un token) — purement transitoire, non persisté. Un ping

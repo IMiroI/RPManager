@@ -61,6 +61,7 @@
         <div class="coulisses__separateur" role="presentation"></div>
         <button type="button" class="coulisses__outil" id="rail-musique" data-drawer="musique" aria-expanded="false" aria-controls="drawer-musique" onclick="basculerTiroir('musique')" data-exige="etat"><svg class="icone icone--rail" aria-hidden="true"><use href="/icones.svg#i-musique"/></svg>Musique<span class="coulisses__signal" id="signal-musique" hidden></span><span class="lecteur-seul" id="signal-musique-texte" hidden>, une musique joue</span></button>
         <button type="button" class="coulisses__outil" id="rail-brouillard" data-drawer="brouillard" aria-expanded="false" aria-controls="drawer-brouillard" onclick="basculerTiroir('brouillard')" data-exige="etat"><svg class="icone icone--rail" aria-hidden="true"><use href="/icones.svg#i-brouillard"/></svg>Brouillard<span class="coulisses__signal" id="signal-brouillard" hidden></span><span class="lecteur-seul" id="signal-brouillard-texte" hidden></span></button>
+        <button type="button" class="coulisses__outil" id="rail-murs" data-drawer="murs" aria-expanded="false" aria-controls="drawer-murs" onclick="basculerTiroir('murs')" data-exige="etat"><svg class="icone icone--rail" aria-hidden="true"><use href="/icones.svg#i-murs"/></svg>Murs<span class="coulisses__signal" id="signal-murs" hidden></span><span class="lecteur-seul" id="signal-murs-texte" hidden></span></button>
       </section>
 
       <!-- G3 : tiroirs (un seul ouvert à la fois). Ils passent PAR-DESSUS la carte (Q1 révisé) :
@@ -195,6 +196,44 @@
         </div>
       </aside>
 
+      <!-- Lumière dynamique : murs, portes, fenêtres ; les joueurs voient ce que voient leurs jetons. -->
+      <aside class="tiroir" id="drawer-murs" aria-labelledby="titre-tiroir-murs" hidden>
+        <div class="tiroir__tete">
+          <div><h2 class="tiroir__titre" id="titre-tiroir-murs" tabindex="-1">Murs et lumière</h2><div class="tiroir__contexte" id="contexte-murs">Sur la scène affichée</div></div>
+          <button type="button" class="bouton bouton--discret bouton--icone tiroir__fermer" aria-label="Fermer le tiroir Murs" onclick="fermerTiroir(true)"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-fermer"/></svg></button>
+        </div>
+        <div class="tiroir__corps">
+          <p class="tiroir__fermee" id="expl-murs" hidden><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-info"/></svg><span id="expl-murs-texte"></span></p>
+          <button type="button" class="interrupteur" role="switch" id="lumiere-dynamique-switch" aria-checked="false" data-exige="carte" data-explication="expl-murs"
+                  onclick="changerModeLumiere(this.getAttribute('aria-checked') !== 'true')"><span class="interrupteur__piste" aria-hidden="true"></span>Lumière dynamique sur cette scène</button>
+          <p class="texte-aide tiroir-section">Les joueurs voient ce que voient les jetons de leurs personnages, jusqu'aux murs. Les PNJ que personne ne voit ne leur sont pas envoyés, et leurs jetons s'arrêtent contre les murs. Vous voyez toujours toute la carte.</p>
+          <div class="tiroir-section">
+            <h3 class="tiroir-section__titre">Tracer</h3>
+            <div class="bascules bascules--pile">
+              <button type="button" class="bouton" id="outil-mur" aria-pressed="false" data-exige="carte" data-explication="expl-murs" onclick="choisirOutilMurs('wall')"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-murs"/></svg>Mur</button>
+              <button type="button" class="bouton" id="outil-porte" aria-pressed="false" data-exige="carte" data-explication="expl-murs" onclick="choisirOutilMurs('door')"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-porte"/></svg>Porte</button>
+              <button type="button" class="bouton" id="outil-fenetre" aria-pressed="false" data-exige="carte" data-explication="expl-murs" onclick="choisirOutilMurs('window')"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-visible"/></svg>Fenêtre</button>
+            </div>
+            <p class="texte-aide" id="aide-trace-murs">Choisissez un type, puis cliquez sur la carte pour poser les points : les segments s'enchaînent. Double-clic ou Échap pour finir. Les points s'aimantent aux coins de la grille et aux murs existants ; maintenez Alt pour un tracé libre.</p>
+            <p class="texte-aide">Une fenêtre laisse voir mais bloque le passage. Une porte bloque tout tant qu'elle est fermée.</p>
+            <div class="bascules">
+              <button type="button" class="bouton bouton--petit" data-exige="carte" data-explication="expl-murs" onclick="annulerDernierMur()"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-retirer"/></svg>Retirer le dernier segment</button>
+              <button type="button" class="bouton bouton--petit" data-exige="carte" data-explication="expl-murs" onclick="effacerTousLesMurs()"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-supprimer"/></svg>Effacer tous les murs</button>
+            </div>
+          </div>
+          <div class="tiroir-section" id="mur-selectionne"></div>
+          <div class="tiroir-section">
+            <h3 class="tiroir-section__titre">Ce que voient les joueurs</h3>
+            <button type="button" class="interrupteur" role="switch" id="voir-comme-joueurs-switch" aria-checked="false" data-exige="carte" data-explication="expl-murs"
+                    onclick="basculerVueJoueurs()"><span class="interrupteur__piste" aria-hidden="true"></span>Voir comme les joueurs</button>
+            <button type="button" class="interrupteur" role="switch" id="lumiere-explorer-switch" aria-checked="true" data-exige="carte" data-explication="expl-murs"
+                    onclick="changerExploration(this.getAttribute('aria-checked') !== 'true')"><span class="interrupteur__piste" aria-hidden="true"></span>Garder les zones explorées</button>
+            <p class="texte-aide">Les zones déjà vues restent visibles en grisé, sans les PNJ.</p>
+            <button type="button" class="bouton bouton--petit" data-exige="carte" data-explication="expl-murs" onclick="oublierExploration()"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-cache"/></svg>Oublier les zones explorées</button>
+          </div>
+        </div>
+      </aside>
+
       <!-- Carte + bande « À la table » -->
       <main class="scene" aria-label="Table">
         <!-- Onglets de scènes : le MJ prépare une scène pendant que les joueurs en voient une autre.
@@ -231,7 +270,10 @@
               <div class="plateau__media" id="gm-stage-media"></div>
               <div class="plateau__grille" id="gm-grid-overlay" hidden></div>
               <div class="plateau__couche" id="gm-fog-layer"></div>
+              <canvas class="plateau__couche plateau__couche--lumiere" id="gm-lumiere-layer" aria-hidden="true" hidden></canvas>
+              <svg class="plateau__couche plateau__couche--murs" id="gm-murs-layer" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg>
               <div class="plateau__couche" id="gm-token-layer"></div>
+              <div class="plateau__couche plateau__couche--portes" id="gm-portes-layer"></div>
               <div class="plateau__couche plateau__couche--pings" id="gm-ping-layer"></div>
             </div>
           </div>
@@ -540,6 +582,7 @@
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="/js/galerie-jetons.js"></script>
+  <script src="/js/visibilite.js"></script>
   <script src="/js/dice-formula.js"></script>
   <script src="/js/competences.js"></script>
   <script>
@@ -646,6 +689,32 @@
         renderRail();
       });
     });
+
+    // Lumière dynamique d'une scène (murs, portes, mode, exploration) : cache tenu à jour pour chaque scène.
+    socket.on('adv:lighting:state', ({ sceneId, mode, explorer, walls, explored, aspect }) => {
+      const scene = sceneParId(sceneId);
+      if (!scene) return;
+      scene.lighting = { mode, explorer };
+      scene.walls = walls || [];
+      scene.explored = explored || [];
+      if (aspect) scene.mapAspect = aspect;
+      if (murSelectionne && !scene.walls.some(w => w.id === murSelectionne)) murSelectionne = null;
+      if (sceneId !== currentSceneId) return;
+      preserverFocus(() => {
+        renderFogDrawer();
+        renderFogOverlay();
+        renderTokens(currentTokenPositions);
+        renderRail();
+      });
+    });
+    socket.on('adv:lighting:explored', ({ sceneId, explored }) => {
+      const scene = sceneParId(sceneId);
+      if (!scene) return;
+      scene.explored = explored || [];
+      if (sceneId === currentSceneId) renderLumiereMj();
+    });
+    socket.on('adv:gm:doorLocked', () => showToast('Porte verrouillée : déverrouillez-la dans le tiroir Murs pour l\'ouvrir.', 'info'));
+    socket.on('adv:gm:wallsRefused', ({ max }) => showToast(`Segment refusé : une scène compte au plus ${max} segments.`, 'error'));
 
     // Placement d'une scène qui n'est pas l'onglet affiché (ex. un joueur bouge son jeton sur la scène
     // en direct pendant que le MJ en prépare une autre) : mise à jour du cache seulement.
@@ -1007,6 +1076,7 @@
 
     // Jeton de PNJ ou de décor posé dans une case non révélée : les joueurs ne le voient pas.
     function isTokenHiddenByFog(p) {
+      if (estDynamique()) return jetonCacheParLaLumiere(p);
       const fog = fogActif();
       if (!fog || !fog.enabled) return false;
       if ((p.kind || 'character') === 'character') return false;
@@ -1052,8 +1122,15 @@
         fracY = (scrollEl.scrollTop + scrollEl.clientHeight / 2) / oldHeight;
       }
 
-      const newWidth = outer.clientWidth * zoomLevel;
-      const newHeight = outer.clientHeight * zoomLevel;
+      // Le plateau prend exactement le ratio de l'image : une position en % désigne alors le même
+      // point de la carte pour le MJ et pour chaque joueur, quelle que soit la forme des fenêtres.
+      let baseW = outer.clientWidth, baseH = outer.clientHeight;
+      const ratio = currentMediaId ? ratioCarte() : 0;
+      if (ratio && baseW && baseH) {
+        if (baseW / baseH > ratio) baseW = baseH * ratio; else baseH = baseW / ratio;
+      }
+      const newWidth = baseW * zoomLevel;
+      const newHeight = baseH * zoomLevel;
       content.style.width = `${newWidth}px`;
       content.style.height = `${newHeight}px`;
 
@@ -1088,7 +1165,7 @@
     let mapPanning = null;
 
     function onMapPanPointerDown(e) {
-      if (fogPaintMode) return; // le mode peinture du brouillard prend la main sur le pan
+      if (fogPaintMode || outilMurs) return; // la peinture du brouillard et le tracé des murs prennent la main sur le pan
       if (e.button !== 0 || e.target.closest('.jeton')) return; // laisse le glisser-déposer du token gérer ce cas
       e.preventDefault();
       const scrollEl = document.getElementById('gm-stage-scroll');
@@ -1117,6 +1194,290 @@
     gmStageScrollEl.addEventListener('pointerup', onMapPanPointerUp);
     gmStageScrollEl.addEventListener('pointercancel', onMapPanPointerUp);
     gmStageScrollEl.addEventListener('scroll', () => planifierJetonsCouverts(), { passive: true });
+
+    // ─── Lumière dynamique : murs, portes, vision des joueurs (voir js/visibilite.js) ────
+    // Le MJ trace des segments sur n'importe quelle scène (aussi en préparation). En lumière dynamique,
+    // les joueurs voient ce que voient les jetons de leurs personnages ; le MJ voit toute la carte, et
+    // peut afficher l'aperçu « Voir comme les joueurs ».
+    const NOMS_MURS = { wall: 'Mur', door: 'Porte', window: 'Fenêtre' };
+    let outilMurs = null;      // null | 'wall' | 'door' | 'window' : tracé en cours
+    let traceMurs = null;      // dernier point posé {x, y} (%) de la polyligne en cours
+    let survolMurs = null;     // position du pointeur pendant le tracé, pour l'aperçu du segment
+    let murSelectionne = null; // id du segment sélectionné (tiroir Murs ouvert)
+    let voirCommeJoueurs = false;
+    const AIMANT_PX = 12;
+
+    function estDynamique(scene = sceneActive()) { return scene?.lighting?.mode === 'dynamic'; }
+    function mursActifs() { return sceneActive()?.walls || []; }
+    function ratioCarte() {
+      const img = document.getElementById('gm-stage-image');
+      return img && img.naturalWidth && img.naturalHeight && !img.hidden ? img.naturalWidth / img.naturalHeight : 0;
+    }
+    function positionsPj() {
+      return (currentTokenPositions || []).filter(p => (p.kind || 'character') === 'character').map(p => ({ x: p.x, y: p.y }));
+    }
+
+    // Le serveur calcule les lignes de vue avec le ratio de l'image : le navigateur du MJ le lui donne.
+    function signalerRatioCarte() {
+      const scene = sceneActive();
+      const r = ratioCarte();
+      if (!scene || !r || !socket) return;
+      if (Math.abs((scene.mapAspect || 0) - r) < 0.0005) return;
+      scene.mapAspect = r;
+      socket.emit('adv:gm:scene:aspect', { roleplayId, sceneId: scene.id, aspect: r });
+    }
+
+    // Jeton que les joueurs ne voient pas : PNJ hors de vue des personnages, décor dans le noir.
+    function jetonCacheParLaLumiere(p) {
+      const kind = p.kind || 'character';
+      if (kind === 'character') return false;
+      const r = ratioCarte();
+      if (!r) return false;
+      const scene = sceneActive();
+      if (kind === 'sprite' && scene.lighting?.explorer !== false && Visibilite.dansCaseExploree(p.x, p.y, scene.explored, r)) return false;
+      return !Visibilite.vuParUnDes(positionsPj(), p, mursActifs(), r);
+    }
+
+    function renderLumiereMj() {
+      renderMurs();
+      const canvas = document.getElementById('gm-lumiere-layer');
+      if (!estDynamique() || !voirCommeJoueurs || !ratioCarte()) { canvas.hidden = true; return; }
+      const content = document.getElementById('gm-zoom-content');
+      const w = content.clientWidth, h = content.clientHeight;
+      if (!w || !h) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+      }
+      canvas.hidden = false;
+      const ctx = canvas.getContext('2d');
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const scene = sceneActive();
+      Visibilite.dessiner(ctx, w, h, {
+        walls: mursActifs(), explored: scene.explored || [], explorer: scene.lighting?.explorer !== false,
+        observateurs: positionsPj(), aspect: ratioCarte(),
+        couleur: getComputedStyle(document.documentElement).getPropertyValue('--etain-creux').trim() || '#161615',
+        opacite: 0.72, opaciteExploree: 0.45
+      });
+    }
+
+    // Segments (SVG) et poignées de portes (boutons). Visibles quand la scène est en lumière dynamique
+    // ou que le tiroir Murs est ouvert.
+    function renderMurs() {
+      const svg = document.getElementById('gm-murs-layer');
+      const portes = document.getElementById('gm-portes-layer');
+      const visibles = !!currentMediaId && (estDynamique() || tiroirOuvert === 'murs');
+      const stage = document.getElementById('gm-stage-container');
+      stage.classList.toggle('trace-murs', !!outilMurs);
+      stage.classList.toggle('selection-murs', visibles && tiroirOuvert === 'murs' && !outilMurs);
+      if (!visibles) { svg.innerHTML = ''; portes.innerHTML = ''; return; }
+      const murs = mursActifs();
+      let html = murs.map(w => {
+        const classes = `mur mur--${w.type}${w.open ? ' est-ouverte' : ''}${w.id === murSelectionne ? ' est-selectionne' : ''}`;
+        const ligne = `x1="${w.x1}" y1="${w.y1}" x2="${w.x2}" y2="${w.y2}"`;
+        return `<line class="mur__fond" ${ligne}/><line class="${classes}" ${ligne}/><line class="mur__cible" data-mur-id="${w.id}" ${ligne}/>`;
+      }).join('');
+      if (outilMurs && traceMurs && survolMurs) {
+        html += `<line class="mur mur--${outilMurs} mur--apercu" x1="${traceMurs.x}" y1="${traceMurs.y}" x2="${survolMurs.x}" y2="${survolMurs.y}"/>`;
+      }
+      if (outilMurs && traceMurs) {
+        html += `<circle class="mur__point" cx="${traceMurs.x}" cy="${traceMurs.y}" r="0.6"/>`;
+      }
+      svg.innerHTML = html;
+      let n = 0;
+      portes.innerHTML = murs.filter(w => w.type === 'door').map(w => {
+        n++;
+        const etat = w.locked ? 'fermée, verrouillée' : (w.open ? 'ouverte' : 'fermée');
+        const action = w.locked ? '' : (w.open ? ' : fermer' : ' : ouvrir');
+        return `<button type="button" class="porte${w.open ? ' est-ouverte' : ''}${w.locked ? ' est-verrouillee' : ''}" data-focus-id="porte-${w.id}"
+          style="left:${(w.x1 + w.x2) / 2}%;top:${(w.y1 + w.y2) / 2}%" aria-label="Porte ${n}, ${etat}${action}" title="Porte ${n}, ${etat}"
+          onclick="basculerPorte('${w.id}')">${ic(w.locked ? 'prive' : 'porte', 'icone--petite')}</button>`;
+      }).join('');
+    }
+
+    function renderMursDrawer() {
+      const scene = sceneActive();
+      document.getElementById('contexte-murs').textContent = scene ? `Scène : ${scene.name}${vueParLesJoueurs(scene.id) ? ' (vue par les joueurs)' : ' (en préparation)'}` : 'Aucune scène ouverte';
+      const raison = !gmState ? '' : (!currentSceneId ? 'Ouvrez d\'abord une scène : bouton « Nouvelle scène » au-dessus de la carte.' : '');
+      document.getElementById('expl-murs-texte').textContent = raison;
+      document.getElementById('expl-murs').hidden = !raison;
+      document.getElementById('lumiere-dynamique-switch').setAttribute('aria-checked', String(estDynamique()));
+      document.getElementById('lumiere-explorer-switch').setAttribute('aria-checked', String(scene?.lighting?.explorer !== false));
+      document.getElementById('voir-comme-joueurs-switch').setAttribute('aria-checked', String(voirCommeJoueurs));
+      for (const [type, id] of [['wall', 'outil-mur'], ['door', 'outil-porte'], ['window', 'outil-fenetre']]) {
+        document.getElementById(id).setAttribute('aria-pressed', String(outilMurs === type));
+      }
+      if (!currentMediaId && outilMurs) choisirOutilMurs(null); // plus de carte : le tracé s'arrête
+      renderMurSelectionne();
+    }
+
+    function renderMurSelectionne() {
+      const el = document.getElementById('mur-selectionne');
+      const murs = mursActifs();
+      const w = murs.find(m => m.id === murSelectionne);
+      if (!w) {
+        el.innerHTML = `<p class="texte-aide">${murs.length ? `${murs.length} segment${murs.length > 1 ? 's' : ''} sur cette scène. Cliquez sur un segment de la carte pour le modifier.` : 'Aucun mur sur cette scène.'}</p>`;
+        return;
+      }
+      const types = Object.entries(NOMS_MURS).map(([type, nom]) => `<button type="button" class="bouton bouton--petit" aria-pressed="${w.type === type}" data-focus-id="mur-type-${type}" onclick="modifierMur('${w.id}', { type: '${type}' })">${nom}</button>`).join('');
+      const porte = w.type === 'door' ? `
+        <button type="button" class="interrupteur" role="switch" aria-checked="${!!w.open}" data-focus-id="mur-ouverte"${w.locked ? ' aria-disabled="true" aria-describedby="mur-verrou-aide"' : ''} onclick="${w.locked ? '' : `modifierMur('${w.id}', { open: ${!w.open} })`}"><span class="interrupteur__piste" aria-hidden="true"></span>Porte ouverte</button>
+        <button type="button" class="interrupteur" role="switch" aria-checked="${!!w.locked}" data-focus-id="mur-verrou" onclick="modifierMur('${w.id}', { locked: ${!w.locked} })"><span class="interrupteur__piste" aria-hidden="true"></span>Verrouillée</button>
+        ${w.locked ? '<p class="texte-aide" id="mur-verrou-aide">Verrouillée : elle ne s\'ouvre pas d\'un clic sur la carte.</p>' : ''}` : '';
+      el.innerHTML = `
+        <h3 class="tiroir-section__titre">${NOMS_MURS[w.type]} sélectionné${w.type === 'wall' ? '' : 'e'}</h3>
+        <div class="bascules" role="group" aria-label="Type du segment">${types}</div>
+        ${porte}
+        <div class="bascules">
+          <button type="button" class="bouton bouton--petit" data-focus-id="mur-supprimer" onclick="supprimerMurSelectionne()">${ic('supprimer', 'icone--petite')}Supprimer</button>
+          <button type="button" class="bouton bouton--discret bouton--petit" data-focus-id="mur-deselectionner" onclick="selectionnerMur(null)">Désélectionner</button>
+        </div>`;
+    }
+
+    function rafraichirMurs() {
+      preserverFocus(() => { renderMursDrawer(); renderLumiereMj(); renderEtiquettesCarte(); renderRail(); });
+    }
+
+    function changerModeLumiere(dynamique) {
+      if (!currentSceneId) return;
+      signalerRatioCarte();
+      socket.emit('adv:gm:lighting:set', { roleplayId, sceneId: currentSceneId, mode: dynamique ? 'dynamic' : 'fog' });
+    }
+    function changerExploration(garder) {
+      if (!currentSceneId) return;
+      socket.emit('adv:gm:lighting:set', { roleplayId, sceneId: currentSceneId, explorer: !!garder });
+    }
+    function oublierExploration() {
+      if (!currentSceneId) return;
+      socket.emit('adv:gm:explored:reset', { roleplayId, sceneId: currentSceneId });
+      annoncerCarte('Zones explorées oubliées.');
+    }
+    function basculerVueJoueurs() {
+      voirCommeJoueurs = !voirCommeJoueurs;
+      rafraichirMurs();
+    }
+
+    function choisirOutilMurs(type) {
+      outilMurs = (type && outilMurs !== type) ? type : null;
+      traceMurs = null;
+      survolMurs = null;
+      if (outilMurs) { murSelectionne = null; if (fogPaintMode) toggleFogPaint(fogPaintMode); }
+      rafraichirMurs();
+      annoncerCarte(outilMurs ? `Tracé : ${NOMS_MURS[outilMurs].toLowerCase()}. Cliquez sur la carte pour poser les points, Échap pour finir.` : 'Tracé arrêté.');
+    }
+
+    function terminerTrace() {
+      if (!traceMurs) return false;
+      traceMurs = null;
+      survolMurs = null;
+      renderMurs();
+      return true;
+    }
+
+    // Aimante un point (en %) à une extrémité de mur proche, sinon au coin de grille le plus proche.
+    function aimanter(pt, libre) {
+      if (libre) return pt;
+      const rect = document.getElementById('gm-zoom-content').getBoundingClientRect();
+      if (!rect.width || !rect.height) return pt;
+      const px = (pt.x / 100) * rect.width, py = (pt.y / 100) * rect.height;
+      let meilleur = null, dMin = AIMANT_PX;
+      const candidats = mursActifs().flatMap(w => [{ x: w.x1, y: w.y1 }, { x: w.x2, y: w.y2 }]);
+      if (traceMurs) candidats.push(traceMurs);
+      for (const c of candidats) {
+        const d = Math.hypot((c.x / 100) * rect.width - px, (c.y / 100) * rect.height - py);
+        if (d < dMin) { dMin = d; meilleur = c; }
+      }
+      if (meilleur) return { x: meilleur.x, y: meilleur.y };
+      const gx = Math.round(px / cellPx) * cellPx, gy = Math.round(py / cellPx) * cellPx;
+      return { x: Math.min(100, Math.max(0, (gx / rect.width) * 100)), y: Math.min(100, Math.max(0, (gy / rect.height) * 100)) };
+    }
+
+    function onMursPointerDown(e) {
+      if (!outilMurs || e.button !== 0 || !currentSceneId) return;
+      e.preventDefault();
+      gmStageScrollEl.focus({ preventScroll: true });
+      const pt = aimanter(computePercentFromEvent(e), e.altKey);
+      if (traceMurs && (Math.abs(traceMurs.x - pt.x) > 0.01 || Math.abs(traceMurs.y - pt.y) > 0.01)) {
+        socket.emit('adv:gm:walls:add', { roleplayId, sceneId: currentSceneId, segments: [{ x1: traceMurs.x, y1: traceMurs.y, x2: pt.x, y2: pt.y, type: outilMurs }] });
+      }
+      traceMurs = pt;
+      survolMurs = pt;
+      renderMurs();
+    }
+    let survolPrevu = false;
+    function onMursPointerMove(e) {
+      if (!outilMurs || !traceMurs) return;
+      survolMurs = aimanter(computePercentFromEvent(e), e.altKey);
+      if (survolPrevu) return;
+      survolPrevu = true;
+      requestAnimationFrame(() => { survolPrevu = false; renderMurs(); });
+    }
+    gmStageScrollEl.addEventListener('pointerdown', onMursPointerDown);
+    gmStageScrollEl.addEventListener('pointermove', onMursPointerMove);
+    gmStageScrollEl.addEventListener('dblclick', (e) => { if (outilMurs) { e.preventDefault(); terminerTrace(); } });
+    // Échap : finit la polyligne en cours, puis (second appui) arrête l'outil.
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !outilMurs) return;
+      if (document.querySelector('.modal-overlay.open')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!terminerTrace()) choisirOutilMurs(null);
+      else annoncerCarte('Tracé terminé. Échap à nouveau pour arrêter l\'outil.');
+    }, true);
+
+    // Sélection d'un segment : clic sur la carte quand le tiroir Murs est ouvert et qu'aucun outil n'est actif.
+    document.getElementById('gm-murs-layer').addEventListener('pointerdown', (e) => {
+      const cible = e.target.closest('[data-mur-id]');
+      if (!cible || outilMurs || e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      selectionnerMur(cible.dataset.murId);
+    });
+
+    function selectionnerMur(id) {
+      murSelectionne = id;
+      rafraichirMurs();
+      if (id) {
+        const w = mursActifs().find(m => m.id === id);
+        if (w) annoncerCarte(`${NOMS_MURS[w.type]} sélectionné${w.type === 'wall' ? '' : 'e'}. Ses réglages sont dans le tiroir Murs.`);
+      }
+    }
+    function modifierMur(id, changes) {
+      if (!currentSceneId) return;
+      socket.emit('adv:gm:walls:update', { roleplayId, sceneId: currentSceneId, wallId: id, changes });
+    }
+    function basculerPorte(id) {
+      const w = mursActifs().find(m => m.id === id);
+      if (!w) return;
+      if (w.locked) { showToast('Porte verrouillée : déverrouillez-la dans le tiroir Murs pour l\'ouvrir.', 'info'); return; }
+      modifierMur(id, { open: !w.open });
+      annoncerCarte(w.open ? 'Porte fermée.' : 'Porte ouverte.');
+    }
+    function supprimerMurSelectionne() {
+      if (!murSelectionne || !currentSceneId) return;
+      socket.emit('adv:gm:walls:delete', { roleplayId, sceneId: currentSceneId, wallIds: [murSelectionne] });
+      murSelectionne = null;
+      annoncerCarte('Segment supprimé.');
+      document.getElementById('titre-tiroir-murs').focus({ preventScroll: true });
+    }
+    function annulerDernierMur() {
+      const murs = mursActifs();
+      if (!murs.length || !currentSceneId) return;
+      socket.emit('adv:gm:walls:delete', { roleplayId, sceneId: currentSceneId, wallIds: [murs[murs.length - 1].id] });
+      annoncerCarte('Dernier segment retiré.');
+    }
+    function effacerTousLesMurs() {
+      const murs = mursActifs();
+      if (!murs.length || !currentSceneId) return;
+      const sceneId = currentSceneId;
+      demanderConfirmation({
+        titre: 'Effacer tous les murs ?',
+        texte: `Les ${murs.length} segments de cette scène (murs, portes et fenêtres) seront supprimés.`,
+        action: 'Effacer', danger: true,
+        surConfirmation: () => socket.emit('adv:gm:walls:delete', { roleplayId, sceneId, wallIds: ['*'] })
+      });
+    }
 
     // ─── Brouillard de guerre : peinture à la souris (glisser pour révéler/masquer des cases) ────
     let fogPaintMode = null; // null | 'reveal' | 'hide'
@@ -1249,7 +1610,7 @@
         if (previousMediaId !== currentMediaId || !document.getElementById('gm-stage-image')) {
           imageEnErreur = false;
           const nom = nomImage(currentMediaId);
-          media.innerHTML = `<img id="gm-stage-image" alt="${esc(nom ? 'Carte : ' + nom : 'Carte de la scène')}" src="/api/adventures/${roleplayId}/media/${currentMediaId}/file" onload="recomputeGrid(); renderTokens(currentTokenPositions)" onerror="this.hidden = true; imageEnErreur = true; renderSceneEtat()">`;
+          media.innerHTML = `<img id="gm-stage-image" alt="${esc(nom ? 'Carte : ' + nom : 'Carte de la scène')}" src="/api/adventures/${roleplayId}/media/${currentMediaId}/file" onload="applyZoom(); signalerRatioCarte(); renderTokens(currentTokenPositions)" onerror="this.hidden = true; imageEnErreur = true; renderSceneEtat()">`;
         }
       } else {
         currentMediaId = null;
@@ -1315,6 +1676,10 @@
           const voient = enDirect && gmState.mapVisible ? `les joueurs voient « ${esc(enDirect.name)} »` : 'les joueurs ne voient aucune scène';
           html += `<span class="etiquette-carte">${ic('cache')}En préparation : ${voient}</span>`;
         }
+      }
+      if (outilMurs) {
+        html += `<span class="etiquette-carte">${ic(outilMurs === 'door' ? 'porte' : 'murs')}Tracé : ${NOMS_MURS[outilMurs].toLowerCase()}
+          <button type="button" class="bouton bouton--petit" data-focus-id="trace-arreter" onclick="choisirOutilMurs(null)">Arrêter</button></span>`;
       }
       if (fogPaintMode) {
         html += `<span class="etiquette-carte">${ic('peindre')}Peinture : ${fogPaintMode === 'reveal' ? 'révéler' : 'masquer'}
@@ -1612,6 +1977,7 @@
         `;
       }).join('');
       attachTokenDragHandlers();
+      renderLumiereMj();
       renderTokenBadges();
       if (focusId) document.querySelector(`#gm-token-layer .jeton[data-character-id="${focusId}"]`)?.focus({ preventScroll: true });
       majJetonsCouverts();
@@ -1908,6 +2274,7 @@
       if (window.innerWidth < LARGEUR_DEUX_PANNEAUX) fermerFiches(false);
       document.getElementById(`titre-tiroir-${nom}`).focus({ preventScroll: true });
       majJetonsCouverts();
+      renderLumiereMj(); // les murs s'affichent tant que le tiroir Murs est ouvert
     }
 
     function fermerTiroir(rendreFocus) {
@@ -1920,6 +2287,11 @@
       delete document.querySelector('.seance').dataset.tiroir;
       if (rendreFocus) bouton.focus();
       majJetonsCouverts();
+      if (nom === 'murs') {
+        murSelectionne = null;
+        if (outilMurs) choisirOutilMurs(null); // le tracé s'arrête avec le tiroir
+        else rafraichirMurs();
+      }
     }
 
     function renderRail() {
@@ -1932,6 +2304,11 @@
       const texte = document.getElementById('signal-brouillard-texte');
       texte.hidden = !actif;
       texte.textContent = fogPaintMode ? ', peinture en cours' : ', actif';
+      const murs = estDynamique() || !!outilMurs;
+      document.getElementById('signal-murs').hidden = !murs;
+      const texteMurs = document.getElementById('signal-murs-texte');
+      texteMurs.hidden = !murs;
+      texteMurs.textContent = outilMurs ? ', tracé en cours' : ', lumière dynamique active';
     }
 
     // ─── Tiroir Chapitre : cliquer CONSULTE ; « Montrer aux joueurs » PUBLIE (autorisé n° 3) ────
@@ -2655,11 +3032,13 @@
     }
 
     function renderFogDrawer() {
+      renderMursDrawer();
       const sw = document.getElementById('fog-enabled-checkbox');
       sw.setAttribute('aria-checked', String(!!fogActif()?.enabled));
       const scene = sceneActive();
       document.getElementById('contexte-brouillard').textContent = scene ? `Scène : ${scene.name}${vueParLesJoueurs(scene.id) ? ' (vue par les joueurs)' : ' (en préparation)'}` : 'Aucune scène ouverte';
-      const raison = !gmState ? '' : (!currentSceneId ? 'Ouvrez d\'abord une scène : bouton « Nouvelle scène » au-dessus de la carte.' : '');
+      const raison = !gmState ? '' : (!currentSceneId ? 'Ouvrez d\'abord une scène : bouton « Nouvelle scène » au-dessus de la carte.'
+        : (estDynamique() ? 'Cette scène est en lumière dynamique (tiroir Murs) : le brouillard peint ne s\'y applique pas.' : ''));
       document.getElementById('expl-brouillard-texte').textContent = raison;
       document.getElementById('expl-brouillard').hidden = !raison;
       if (!currentMediaId && fogPaintMode) toggleFogPaint(fogPaintMode); // plus de carte : la peinture s'arrête

@@ -12,6 +12,7 @@ const MusicTrack = require('./models/MusicTrack');
 const MusicLibrary = require('./musicLibrary');
 const { UPLOAD_ROOT } = require('./uploadStorage');
 const DiceFormula = require('./public/js/dice-formula');
+const Visibilite = require('./public/js/visibilite');
 
 function newId() {
   return randomBytes(6).toString('hex');
@@ -815,7 +816,21 @@ async function deleteScene(roleplayId, ownerId, sceneId) {
 // Les fonctions de placement ci-dessous n'ont pas de contrôle de propriétaire : l'autorisation
 // (MJ, ou joueur sur son propre personnage et sur la scène en direct uniquement) est faite par
 // server.js avant l'appel.
-async function setTokenPosition(roleplayId, sceneId, characterId, x, y, kind, spriteMediaId) {
+// Deux déplacements simultanés sur la même scène (deux joueurs, ou un joueur et le MJ) : le second
+// save() échoue sur un conflit de version. On relit la scène et on réessaie, sans faire tomber le serveur.
+async function retryOnVersionError(fn) {
+  for (let essai = 0; ; essai++) {
+    try { return await fn(); } catch (err) {
+      if (err?.name !== 'VersionError' || essai >= 3) { console.error('[scène] écriture abandonnée :', err.message); return null; }
+    }
+  }
+}
+
+function setTokenPosition(...args) { return retryOnVersionError(() => setTokenPositionOnce(...args)); }
+function setTokenRotation(...args) { return retryOnVersionError(() => setTokenRotationOnce(...args)); }
+function removeTokenPosition(...args) { return retryOnVersionError(() => removeTokenPositionOnce(...args)); }
+
+async function setTokenPositionOnce(roleplayId, sceneId, characterId, x, y, kind, spriteMediaId) {
   const scene = await getScene(roleplayId, sceneId);
   if (!scene) return null;
   const safeX = Math.min(100, Math.max(0, Number(x) || 0));
@@ -835,7 +850,7 @@ async function setTokenPosition(roleplayId, sceneId, characterId, x, y, kind, sp
   return scene.tokenPositions;
 }
 
-async function setTokenRotation(roleplayId, sceneId, characterId, rotation) {
+async function setTokenRotationOnce(roleplayId, sceneId, characterId, rotation) {
   const scene = await getScene(roleplayId, sceneId);
   if (!scene) return null;
   const existing = scene.tokenPositions.find(p => p.characterId === characterId);
@@ -846,7 +861,7 @@ async function setTokenRotation(roleplayId, sceneId, characterId, rotation) {
   return scene.tokenPositions;
 }
 
-async function removeTokenPosition(roleplayId, sceneId, characterId) {
+async function removeTokenPositionOnce(roleplayId, sceneId, characterId) {
   const scene = await getScene(roleplayId, sceneId);
   if (!scene) return null;
   const before = scene.tokenPositions.length;
@@ -943,6 +958,154 @@ async function setGridSize(roleplayId, ownerId, sceneId, gridSize) {
   return scene.gridSize;
 }
 
+// ─── Lumière dynamique (voir public/js/visibilite.js et models/Scene.js) ───
+const MAX_WALLS = 1500;
+
+function isDynamic(scene) { return scene?.lighting?.mode === 'dynamic'; }
+
+// État de la lumière d'une scène, tel qu'envoyé au MJ et aux joueurs.
+function toLightingState(scene) {
+  return {
+    mode: isDynamic(scene) ? 'dynamic' : 'fog',
+    explorer: scene?.lighting?.explorer !== false,
+    walls: (scene?.walls || []).map(w => ({ id: w.id, x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2, type: w.type, open: !!w.open, locked: !!w.locked })),
+    explored: scene?.explored || [],
+    aspect: scene?.mapAspect || 0
+  };
+}
+
+function pcObservers(scene) {
+  return (scene?.tokenPositions || []).filter(p => (p.kind || 'character') === 'character').map(p => ({ x: p.x, y: p.y }));
+}
+
+// Jetons tels que les joueurs ont le droit de les recevoir. En lumière dynamique, un PNJ qu'aucun
+// jeton de personnage joueur ne voit n'est pas envoyé du tout : le joueur ne peut pas le retrouver
+// dans le code de la page. Les décors et les personnages joueurs restent toujours visibles.
+function playerTokenPositions(scene) {
+  const positions = (scene?.tokenPositions || []).map(p => (typeof p.toObject === 'function' ? p.toObject() : { ...p }));
+  if (!isDynamic(scene)) return positions;
+  const observers = pcObservers(scene);
+  const walls = scene.walls || [];
+  return positions.filter(p => p.kind !== 'npc' || Visibilite.vuParUnDes(observers, p, walls, scene.mapAspect));
+}
+
+// Le PNJ characterId est-il vu par le groupe sur cette scène ?
+function isNpcVisibleToPlayers(scene, characterId) {
+  if (!isDynamic(scene)) return true;
+  const p = (scene.tokenPositions || []).find(t => t.characterId === characterId);
+  return !!p && Visibilite.vuParUnDes(pcObservers(scene), p, scene.walls || [], scene.mapAspect);
+}
+
+// Déplacement d'un jeton par un joueur : arrêté contre le premier mur, fenêtre ou porte fermée.
+function limitPlayerMove(scene, characterId, x, y) {
+  const to = { x: Math.min(100, Math.max(0, Number(x) || 0)), y: Math.min(100, Math.max(0, Number(y) || 0)) };
+  if (!isDynamic(scene)) return { ...to, bloque: false };
+  const from = (scene.tokenPositions || []).find(p => p.characterId === characterId);
+  if (!from) return { ...to, bloque: false }; // premier placement : pas de trajet à vérifier
+  return Visibilite.limiterDeplacement({ x: from.x, y: from.y }, to, scene.walls || [], scene.mapAspect);
+}
+
+// Les écritures de la lumière passent par des mises à jour atomiques (et non doc.save()) : un joueur
+// qui bouge son jeton pendant que le MJ ouvre une porte écrit la même scène au même moment, et
+// save() échouerait alors sur un conflit de version.
+function sceneFilter(roleplayId, sceneId) { return { _id: sceneId, roleplay: roleplayId }; }
+async function updateScene(roleplayId, sceneId, filter, update) {
+  return Scene.findOneAndUpdate({ ...sceneFilter(roleplayId, sceneId), ...filter }, update, { new: true }).catch(() => null);
+}
+
+// Ajoute aux cases explorées celles que voient maintenant les personnages joueurs. Renvoie la liste
+// complète si elle a changé, sinon null.
+async function updateExplored(roleplayId, sceneId) {
+  const scene = await getScene(roleplayId, sceneId);
+  if (!scene || !isDynamic(scene) || scene.lighting.explorer === false) return null;
+  const nouvelles = Visibilite.nouvellesCasesVues(pcObservers(scene), scene.walls || [], scene.mapAspect, new Set(scene.explored || []));
+  if (!nouvelles.length) return null;
+  const updated = await updateScene(roleplayId, sceneId, {}, { $addToSet: { explored: { $each: nouvelles } } });
+  return updated ? updated.explored : null;
+}
+
+async function setLighting(roleplayId, ownerId, sceneId, { mode, explorer } = {}) {
+  if (!await getOwnedScene(roleplayId, ownerId, sceneId)) return null;
+  const set = {};
+  if (mode === 'fog' || mode === 'dynamic') set['lighting.mode'] = mode;
+  if (typeof explorer === 'boolean') set['lighting.explorer'] = explorer;
+  if (!Object.keys(set).length) return null;
+  return updateScene(roleplayId, sceneId, {}, { $set: set });
+}
+
+function cleanPercent(v) {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.round(Math.min(100, Math.max(0, n)) * 1000) / 1000 : null;
+}
+
+function sanitizeWall(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const x1 = cleanPercent(raw.x1), y1 = cleanPercent(raw.y1), x2 = cleanPercent(raw.x2), y2 = cleanPercent(raw.y2);
+  if ([x1, y1, x2, y2].some(v => v === null)) return null;
+  if (x1 === x2 && y1 === y2) return null;
+  const type = Visibilite.TYPES.includes(raw.type) ? raw.type : 'wall';
+  return { id: `w_${randomBytes(5).toString('hex')}`, x1, y1, x2, y2, type, open: false, locked: false };
+}
+
+// Ajoute des segments (une polyligne tracée en donne plusieurs). Renvoie la scène, ou null (scène
+// introuvable, rien de valable, ou plafond de MAX_WALLS segments atteint).
+async function addWalls(roleplayId, ownerId, sceneId, rawSegments) {
+  if (!Array.isArray(rawSegments) || !await getOwnedScene(roleplayId, ownerId, sceneId)) return null;
+  const segs = rawSegments.slice(0, 200).map(sanitizeWall).filter(Boolean);
+  if (!segs.length) return null;
+  // Plafond vérifié dans la même opération : walls.(MAX - n) ne doit pas exister.
+  return updateScene(roleplayId, sceneId, { [`walls.${MAX_WALLS - segs.length}`]: { $exists: false } }, { $push: { walls: { $each: segs } } });
+}
+
+// Change un segment : type, porte ouverte ou fermée, porte verrouillée. Ouvrir une porte
+// verrouillée est refusé (renvoie { locked: true }).
+async function updateWall(roleplayId, ownerId, sceneId, wallId, changes = {}) {
+  const scene = await getOwnedScene(roleplayId, ownerId, sceneId);
+  if (!scene || typeof wallId !== 'string') return null;
+  const wall = scene.walls.find(w => w.id === wallId);
+  if (!wall) return null;
+  let { type, open, locked } = wall;
+  if (Visibilite.TYPES.includes(changes.type)) {
+    type = changes.type;
+    if (type !== 'door') { open = false; locked = false; }
+  }
+  if (typeof changes.locked === 'boolean' && type === 'door') {
+    locked = changes.locked;
+    if (locked) open = false;
+  }
+  if (typeof changes.open === 'boolean' && type === 'door') {
+    if (locked && changes.open) return { scene, locked: true };
+    open = changes.open;
+  }
+  const updated = await updateScene(roleplayId, sceneId, { 'walls.id': wallId },
+    { $set: { 'walls.$.type': type, 'walls.$.open': !!open, 'walls.$.locked': !!locked } });
+  return updated ? { scene: updated } : null;
+}
+
+// Supprime des segments par id ; ['*'] les supprime tous.
+async function deleteWalls(roleplayId, ownerId, sceneId, wallIds) {
+  if (!await getOwnedScene(roleplayId, ownerId, sceneId)) return null;
+  const ids = Array.isArray(wallIds) ? wallIds.map(String).slice(0, MAX_WALLS) : [];
+  if (!ids.length) return null;
+  const update = ids.includes('*') ? { $set: { walls: [] } } : { $pull: { walls: { id: { $in: ids } } } };
+  return updateScene(roleplayId, sceneId, {}, update);
+}
+
+async function resetExplored(roleplayId, ownerId, sceneId) {
+  if (!await getOwnedScene(roleplayId, ownerId, sceneId)) return null;
+  return updateScene(roleplayId, sceneId, {}, { $set: { explored: [] } });
+}
+
+// Ratio de l'image signalé par le navigateur du MJ (chargé une fois l'image affichée).
+async function setSceneAspect(roleplayId, ownerId, sceneId, aspect) {
+  const scene = await getOwnedScene(roleplayId, ownerId, sceneId);
+  const a = Number(aspect);
+  if (!scene || !Number.isFinite(a) || a <= 0.05 || a >= 20) return null;
+  const rounded = Math.round(a * 10000) / 10000;
+  if (scene.mapAspect === rounded) return null;
+  return updateScene(roleplayId, sceneId, {}, { $set: { mapAspect: rounded } });
+}
+
 // Lecture d'un PNJ précis (pour le jet de compétence PNJ, réservé au MJ côté serveur)
 async function getNpcById(roleplayId, npcId) {
   const doc = await Roleplay.findById(roleplayId).select('npcs').catch(() => null);
@@ -1012,5 +1175,7 @@ module.exports = {
   listScenes, getScene, createScene, renameScene, setSceneArchived, deleteScene, toFogState,
   syncStatDefinitions, sanitizeTokenColor,
   setFogEnabled, setFogCells, resetFog, autoRevealFog,
-  setCharacterKo, setNpcKo
+  setCharacterKo, setNpcKo,
+  isDynamic, toLightingState, playerTokenPositions, isNpcVisibleToPlayers, limitPlayerMove, updateExplored,
+  setLighting, addWalls, updateWall, deleteWalls, resetExplored, setSceneAspect, MAX_WALLS
 };

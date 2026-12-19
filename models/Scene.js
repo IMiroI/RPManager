@@ -32,6 +32,28 @@ const fogSchema = new mongoose.Schema({
   revealedCells: { type: [String], default: [] } // "col,row"
 }, { _id: false });
 
+// Lumière dynamique (voir public/js/visibilite.js). Un segment de mur, en % de l'image de la carte.
+// type wall : bloque la vue et le passage ; door : comme un mur fermée, comme rien ouverte ;
+// window : laisse voir, bloque le passage. locked : la porte ne s'ouvre pas d'un clic sur la carte.
+const wallSchema = new mongoose.Schema({
+  id: { type: String, required: true },
+  x1: { type: Number, required: true },
+  y1: { type: Number, required: true },
+  x2: { type: Number, required: true },
+  y2: { type: Number, required: true },
+  type: { type: String, enum: ['wall', 'door', 'window'], default: 'wall' },
+  open: { type: Boolean, default: false },
+  locked: { type: Boolean, default: false }
+}, { _id: false });
+
+// mode fog : brouillard peint à la main (fogSchema) ; dynamic : les joueurs voient ce que voient
+// les jetons de leurs personnages, jusqu'aux murs. explorer : les zones déjà vues restent affichées
+// en grisé (scene.explored).
+const lightingSchema = new mongoose.Schema({
+  mode: { type: String, enum: ['fog', 'dynamic'], default: 'fog' },
+  explorer: { type: Boolean, default: true }
+}, { _id: false });
+
 const sceneSchema = new mongoose.Schema({
   roleplay: { type: mongoose.Schema.Types.ObjectId, ref: 'Roleplay', required: true, index: true },
   mapMediaId: { type: String, required: true },
@@ -43,7 +65,14 @@ const sceneSchema = new mongoose.Schema({
   // Position de l'onglet dans la barre (croissant)
   order: { type: Number, default: 0 },
   tokenPositions: { type: [tokenPositionSchema], default: [] },
-  fog: { type: fogSchema, default: () => ({}) }
+  fog: { type: fogSchema, default: () => ({}) },
+  lighting: { type: lightingSchema, default: () => ({}) },
+  walls: { type: [wallSchema], default: [] },
+  // Cases de la grille d'exploration (30 colonnes, comme le brouillard) déjà vues par le groupe : "col,row"
+  explored: { type: [String], default: [] },
+  // Ratio largeur / hauteur de l'image, signalé par le navigateur du MJ : le serveur en a besoin pour
+  // calculer les lignes de vue comme les navigateurs (0 = inconnu, compté comme une carte carrée).
+  mapAspect: { type: Number, default: 0 }
 }, { timestamps: { createdAt: 'createdAt', updatedAt: 'updatedAt' } });
 
 sceneSchema.index({ roleplay: 1, archived: 1, order: 1 });

@@ -1805,3 +1805,50 @@ body:has(> .page-seance:not([hidden])) { overflow: auto; }
 .competences__champ textarea { resize: vertical; min-height: calc(var(--hauteur-commande-petite) * 2); height: auto; }
 .competences__boutons { display: flex; gap: var(--espace-proche); }
 @media (max-width: 480px) { .competences__formulaire { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------------------------------------------------------------------
+   Lumière dynamique (public/js/visibilite.js)
+   Le plateau prend le ratio de l'image et se centre dans la zone de la carte.
+   --------------------------------------------------------------------- */
+.plateau__defilement { display: flex; }
+.plateau__contenu { flex: none; margin: auto; }
+/* Ombre des zones que les personnages ne voient pas (canvas, dessiné par visibilite.js) */
+.plateau__couche--lumiere { width: 100%; height: 100%; }
+/* Murs (MJ seulement) : un trait clair sur un fond sombre, lisible sur toute carte.
+   Le type se lit à la forme du trait, pas seulement à sa couleur. */
+.plateau__couche--murs { width: 100%; height: 100%; overflow: visible; }
+.plateau__couche--murs line { vector-effect: non-scaling-stroke; stroke-linecap: round; fill: none; }
+.plateau__couche--murs .mur__fond { stroke: var(--anneau-sombre); stroke-width: 6px; opacity: 0.75; }
+.plateau__couche--murs .mur { stroke: var(--texte); stroke-width: 3px; }
+.plateau__couche--murs .mur--door { stroke: var(--campagne); stroke-dasharray: 10 5; }
+.plateau__couche--murs .mur--door.est-ouverte { stroke-dasharray: 2 8; opacity: 0.7; }
+.plateau__couche--murs .mur--window { stroke: var(--texte-2); stroke-dasharray: 1 6; stroke-width: 4px; }
+.plateau__couche--murs .mur.est-selectionne { stroke: var(--reussite); stroke-width: 5px; }
+.plateau__couche--murs .mur--apercu { opacity: 0.6; }
+.plateau__couche--murs .mur__point { fill: var(--texte); stroke: var(--anneau-sombre); stroke-width: 0.25; vector-effect: non-scaling-stroke; }
+.plateau__couche--murs .mur__cible { stroke: transparent; stroke-width: 14px; }
+.selection-murs .plateau__couche--murs .mur__cible { pointer-events: stroke; cursor: pointer; }
+.trace-murs .plateau__defilement { cursor: crosshair; }
+.trace-murs .plateau__couche .jeton,
+.trace-murs .plateau__couche--portes .porte { pointer-events: none; }
+/* Poignée d'une porte, au milieu du segment : un clic l'ouvre ou la ferme (MJ). */
+.plateau__couche--portes { z-index: 11; }
+.plateau__couche--portes .porte {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  cursor: pointer;
+  color: var(--texte);
+  background: var(--etain-releve);
+  border: 1px solid var(--filet-fort);
+  border-radius: var(--rayon-rond);
+}
+.plateau__couche--portes .porte:hover { background: var(--etain-saillie); }
+.plateau__couche--portes .porte.est-ouverte { color: var(--encre-claire); background: var(--etain-poli); }
+.plateau__couche--portes .porte.est-verrouillee { border-style: dashed; }
+.plateau__couche--portes .porte:focus-visible { outline: var(--focus-epaisseur) solid var(--focus); outline-offset: var(--focus-ecart); }
