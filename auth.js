@@ -81,6 +81,7 @@ router.post('/vgames-provision', async (req, res) => {
   if (existing) {
     req.session.userId = existing._id.toString();
     req.session.username = existing.username;
+    req.session.vgamesId = profile.id;
     return res.json({ username: existing.username });
   }
 
@@ -89,6 +90,7 @@ router.post('/vgames-provision', async (req, res) => {
 
   req.session.userId = user._id.toString();
   req.session.username = user.username;
+  req.session.vgamesId = profile.id;
   res.status(201).json({ username: user.username });
 });
 
@@ -119,6 +121,7 @@ router.post('/link-legacy', async (req, res) => {
 
   req.session.userId = user._id.toString();
   req.session.username = user.username;
+  req.session.vgamesId = profile.id;
   res.json({ username: user.username });
 });
 

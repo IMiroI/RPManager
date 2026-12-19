@@ -108,15 +108,28 @@ io.engine.use(sessionMiddleware);
 // pour laisser à un utilisateur avec un ancien compte la chance de le lier
 // via "Lier mon compte VGAMES" plutôt que de se retrouver avec un compte miroir
 // tout neuf créé silencieusement à sa première visite (voir auth.js).
+//
+// La session suit aussi le compte VGAMES : se connecter à VGAMES avec un autre compte change le compte
+// RoleMaster au lieu de garder l'ancienne session (req.session.vgamesId retient le compte VGAMES
+// auquel la session correspond, pour ne pas relire la base à chaque requête).
 async function syncVgamesSession(req, res, next) {
-  if (req.session.userId) return next();
   const profile = readVgamesProfile(req);
   if (!profile) return next();
+  if (req.session.userId && req.session.vgamesId === profile.id) return next();
   try {
     const linked = await User.findOne({ vgamesId: profile.id });
     if (linked) {
       req.session.userId = linked._id.toString();
       req.session.username = linked.username;
+      req.session.vgamesId = profile.id;
+    } else if (req.session.userId) {
+      // Session ouverte pour un autre compte VGAMES : on la quitte (le nouveau compte n'est pas encore lié).
+      const current = await User.findById(req.session.userId).select('vgamesId');
+      if (current?.vgamesId && current.vgamesId !== profile.id) {
+        delete req.session.userId;
+        delete req.session.username;
+        delete req.session.vgamesId;
+      }
     }
   } catch (e) {
     console.error('Erreur syncVgamesSession:', e);
