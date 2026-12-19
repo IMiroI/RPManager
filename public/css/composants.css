@@ -1735,3 +1735,50 @@ body:has(> .page-seance:not([hidden])) { overflow: auto; }
   overflow: hidden;
   pointer-events: none;
 }
+
+/* ─── Galerie d'images d'un personnage (public/js/galerie-jetons.js) ─── */
+.galerie-jetons { display: grid; gap: var(--espace-proche); justify-items: start; }
+.galerie-jetons__tete { display: flex; align-items: baseline; gap: var(--espace-proche); }
+.galerie-jetons__liste {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: var(--espace-proche);
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.galerie-jetons__image { position: relative; display: grid; justify-items: center; gap: var(--espace-serre); min-width: 0; }
+.galerie-jetons__choix {
+  display: grid;
+  justify-items: center;
+  gap: var(--espace-serre);
+  width: 100%;
+  padding: var(--espace-proche) var(--espace-serre) var(--espace-serre);
+  border: 1px solid var(--filet);
+  border-radius: var(--rayon-commande);
+  background: transparent;
+  color: var(--texte-2);
+  font: inherit;
+  font-size: var(--taille-legende);
+  cursor: pointer;
+  transition: background var(--duree-reflexe), border-color var(--duree-reflexe);
+}
+.galerie-jetons__choix:hover { background: var(--voile-survol); }
+.galerie-jetons__choix:active { background: var(--voile-appui); }
+.galerie-jetons__choix:focus-visible { outline: var(--focus-epaisseur) solid var(--focus); outline-offset: var(--focus-ecart); }
+.galerie-jetons__image.est-active .galerie-jetons__choix { border-color: var(--etain-poli); color: var(--texte); }
+.galerie-jetons__vignette {
+  display: block;
+  width: 48px;
+  height: 48px;
+  overflow: hidden;
+  border-radius: var(--rayon-rond);
+  box-shadow: 0 0 0 2px var(--anneau-sombre), 0 0 0 3px var(--anneau-clair);
+}
+.galerie-jetons__image.est-active .galerie-jetons__vignette { box-shadow: 0 0 0 2px var(--anneau-sombre), 0 0 0 4px var(--etain-poli); }
+.galerie-jetons__vignette img { width: 100%; height: 100%; object-fit: cover; }
+.galerie-jetons__nom { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.galerie-jetons__etat { color: var(--texte); font-weight: var(--graisse-forte); }
+.galerie-jetons__actions { display: flex; gap: 2px; }
+.galerie-jetons__renommer { width: 100%; min-width: 0; }

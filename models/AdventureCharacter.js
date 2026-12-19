@@ -28,6 +28,12 @@ const skillSchema = new mongoose.Schema({
   diceSides: { type: Number, default: 6 }
 }, { _id: false });
 
+// Une image de la galerie du personnage (voir adventuresManager.js, « Galerie d'images »).
+const tokenImageSchema = new mongoose.Schema({
+  mediaId: { type: String, required: true },
+  name: { type: String, default: 'Image' }
+}, { _id: false });
+
 const privateMessageSchema = new mongoose.Schema({
   id: { type: String, required: true },
   text: { type: String, required: true },
@@ -40,7 +46,8 @@ const adventureCharacterSchema = new mongoose.Schema({
   player: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
   name: { type: String, required: true, trim: true },
   icon: { type: String, default: '' },
-  tokenMediaId: { type: String, default: null },
+  tokenMediaId: { type: String, default: null }, // image active, prise dans tokenImages
+  tokenImages: { type: [tokenImageSchema], default: [] },
   tokenColor: { type: String, default: '#c9a227' }, // couleur du contour du token sur la carte
   ko: { type: Boolean, default: false }, // KO/mort — affiche une croix rouge sur le token, géré par le MJ
   backstory: { type: String, default: '' },

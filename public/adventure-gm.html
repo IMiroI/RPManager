@@ -303,6 +303,11 @@
               <span class="texte-aide" id="char-edit-note-statut" role="status"></span>
             </div>
           </section>
+          <section class="fiche__section" aria-labelledby="char-edit-t-apparence">
+            <h3 class="fiche__titre" id="char-edit-t-apparence">Apparence</h3>
+            <p class="texte-aide">L'image active sert de jeton partout, en direct pour toute la table. Le joueur peut aussi la changer.</p>
+            <div id="char-edit-galerie"></div>
+          </section>
           <section class="fiche__section" aria-labelledby="char-edit-t-table">
             <h3 class="fiche__titre" id="char-edit-t-table">Sur la table</h3>
             <div class="fiche__actions" id="char-edit-table"></div>
@@ -334,6 +339,11 @@
           <section class="fiche__section" aria-labelledby="npc-detail-t-comp">
             <h3 class="fiche__titre" id="npc-detail-t-comp">Compétences</h3>
             <div id="npc-detail-skills-list"></div>
+          </section>
+          <section class="fiche__section" aria-labelledby="npc-detail-t-apparence">
+            <h3 class="fiche__titre" id="npc-detail-t-apparence">Apparence</h3>
+            <p class="texte-aide">L'image active sert de jeton partout, en direct pour toute la table.</p>
+            <div id="npc-detail-galerie"></div>
           </section>
           <section class="fiche__section" aria-labelledby="npc-detail-t-attr">
             <h3 class="fiche__titre" id="npc-detail-t-attr">Attribuer à un joueur</h3>
@@ -529,6 +539,7 @@
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/galerie-jetons.js"></script>
   <script>
     const roleplayId = window.location.pathname.split('/').pop();
     const socket = io();
@@ -595,6 +606,15 @@
       const entity = pool.find(x => x.id === characterId);
       if (entity) entity.ko = ko;
       preserverFocus(() => { renderTokens(currentTokenPositions); renderInitiativeList(); });
+    });
+
+    // Image active changée (galerie d'un PJ par son joueur, ou depuis une autre page du MJ)
+    socket.on('adv:entity:tokenImage', ({ characterId, kind, tokenMediaId }) => {
+      if (!gmState) return;
+      const pool = kind === 'npc' ? (gmState.npcs || []) : (gmState.characters || []);
+      const entity = pool.find(x => x.id === characterId);
+      if (entity) entity.tokenMediaId = tokenMediaId;
+      preserverFocus(() => { renderTokens(currentTokenPositions); renderInitiativeList(); rafraichirFicheOuverte(); });
     });
 
     socket.on('adv:initiative:state', (initiative) => {
@@ -2257,17 +2277,45 @@
       el.innerHTML = parts.join('') + (etat ? `<p class="texte-aide">${etat}</p>` : '');
     }
 
+    // ─── Galeries d'images des fiches (galerie-jetons.js) ────
+    // Le MJ gère les images de tous les personnages : PJ (comme leur joueur) et PNJ.
+    function majImageEntite(kind, entity) {
+      if (!gmState) return;
+      const pool = kind === 'npc' ? (gmState.npcs || []) : (gmState.characters || []);
+      const local = pool.find(x => x.id === entity.id);
+      if (local) { local.tokenMediaId = entity.tokenMediaId || null; local.tokenImages = entity.tokenImages || []; }
+      (gmState.initiative?.entries || []).forEach(e => { if (e.entityId === entity.id) e.tokenMediaId = entity.tokenMediaId || null; });
+      preserverFocus(() => { renderTokens(currentTokenPositions); renderInitiativeList(); rafraichirFicheOuverte(); });
+    }
+    const confirmerSuppressionImage = (texte) => new Promise((resolve) => demanderConfirmation({
+      titre: 'Supprimer cette image ?', texte, action: 'Supprimer', danger: true, surConfirmation: () => resolve(true)
+    }));
+    const galerieCharEdit = createTokenGallery(document.getElementById('char-edit-galerie'), {
+      roleplayId, kind: 'character',
+      getEntity: () => (gmState?.characters || []).find(x => x.id === editingCharacterId),
+      onUpdated: (c) => majImageEntite('character', c),
+      toast: (message, type) => showToast(message, type),
+      confirmer: confirmerSuppressionImage
+    });
+    const galerieNpc = createTokenGallery(document.getElementById('npc-detail-galerie'), {
+      roleplayId, kind: 'npc',
+      getEntity: () => (gmState?.npcs || []).find(x => x.id === viewingNpcId),
+      onUpdated: (n) => majImageEntite('npc', n),
+      toast: (message, type) => showToast(message, type),
+      confirmer: confirmerSuppressionImage
+    });
+
     function rafraichirFicheOuverte() {
       if (!gmState) return;
       // La fiche ouverte n'est peuplée qu'à l'ouverture (les champs ne sont jamais écrasés pendant la
       // saisie) — on rafraîchit seulement les documents, l'en-tête et les actions de table.
       if (editingCharacterId && ficheVisible('char-edit-modal')) {
         const c = (gmState.characters || []).find(x => x.id === editingCharacterId);
-        if (c) { renderInventoryDocs(c.inventoryDocuments || []); renderCharEnTete(c); renderFicheTable('char-edit-table', 'character', c); }
+        if (c) { renderInventoryDocs(c.inventoryDocuments || []); renderCharEnTete(c); renderFicheTable('char-edit-table', 'character', c); galerieCharEdit.render(); }
       }
       if (viewingNpcId && ficheVisible('npc-detail-modal')) {
         const n = (gmState.npcs || []).find(x => x.id === viewingNpcId);
-        if (n) { renderNpcEnTete(n); renderFicheTable('npc-detail-table', 'npc', n); }
+        if (n) { renderNpcEnTete(n); renderFicheTable('npc-detail-table', 'npc', n); galerieNpc.render(); }
         else closeNpcDetailModal(); // PNJ attribué à un joueur : il n'existe plus
       }
       majDisponibilite();
@@ -2305,6 +2353,7 @@
         ? members.map(m => `<option value="${m.id}">${esc(m.username)}</option>`).join('')
         : '<option value="">Aucun joueur n\'a encore rejoint cette aventure</option>';
       renderFicheTable('npc-detail-table', 'npc', n);
+      galerieNpc.render();
       const statut = document.getElementById('npc-detail-statut');
       statut.textContent = ''; statut.removeAttribute('data-etat');
       afficherFiche('npc-detail-modal');
@@ -2679,6 +2728,7 @@
       const statut = document.getElementById('char-edit-statut');
       statut.textContent = ''; statut.removeAttribute('data-etat');
       renderFicheTable('char-edit-table', 'character', c);
+      galerieCharEdit.render();
       afficherFiche('char-edit-modal');
     }
 

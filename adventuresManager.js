@@ -237,6 +237,7 @@ async function convertNpcToCharacter(roleplayId, ownerId, npcId, playerId) {
     name: npc.name,
     icon: npc.icon || '',
     tokenMediaId: npc.tokenMediaId || null,
+    tokenImages: tokenImagesOf(npc),
     tokenColor: sanitizeTokenColor(npc.tokenColor),
     ko: !!npc.ko,
     backstory: npc.backstory || '',
@@ -248,7 +249,7 @@ async function convertNpcToCharacter(roleplayId, ownerId, npcId, playerId) {
   doc.npcs.splice(npcIndex, 1);
   doc.markModified('npcs');
   await doc.save();
-  await Media.updateMany({ roleplay: roleplayId, kind: 'map' }, { $pull: { tokenPositions: { characterId: npcId } } });
+  await Scene.updateMany({ roleplay: roleplayId }, { $pull: { tokenPositions: { characterId: npcId } } });
 
   return { character: character.toJSON(), npcId, npcName: npc.name };
 }
@@ -489,62 +490,123 @@ async function appendPrivateMessage(roleplayId, characterId, text, from) {
   return doc.toJSON();
 }
 
-// ─── Token de personnage (image + position sur carte) ──────────
-async function createCharacterToken(roleplayId, playerId, characterId, file) {
-  const character = await AdventureCharacter.findOne({ _id: characterId, roleplay: roleplayId, player: playerId }).catch(() => null);
-  if (!character) return null;
+// ─── Galerie d'images d'un personnage (PJ ou PNJ) ──────────
+// Chaque personnage a plusieurs images nommées (ex : « Normal », « Blessé », « Loup-garou ») et une
+// seule active, `tokenMediaId`, qui sert partout : jeton sur toutes les scènes, initiative, fiche,
+// nouveaux messages du chat. Une image est identifiée par l'id de son média.
+// Droits : le joueur qui possède le PJ et le MJ de l'aventure gèrent la galerie d'un PJ ; seul le MJ
+// gère celle d'un PNJ.
+const MAX_TOKEN_IMAGES = 12;
+const TOKEN_IMAGE_NAME_MAX = 40;
 
-  if (character.tokenMediaId) {
-    const oldMedia = await Media.findOne({ _id: character.tokenMediaId, roleplay: roleplayId }).catch(() => null);
-    if (oldMedia) {
-      fs.unlink(path.join(UPLOAD_ROOT, roleplayId, oldMedia.filename), () => {});
-      await Media.deleteOne({ _id: oldMedia._id });
-    }
-  }
-
-  const media = await Media.create({
-    roleplay: roleplayId,
-    owner: playerId,
-    kind: 'token',
-    originalName: file.originalname,
-    filename: file.filename,
-    mimeType: file.mimetype,
-    size: file.size
-  });
-
-  character.tokenMediaId = media._id.toString();
-  await character.save();
-  return character.toJSON();
+function cleanImageName(name, fallback) {
+  const n = typeof name === 'string' ? name.trim().replace(/\s+/g, ' ').slice(0, TOKEN_IMAGE_NAME_MAX) : '';
+  return n || fallback;
 }
 
-async function createNpcToken(roleplayId, ownerId, npcId, file) {
-  const doc = await getOwnedAdventure(roleplayId, ownerId);
-  if (!doc) return null;
-  const npc = doc.npcs.find(n => n.id === npcId);
-  if (!npc) return null;
+// Nom par défaut : le nom du fichier sans extension.
+function imageNameFromFile(file) {
+  return cleanImageName(String(file.originalname || '').replace(/\.[^.]+$/, ''), 'Image');
+}
 
-  if (npc.tokenMediaId) {
-    const oldMedia = await Media.findOne({ _id: npc.tokenMediaId, roleplay: roleplayId }).catch(() => null);
-    if (oldMedia) {
-      fs.unlink(path.join(UPLOAD_ROOT, roleplayId, oldMedia.filename), () => {});
-      await Media.deleteOne({ _id: oldMedia._id });
-    }
+// Galerie d'un personnage. Un personnage d'avant les galeries n'a qu'un tokenMediaId : il devient
+// sa première image, pour que rien ne disparaisse.
+function tokenImagesOf(entity) {
+  const images = Array.isArray(entity.tokenImages) ? entity.tokenImages.filter(i => i && i.mediaId) : [];
+  if (!images.length && entity.tokenMediaId) return [{ mediaId: entity.tokenMediaId, name: 'Image' }];
+  return images.map(i => ({ mediaId: String(i.mediaId), name: cleanImageName(i.name, 'Image') }));
+}
+
+// Charge le personnage visé si `userId` a le droit de gérer sa galerie. Renvoie de quoi le lire et
+// l'enregistrer, quel que soit son type (document AdventureCharacter, ou entrée de Roleplay.npcs).
+async function loadImageOwner(roleplayId, userId, kind, entityId) {
+  if (kind === 'npc') {
+    const doc = await getOwnedAdventure(roleplayId, userId);
+    const npc = doc && doc.npcs.find(n => n.id === entityId);
+    if (!npc) return null;
+    return {
+      entity: npc,
+      save: async () => { doc.markModified('npcs'); await doc.save(); },
+      view: () => npc
+    };
   }
+  if (kind !== 'character') return null;
+  const character = await AdventureCharacter.findOne({ _id: entityId, roleplay: roleplayId }).catch(() => null);
+  if (!character) return null;
+  const isPlayer = character.player.toString() === String(userId);
+  const isGm = !isPlayer && !!(await getOwnedAdventure(roleplayId, userId));
+  if (!isPlayer && !isGm) return null;
+  return { entity: character, save: () => character.save(), view: () => character.toJSON() };
+}
+
+function removeMediaFile(roleplayId, media) {
+  fs.unlink(path.join(UPLOAD_ROOT, roleplayId, media.filename), () => {});
+  return Media.deleteOne({ _id: media._id });
+}
+
+// Ajoute une image (fichier déjà écrit par multer) et la rend active. Le fichier est supprimé si
+// l'ajout est refusé, pour ne pas laisser d'orphelin sur le disque.
+async function addTokenImage(roleplayId, userId, kind, entityId, file, name) {
+  const discard = () => fs.unlink(file.path || path.join(UPLOAD_ROOT, roleplayId, file.filename), () => {});
+  const owner = await loadImageOwner(roleplayId, userId, kind, entityId);
+  if (!owner) { discard(); return null; }
+  const images = tokenImagesOf(owner.entity);
+  if (images.length >= MAX_TOKEN_IMAGES) { discard(); return { error: 'limit', max: MAX_TOKEN_IMAGES }; }
 
   const media = await Media.create({
     roleplay: roleplayId,
-    owner: ownerId,
+    owner: userId,
     kind: 'token',
     originalName: file.originalname,
     filename: file.filename,
     mimeType: file.mimetype,
     size: file.size
   });
+  const mediaId = media._id.toString();
+  images.push({ mediaId, name: cleanImageName(name, imageNameFromFile(file)) });
+  owner.entity.tokenImages = images;
+  owner.entity.tokenMediaId = mediaId;
+  await owner.save();
+  return { entity: owner.view() };
+}
 
-  npc.tokenMediaId = media._id.toString();
-  doc.markModified('npcs');
-  await doc.save();
-  return npc;
+async function renameTokenImage(roleplayId, userId, kind, entityId, mediaId, name) {
+  const owner = await loadImageOwner(roleplayId, userId, kind, entityId);
+  if (!owner) return null;
+  const images = tokenImagesOf(owner.entity);
+  const image = images.find(i => i.mediaId === mediaId);
+  if (!image) return null;
+  image.name = cleanImageName(name, image.name);
+  owner.entity.tokenImages = images;
+  await owner.save();
+  return { entity: owner.view() };
+}
+
+async function activateTokenImage(roleplayId, userId, kind, entityId, mediaId) {
+  const owner = await loadImageOwner(roleplayId, userId, kind, entityId);
+  if (!owner) return null;
+  const images = tokenImagesOf(owner.entity);
+  if (!images.some(i => i.mediaId === mediaId)) return null;
+  owner.entity.tokenImages = images;
+  owner.entity.tokenMediaId = mediaId;
+  await owner.save();
+  return { entity: owner.view() };
+}
+
+// Supprime une image et son fichier. Si c'était l'image active, la première restante prend le relais
+// (ou l'initiale sur la couleur du jeton s'il n'en reste aucune).
+async function deleteTokenImage(roleplayId, userId, kind, entityId, mediaId) {
+  const owner = await loadImageOwner(roleplayId, userId, kind, entityId);
+  if (!owner) return null;
+  const images = tokenImagesOf(owner.entity);
+  const remaining = images.filter(i => i.mediaId !== mediaId);
+  if (remaining.length === images.length) return null;
+  owner.entity.tokenImages = remaining;
+  if (owner.entity.tokenMediaId === mediaId) owner.entity.tokenMediaId = remaining[0]?.mediaId || null;
+  await owner.save();
+  const media = await Media.findOne({ _id: mediaId, roleplay: roleplayId, kind: 'token' }).catch(() => null);
+  if (media) await removeMediaFile(roleplayId, media);
+  return { entity: owner.view() };
 }
 
 async function listPartyMembers(roleplayId) {
@@ -856,7 +918,8 @@ module.exports = {
   listCharacters, updateCharacterStatsById, updateCharacterInventoryById, updateCharacterSkillsById, appendJournalEntry, getCharacterById,
   findCharacterByPlayerUsername, addInventoryDocument, removeInventoryDocument,
   appendPrivateMessage,
-  createCharacterToken, createNpcToken, listPartyMembers, listNpcRoster, setTokenPosition,
+  addTokenImage, renameTokenImage, activateTokenImage, deleteTokenImage, tokenImagesOf, MAX_TOKEN_IMAGES,
+  listPartyMembers, listNpcRoster, setTokenPosition,
   setTokenRotation, removeTokenPosition, getNpcById, setGridSize,
   listScenes, getScene, createScene, renameScene, setSceneArchived, deleteScene, toFogState,
   syncStatDefinitions, sanitizeTokenColor,

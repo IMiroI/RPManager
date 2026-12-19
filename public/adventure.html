@@ -282,6 +282,7 @@
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/galerie-jetons.js"></script>
   <script src="/js/music-sync.js"></script>
   <script>
     // ─── État de la page ────
@@ -654,14 +655,13 @@
         </li>`).join('')}</ul>`;
     }
 
-    // Apparence du jeton : image (REST /token) et couleur (REST PUT tokenColor), pour son propre personnage
+    // Apparence du jeton : galerie d'images (galerie-jetons.js, montée par monterGaleries) et couleur
+    // (REST PUT tokenColor), pour son propre personnage. Le MJ peut aussi changer l'image en séance.
     function apparenceHtml(character, prefixe, ouvert) {
       return `<details class="apparence"${ouvert ? ' open' : ''}>
         <summary>Apparence du jeton</summary>
         <div class="apparence__corps">
-          <span class="fiche__portrait"${stylePeinture(character.tokenColor)} aria-hidden="true">${portraitHtml(character)}</span>
-          <button type="button" class="bouton bouton--petit" data-focus-id="${prefixe}-image" onclick="document.getElementById('${prefixe}-token-input').click()">${ic('televerser', 'icone--petite')}Changer l'image</button>
-          <input type="file" id="${prefixe}-token-input" accept="image/png,image/jpeg,image/webp" hidden onchange="uploadTokenForViewedCharacter(this.files[0]); this.value = ''">
+          <div class="apparence__galerie" data-galerie-personnage="${character.id}"></div>
           <label class="creation__couleur">Couleur
             <input type="color" class="champ champ--couleur" id="${prefixe}-token-color" data-focus-id="${prefixe}-couleur" value="${couleurValide(character.tokenColor) ? character.tokenColor : '#c9a227'}" onchange="updateViewedCharacterTokenColor(this.value)"></label>
         </div>
@@ -691,7 +691,36 @@
       document.getElementById('char-detail-title').textContent = character.name;
       poserPortrait(document.getElementById('char-detail-token-preview'), character);
       document.getElementById('char-detail-corps').innerHTML = corpsFicheHtml(character, false, 'detail');
+      monterGaleries(document.getElementById('char-detail-corps'));
       openModal('char-detail-modal');
+    }
+
+    // Monte la galerie d'images dans chaque fiche fraîchement dessinée (corpsFicheHtml).
+    // Changements de galerie faits depuis cette page : l'écho socket (qui peut précéder la réponse HTTP)
+    // ne doit pas s'annoncer comme un changement du MJ.
+    const changementsPropres = new Map(); // characterId → horodatage
+    function monterGaleries(racine) {
+      racine.querySelectorAll('[data-galerie-personnage]').forEach((hote) => {
+        const id = hote.dataset.galeriePersonnage;
+        createTokenGallery(hote, {
+          roleplayId: adventure.id,
+          kind: 'character',
+          getEntity: () => myCharacters.find(c => c.id === id),
+          onStart: (characterId) => changementsPropres.set(characterId, Date.now()),
+          onUpdated: (character) => majPersonnage(character),
+          toast: (message, type) => showToast(message, type)
+        }).render();
+      });
+    }
+
+    // Personnage à jour (galerie d'images, ou changement venu du MJ) : copie locale, membres du groupe
+    // pour la carte et l'initiative, puis les vues.
+    function majPersonnage(character) {
+      const idx = myCharacters.findIndex(c => c.id === character.id);
+      if (idx >= 0) myCharacters[idx] = character; else myCharacters.push(character);
+      const membre = partyMembers.find(m => m.id === character.id);
+      if (membre) membre.tokenMediaId = character.tokenMediaId || null;
+      rafraichirVuesPersonnage(character.id);
     }
 
     function rafraichirVuesPersonnage(characterId) {
@@ -703,6 +732,7 @@
           poserPortrait(document.getElementById('char-detail-token-preview'), character);
           document.getElementById('char-detail-corps').innerHTML = corpsFicheHtml(character, false, 'detail');
           if (ouvert) document.querySelector('#char-detail-corps .apparence').open = true;
+          monterGaleries(document.getElementById('char-detail-corps'));
         });
       }
       if (!document.getElementById('screen-characters').hidden) renderMyCharactersList();
@@ -711,11 +741,6 @@
         if (characterId === activeCharacterId) renderLiveCharacter(character);
         renderCharacterSwitcher();
       });
-    }
-
-    async function uploadTokenForViewedCharacter(file) {
-      if (!file || !viewingCharacterId) return;
-      await uploadTokenForCharacter(viewingCharacterId, file);
     }
 
     async function updateViewedCharacterTokenColor(color) {
@@ -898,10 +923,20 @@
       });
 
       socket.on('adv:player:characterUpdated', (character) => {
-        const idx = myCharacters.findIndex(c => c.id === character.id);
-        if (idx >= 0) myCharacters[idx] = character; else myCharacters.push(character);
-        rafraichirVuesPersonnage(character.id);
+        // Écho d'un changement fait depuis cette page (ex : galerie d'images) : déjà appliqué.
+        const connu = myCharacters.find(c => c.id === character.id);
+        if (connu && connu.updatedAt && connu.updatedAt === character.updatedAt) return;
+        majPersonnage(character);
+        if (Date.now() - (changementsPropres.get(character.id) || 0) < 5000) return;
         showToast(`${character.name} a été mis à jour par le MJ.`, 'info');
+      });
+
+      // Image active d'un personnage changée (par son joueur ou le MJ) : nouveau jeton pour tout le monde.
+      socket.on('adv:entity:tokenImage', ({ characterId, kind, tokenMediaId }) => {
+        const pool = kind === 'npc' ? npcRoster : partyMembers;
+        const entity = pool.find(x => x.id === characterId);
+        if (entity) entity.tokenMediaId = tokenMediaId;
+        preserverFocus(() => { renderTokens(currentTokenPositions); renderInitiativeList(); });
       });
 
       // Le MJ vient d'attribuer un PNJ comme nouveau personnage jouable — on l'ajoute et on bascule
@@ -1168,6 +1203,7 @@
       const ouvert = document.querySelector('#ma-fiche-contenu .apparence')?.open;
       contenu.innerHTML = corpsFicheHtml(character, true, 'live');
       if (ouvert) document.querySelector('#ma-fiche-contenu .apparence').open = true;
+      monterGaleries(contenu);
       majDisponibilite();
     }
 

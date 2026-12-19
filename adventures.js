@@ -10,6 +10,15 @@ const adventureEngine = require('./adventureEngine');
 
 const router = express.Router();
 
+// Branché par server.js : prévient la séance en direct quand l'image active d'un personnage change,
+// pour que tout le monde voie le nouveau jeton sans recharger.
+const hooks = { onTokenImageChanged: null };
+function tokenImageChanged(roleplayId, kind, entity) {
+  if (typeof hooks.onTokenImageChanged === 'function') {
+    Promise.resolve(hooks.onTokenImageChanged(roleplayId, kind, entity)).catch(e => console.error('[jetons]', e));
+  }
+}
+
 // Enveloppe une middleware multer pour renvoyer une erreur JSON 400 (fichier trop gros/type refusé)
 // plutôt que de laisser Express planter sur l'erreur brute.
 function handleUpload(multerMiddleware) {
@@ -120,11 +129,49 @@ router.delete('/:id/npcs/:npcId', requireAuth, async (req, res) => {
   res.json({ success: true });
 });
 
-router.post('/:id/npcs/:npcId/token', requireAuth, handleUpload(uploadToken.single('file')), async (req, res) => {
+// Ancienne adresse d'envoi de l'image d'un PNJ : ajoute désormais une image à sa galerie.
+router.post('/:id/npcs/:npcId/token', requireAuth, handleUpload(uploadToken.single('file')), (req, res) => {
+  req.params.kind = 'npc'; req.params.entityId = req.params.npcId;
+  return addImageRoute(req, res);
+});
+
+// ─── Galerie d'images d'un personnage (PJ ou PNJ) ─────
+// :kind vaut « character » (PJ : le joueur qui le possède ou le MJ) ou « npc » (MJ seul).
+// Chaque réponse renvoie le personnage à jour (tokenMediaId = image active, tokenImages = galerie).
+async function addImageRoute(req, res) {
   if (!req.file) return res.status(400).json({ error: 'Aucun fichier reçu' });
-  const npc = await adv.createNpcToken(req.params.id, req.session.userId, req.params.npcId, req.file);
-  if (!npc) return res.status(404).json({ error: 'Introuvable' });
-  res.status(201).json(npc);
+  const { id, kind, entityId } = req.params;
+  const result = await adv.addTokenImage(id, req.session.userId, kind, entityId, req.file, req.body?.name);
+  if (!result) return res.status(404).json({ error: 'Personnage introuvable' });
+  if (result.error === 'limit') return res.status(400).json({ error: `${result.max} images au maximum par personnage : supprimez-en une d'abord.` });
+  tokenImageChanged(id, kind, result.entity);
+  res.status(201).json(result.entity);
+}
+
+router.post('/:id/token-images/:kind/:entityId', requireAuth, handleUpload(uploadToken.single('file')), addImageRoute);
+
+router.put('/:id/token-images/:kind/:entityId/:mediaId', requireAuth, async (req, res) => {
+  const { id, kind, entityId, mediaId } = req.params;
+  const result = await adv.renameTokenImage(id, req.session.userId, kind, entityId, mediaId, req.body?.name);
+  if (!result) return res.status(404).json({ error: 'Image introuvable' });
+  tokenImageChanged(id, kind, result.entity);
+  res.json(result.entity);
+});
+
+router.post('/:id/token-images/:kind/:entityId/:mediaId/activate', requireAuth, async (req, res) => {
+  const { id, kind, entityId, mediaId } = req.params;
+  const result = await adv.activateTokenImage(id, req.session.userId, kind, entityId, mediaId);
+  if (!result) return res.status(404).json({ error: 'Image introuvable' });
+  tokenImageChanged(id, kind, result.entity);
+  res.json(result.entity);
+});
+
+router.delete('/:id/token-images/:kind/:entityId/:mediaId', requireAuth, async (req, res) => {
+  const { id, kind, entityId, mediaId } = req.params;
+  const result = await adv.deleteTokenImage(id, req.session.userId, kind, entityId, mediaId);
+  if (!result) return res.status(404).json({ error: 'Image introuvable' });
+  tokenImageChanged(id, kind, result.entity);
+  res.json(result.entity);
 });
 
 // ─── Médias ──────────────────────────────────────────
@@ -221,11 +268,10 @@ router.put('/:id/character/:characterId', requireAuth, async (req, res) => {
   res.json(character);
 });
 
-router.post('/:id/character/:characterId/token', requireAuth, handleUpload(uploadToken.single('file')), async (req, res) => {
-  if (!req.file) return res.status(400).json({ error: 'Aucun fichier reçu' });
-  const character = await adv.createCharacterToken(req.params.id, req.session.userId, req.params.characterId, req.file);
-  if (!character) return res.status(404).json({ error: 'Aucun personnage' });
-  res.status(201).json(character);
+// Ancienne adresse d'envoi de l'image d'un PJ (création de personnage) : ajoute une image à sa galerie.
+router.post('/:id/character/:characterId/token', requireAuth, handleUpload(uploadToken.single('file')), (req, res) => {
+  req.params.kind = 'character'; req.params.entityId = req.params.characterId;
+  return addImageRoute(req, res);
 });
 
-module.exports = { router };
+module.exports = { router, hooks };

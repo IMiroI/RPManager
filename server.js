@@ -19,7 +19,7 @@ const rp = require('./roleplaysManager');
 const { connectDB, MONGODB_URI } = require('./db');
 const User = require('./models/User');
 const { router: authRouter, requireAuth, readVgamesProfile } = require('./auth');
-const { router: adventuresRouter } = require('./adventures');
+const { router: adventuresRouter, hooks: adventuresHooks } = require('./adventures');
 const { router: musicRouter } = require('./musicRoutes');
 const musicLibrary = require('./musicLibrary');
 const adv = require('./adventuresManager');
@@ -361,6 +361,30 @@ function notifyAdventureCharacterUpdate(roleplayId, character) {
     }
   }
 }
+
+// L'image active d'un personnage a changé (galerie d'images, REST) : tout le monde voit le nouveau
+// jeton en direct, sur toutes les scènes et dans l'initiative. Les messages déjà envoyés gardent
+// l'image qu'ils avaient. Hors séance, seul l'écran du MJ est rafraîchi.
+adventuresHooks.onTokenImageChanged = async (roleplayId, kind, entity) => {
+  const tokenMediaId = entity.tokenMediaId || null;
+  const seance = adventureEngine.getSeance(roleplayId);
+  if (seance) {
+    // Copies tenues par la séance : personnages des joueurs connectés (auteur des messages)…
+    for (const [, info] of seance.connectedPlayers) {
+      const c = info.characters?.find(ch => ch.id === entity.id);
+      if (c) c.tokenMediaId = tokenMediaId;
+    }
+    // … et entrées d'initiative.
+    const entries = seance.initiative.entries.filter(e => e.entityId === entity.id);
+    entries.forEach(e => { e.tokenMediaId = tokenMediaId; });
+    if (entries.length) io.to(`adv-gm:${roleplayId}`).to(`adv-players:${roleplayId}`).emit('adv:initiative:state', seance.initiative);
+    if (kind === 'character') notifyAdventureCharacterUpdate(roleplayId, entity);
+  }
+  io.to(`adv-gm:${roleplayId}`).to(`adv-players:${roleplayId}`).emit('adv:entity:tokenImage', {
+    characterId: entity.id, kind: kind === 'npc' ? 'npc' : 'character', tokenMediaId
+  });
+  io.to(`adv-gm:${roleplayId}`).emit('adv:gm:state', await buildAdventureGmState(roleplayId));
+};
 
 // Message privé d'un joueur vers le MJ (seul canal privé restant : "/mp message" dans le chat
 // de groupe). Persisté comme avant (AdventureCharacter.messages) pour l'historique, et incrusté

@@ -227,7 +227,7 @@
               <p class="libelle" id="npc-jeton-libelle">Jeton</p>
               <div class="jeton-edition">
                 <span class="jeton-apercu" id="npc-token-preview" style="--peinture:#c9a227"></span>
-                <button type="button" class="bouton" aria-describedby="npc-jeton-aide" onclick="document.getElementById('npc-token-input').click()">Choisir une image</button>
+                <button type="button" class="bouton" id="npc-token-choisir" aria-describedby="npc-jeton-aide" onclick="document.getElementById('npc-token-input').click()">Choisir une image</button>
                 <input type="file" id="npc-token-input" accept="image/png,image/jpeg,image/webp" hidden onchange="onNpcTokenSelected(this.files[0])">
                 <span class="jeton-edition__couleur">
                   <label class="libelle" for="npc-token-color">Contour</label>
@@ -235,6 +235,8 @@
                 </span>
               </div>
               <p class="aide" id="npc-jeton-aide">PNG, JPEG ou WebP, 3 Mo au plus. L'image est envoyée quand vous enregistrez le PNJ.</p>
+              <!-- PNJ déjà enregistré : galerie d'images (galerie-jetons.js), modifiée tout de suite -->
+              <div id="npc-galerie" hidden></div>
             </div>
             <div class="rangee-champs">
               <div class="champ-bloc">
@@ -377,6 +379,7 @@
   <div class="lecteur-seul" id="avis-alerte" role="alert"></div>
   <div class="lecteur-seul" id="annonce-statut" role="status"></div>
 
+  <script src="/js/galerie-jetons.js"></script>
   <script>
     // ─── Utilitaires d'interface ─────────────────────
     const $ = (id) => document.getElementById(id);
@@ -839,11 +842,44 @@
         : '';
       $('npc-token-color').value = n.tokenColor || '#c9a227';
       $('npc-token-preview').style.setProperty('--peinture', n.tokenColor || '#c9a227');
+      modeJetonNpc(true);
       renderNpcStatsGrid(n.stats || {}, n.statModifiers || {});
       renderNpcSkillsList('visible', n.visibleSkills || []);
       renderNpcSkillsList('hidden', n.hiddenSkills || []);
       ouvrirModale($('npc-modal'), $('npc-name'));
     }
+
+    // Création : une image choisie, envoyée à l'enregistrement. Modification : la galerie d'images du
+    // PNJ (plusieurs images nommées, une active), enregistrée à chaque action.
+    function modeJetonNpc(edition) {
+      $('npc-galerie').hidden = !edition;
+      $('npc-token-choisir').hidden = edition;
+      $('npc-jeton-aide').hidden = edition;
+      if (edition) galerieNpc.render();
+    }
+    function apercuJetonNpc(n) {
+      $('npc-token-preview').innerHTML = n && n.tokenMediaId
+        ? `<img src="/api/adventures/${roleplaysId}/media/${n.tokenMediaId}/file" alt="Jeton actuel">`
+        : '';
+    }
+    const galerieNpc = createTokenGallery($('npc-galerie'), {
+      roleplayId: () => roleplaysId, kind: 'npc', // connu seulement après le chargement de la page
+      getEntity: () => npcs.find(x => x.id === editingNpcId),
+      onUpdated: (npc) => {
+        const idx = npcs.findIndex(x => x.id === npc.id);
+        if (idx >= 0) npcs[idx] = npc;
+        apercuJetonNpc(npc);
+        renderNpcs();
+      },
+      toast: (message, type) => showToast(message, type),
+      // La suppression elle-même est faite par la galerie : la confirmation ne fait que donner le feu vert.
+      confirmer: (texte) => new Promise((resolve) => demanderConfirmation({
+        titre: 'Supprimer cette image ?', texte, action: 'Supprimer', echec: 'L\'image n\'a pas été supprimée',
+        // Feu vert donné une fois la confirmation fermée : la galerie place alors le focus elle-même.
+        envoi: async () => true,
+        apres: async () => resolve(true)
+      }))
+    });
 
     function onNpcTokenSelected(file) {
       if (!file) return;
@@ -898,6 +934,7 @@
       $('npc-token-preview').innerHTML = '';
       $('npc-token-color').value = '#c9a227';
       $('npc-token-preview').style.setProperty('--peinture', '#c9a227');
+      modeJetonNpc(false);
       renderNpcStatsGrid({}, {});
       renderNpcSkillsList('visible', []);
       renderNpcSkillsList('hidden', []);

@@ -30,8 +30,19 @@ function makeStorage(mimeExt) {
   });
 }
 
+// multer (busboy) décode les noms de fichier en latin1 : « Masqué.png » arrive en « MasquÃ©.png ».
+// On le remet en UTF-8, seulement si c'est bien le cas (un nom déjà correct reste tel quel, et appliquer
+// la correction deux fois ne change rien). Le nom sert de nom par défaut aux cartes, scènes et images.
+function fixFilename(name) {
+  const original = String(name || '');
+  if (/[^\u0000-\u00ff]/.test(original)) return original;
+  const decoded = Buffer.from(original, 'latin1').toString('utf8');
+  return decoded.includes('\ufffd') ? original : decoded;
+}
+
 function makeFileFilter(mimeExt) {
   return (req, file, cb) => {
+    file.originalname = fixFilename(file.originalname);
     if (!mimeExt[file.mimetype]) return cb(new Error('Type de fichier non autorisé'));
     cb(null, true);
   };
