@@ -8,7 +8,23 @@ const multer = require('multer');
 
 const UPLOAD_ROOT = path.join(__dirname, 'uploads');
 
-const MAP_MIME_EXT = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp' };
+const IMAGE_MIME_EXT = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp' };
+// Cartes : images fixes, mais aussi animées (GIF, vidéos WebM/MP4 jouées en boucle et sans son) et
+// fichiers Universal VTT (image + murs + portes, voir uvtt.js), reconnus à leur extension car leur
+// type MIME varie d'un navigateur à l'autre.
+const VIDEO_MIME_EXT = { 'video/webm': '.webm', 'video/mp4': '.mp4' };
+const MAP_MIME_EXT = { ...IMAGE_MIME_EXT, 'image/gif': '.gif', ...VIDEO_MIME_EXT };
+const UVTT_EXT = ['.dd2vtt', '.uvtt', '.df2vtt'];
+// Taille maximale par sorte de carte (le plafond de multer est le plus grand des trois).
+const MAP_LIMITS = { image: 8 * 1024 * 1024, animee: 50 * 1024 * 1024, uvtt: 50 * 1024 * 1024 };
+function uvttExt(name) { const ext = path.extname(String(name || '')).toLowerCase(); return UVTT_EXT.includes(ext) ? ext : null; }
+// Sorte d'une carte envoyée : 'image', 'animee' (GIF, vidéo) ou 'uvtt' ; null si refusée.
+function mapUploadKind(file) {
+  if (uvttExt(file.originalname)) return 'uvtt';
+  if (IMAGE_MIME_EXT[file.mimetype]) return 'image';
+  if (MAP_MIME_EXT[file.mimetype]) return 'animee';
+  return null;
+}
 const MUSIC_MIME_EXT = { 'audio/mpeg': '.mp3', 'audio/mp3': '.mp3', 'audio/ogg': '.ogg', 'audio/wav': '.wav' };
 // PNG uniquement — les sprites profitent de la transparence pour s'incruster dans le décor.
 const SPRITE_MIME_EXT = { 'image/png': '.png' };
@@ -24,7 +40,7 @@ function makeStorage(mimeExt) {
       cb(null, dir);
     },
     filename: (req, file, cb) => {
-      const ext = mimeExt[file.mimetype] || '';
+      const ext = mimeExt[file.mimetype] || (mimeExt === MAP_MIME_EXT && uvttExt(file.originalname)) || '';
       cb(null, `${Date.now()}-${randomBytes(8).toString('hex')}${ext}`);
     }
   });
@@ -50,8 +66,12 @@ function makeFileFilter(mimeExt) {
 
 const uploadMap = multer({
   storage: makeStorage(MAP_MIME_EXT),
-  fileFilter: makeFileFilter(MAP_MIME_EXT),
-  limits: { fileSize: 8 * 1024 * 1024 }
+  fileFilter: (req, file, cb) => {
+    file.originalname = fixFilename(file.originalname);
+    if (!mapUploadKind(file)) return cb(new Error('Type de fichier non autorisé'));
+    cb(null, true);
+  },
+  limits: { fileSize: Math.max(...Object.values(MAP_LIMITS)) }
 });
 
 const uploadMusic = multer({
@@ -61,8 +81,8 @@ const uploadMusic = multer({
 });
 
 const uploadToken = multer({
-  storage: makeStorage(MAP_MIME_EXT),
-  fileFilter: makeFileFilter(MAP_MIME_EXT),
+  storage: makeStorage(IMAGE_MIME_EXT),
+  fileFilter: makeFileFilter(IMAGE_MIME_EXT),
   limits: { fileSize: 3 * 1024 * 1024 }
 });
 
@@ -102,4 +122,4 @@ const uploadLibraryTrack = multer({
   limits: { fileSize: 30 * 1024 * 1024 }
 });
 
-module.exports = { uploadMap, uploadMusic, uploadToken, uploadSprite, uploadDocument, uploadLibraryTrack, libraryDir, UPLOAD_ROOT };
+module.exports = { mapUploadKind, MAP_LIMITS, uploadMap, uploadMusic, uploadToken, uploadSprite, uploadDocument, uploadLibraryTrack, libraryDir, UPLOAD_ROOT };

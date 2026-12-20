@@ -11,7 +11,10 @@ const mediaSchema = new mongoose.Schema({
   filename: { type: String, required: true },
   mimeType: { type: String, required: true },
   size: { type: Number, required: true },
-  chapterId: { type: String, default: null }
+  chapterId: { type: String, default: null },
+  // Carte importée d'un fichier Universal VTT (uvtt.js) : murs et portes en % de l'image, colonnes de la
+  // grille, ratio, lumières. Recopié dans chaque nouvelle scène créée sur cette carte.
+  mapData: { type: mongoose.Schema.Types.Mixed, default: null }
   // Les positions de tokens et le brouillard ne vivent plus sur l'image : ils appartiennent à une
   // scène (models/Scene.js), car la même image peut servir à plusieurs scènes.
 }, { timestamps: { createdAt: 'createdAt', updatedAt: 'updatedAt' } });
@@ -26,6 +29,12 @@ mediaSchema.set('toJSON', {
     delete ret.__v;
     delete ret.owner;
     delete ret.filename;
+    // Les murs restent côté serveur : le client ne reçoit qu'un résumé.
+    if (ret.mapData) {
+      const walls = ret.mapData.walls || [];
+      ret.uvtt = { walls: walls.filter(w => w.type !== 'door').length, doors: walls.filter(w => w.type === 'door').length, lights: (ret.mapData.lights || []).length, gridColumns: ret.mapData.gridColumns || null, ignoredSegments: ret.mapData.ignoredSegments || 0 };
+    }
+    delete ret.mapData;
     // Anciens champs (avant les scènes) encore présents sur des documents existants : jamais renvoyés.
     delete ret.tokenPositions;
     delete ret.fog;

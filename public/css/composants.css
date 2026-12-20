@@ -1267,7 +1267,10 @@ textarea.champ { height: auto; min-height: 88px; padding: var(--espace-proche); 
 .plateau__defilement.est-deplace { cursor: grabbing; user-select: none; }
 .plateau__contenu { position: relative; --taille-jeton: var(--cell-size, 48px); }
 .plateau__media { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
-.plateau__media img { width: 100%; height: 100%; object-fit: contain; }
+.plateau__media img, .plateau__media video { width: 100%; height: 100%; object-fit: contain; }
+/* Carte animée figée (GIF) : l'image du moment peinte par-dessus, au même cadrage. */
+.plateau__media { position: relative; }
+.plateau__media canvas.carte-gelee { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 /* Grille tactique du jeu (taille de case réglable par le MJ, affichée ou masquée) : une fonction, pas un décor. */
 .plateau__grille {
   position: absolute;

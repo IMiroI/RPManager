@@ -72,7 +72,10 @@ const sceneSchema = new mongoose.Schema({
   explored: { type: [String], default: [] },
   // Ratio largeur / hauteur de l'image, signalé par le navigateur du MJ : le serveur en a besoin pour
   // calculer les lignes de vue comme les navigateurs (0 = inconnu, compté comme une carte carrée).
-  mapAspect: { type: Number, default: 0 }
+  mapAspect: { type: Number, default: 0 },
+  // Sources de lumière importées d'un fichier Universal VTT ({ x, y, range en %, intensity, color,
+  // shadows }) : gardées pour les lumières à venir, sans effet pour l'instant.
+  lights: { type: [mongoose.Schema.Types.Mixed], default: [] }
 }, { timestamps: { createdAt: 'createdAt', updatedAt: 'updatedAt' } });
 
 sceneSchema.index({ roleplay: 1, archived: 1, order: 1 });

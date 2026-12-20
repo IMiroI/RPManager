@@ -2,10 +2,12 @@
 // adventures.js — Routes API pour les roleplays de type "aventure"
 // ============================================
 const express = require('express');
+const fs = require('fs');
 const path = require('path');
 const { requireAuth } = require('./auth');
 const adv = require('./adventuresManager');
-const { uploadMap, uploadMusic, uploadToken, uploadSprite, uploadDocument, libraryDir, UPLOAD_ROOT } = require('./uploadStorage');
+const { parseUvtt } = require('./uvtt');
+const { mapUploadKind, MAP_LIMITS, uploadMap, uploadMusic, uploadToken, uploadSprite, uploadDocument, libraryDir, UPLOAD_ROOT } = require('./uploadStorage');
 const adventureEngine = require('./adventureEngine');
 
 const router = express.Router();
@@ -24,6 +26,7 @@ function tokenImageChanged(roleplayId, kind, entity) {
 function handleUpload(multerMiddleware) {
   return (req, res, next) => {
     multerMiddleware(req, res, (err) => {
+      if (err?.code === 'LIMIT_FILE_SIZE') return res.status(400).json({ error: 'Fichier trop volumineux.' });
       if (err) return res.status(400).json({ error: err.message || 'Fichier invalide' });
       next();
     });
@@ -175,10 +178,40 @@ router.delete('/:id/token-images/:kind/:entityId/:mediaId', requireAuth, async (
 });
 
 // ─── Médias ──────────────────────────────────────────
+// Carte : image fixe (8 Mo), GIF ou vidéo WebM/MP4 (50 Mo), ou fichier Universal VTT (50 Mo) dont on
+// garde l'image comme carte et les murs, portes, grille et lumières avec elle (mapData, voir uvtt.js).
 router.post('/:id/media/map', requireAuth, handleUpload(uploadMap.single('file')), async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'Aucun fichier reçu' });
-  const media = await adv.createMedia(req.params.id, req.session.userId, 'map', req.file);
-  if (!media) return res.status(404).json({ error: 'Introuvable' });
+  const file = req.file;
+  const jeter = () => fs.unlink(file.path, () => {});
+  const sorte = mapUploadKind(file);
+  if (!sorte || file.size > MAP_LIMITS[sorte]) {
+    jeter();
+    const limite = sorte ? `${MAP_LIMITS[sorte] / 1024 / 1024} Mo` : '';
+    return res.status(400).json({ error: sorte ? `Fichier trop volumineux : ${limite} au plus pour ce type de carte.` : 'Type de fichier non autorisé' });
+  }
+  let mapData = null;
+  if (sorte === 'uvtt') {
+    try {
+      const parsed = parseUvtt(await fs.promises.readFile(file.path));
+      const filename = `${path.basename(file.filename, path.extname(file.filename))}${parsed.ext}`;
+      await fs.promises.writeFile(path.join(path.dirname(file.path), filename), parsed.image);
+      jeter();
+      file.filename = filename;
+      file.mimetype = parsed.mime;
+      file.size = parsed.image.length;
+      file.originalname = `${path.basename(file.originalname, path.extname(file.originalname))}${parsed.ext}`;
+      mapData = parsed.mapData;
+    } catch (e) {
+      jeter();
+      return res.status(400).json({ error: e.message || 'Fichier Universal VTT illisible.' });
+    }
+  }
+  const media = await adv.createMedia(req.params.id, req.session.userId, 'map', file, mapData);
+  if (!media) {
+    fs.unlink(path.join(path.dirname(file.path), file.filename), () => {});
+    return res.status(404).json({ error: 'Introuvable' });
+  }
   res.status(201).json(media);
 });
 

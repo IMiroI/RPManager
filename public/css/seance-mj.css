@@ -115,14 +115,14 @@
 .vignette:hover { background: var(--voile-survol); color: var(--texte); }
 .vignette[aria-pressed="true"] { background: var(--etain-releve); border-color: var(--texte-3); color: var(--texte); }
 .vignette[aria-disabled="true"] { cursor: not-allowed; color: var(--texte-inerte); }
-.vignette[aria-disabled="true"] img { opacity: 0.5; }
-.vignette img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--rayon-commande); background: var(--etain-creux); }
+.vignette[aria-disabled="true"] img, .vignette[aria-disabled="true"] video { opacity: 0.5; }
+.vignette img, .vignette video { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--rayon-commande); background: var(--etain-creux); }
 .vignette--decor img { object-fit: contain; }
 .vignette__nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vignette__etat { color: var(--texte); font-weight: var(--graisse-moyenne); }
 
 .apercu-carte { margin-top: var(--espace-bloc); padding-top: var(--espace-bloc); border-top: 1px solid var(--filet); }
-.apercu-carte img { width: 100%; max-height: 220px; object-fit: contain; border-radius: var(--rayon-commande); background: var(--etain-creux); }
+.apercu-carte img, .apercu-carte video { width: 100%; max-height: 220px; object-fit: contain; border-radius: var(--rayon-commande); background: var(--etain-creux); }
 .apercu-carte__nom { margin-top: var(--espace-proche); color: var(--texte); font-weight: var(--graisse-moyenne); overflow-wrap: anywhere; }
 .apercu-carte__etat { color: var(--texte-2); }
 

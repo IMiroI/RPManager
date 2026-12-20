@@ -92,7 +92,7 @@
         </div>
         <div class="tiroir__pied">
           <button type="button" class="bouton" data-televerser="map" data-exige="connexion" onclick="document.getElementById('live-chapter-map-input').click()"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-televerser"/></svg>Ajouter une carte à ce chapitre</button>
-          <input type="file" id="live-chapter-map-input" accept="image/png,image/jpeg,image/webp" hidden onchange="uploadAndLinkChapterMedia('map', this.files[0]); this.value = ''">
+          <input type="file" id="live-chapter-map-input" accept="image/png,image/jpeg,image/webp,image/gif,video/webm,video/mp4,.dd2vtt,.uvtt,.df2vtt" hidden onchange="uploadAndLinkChapterMedia('map', this.files[0]); this.value = ''">
         </div>
       </aside>
 
@@ -263,6 +263,7 @@
                 <input type="range" id="grid-size-slider" min="5" max="60" value="20" oninput="onGridSizeInput(this.value)" data-exige="carte">
                 <b class="chiffres" id="grid-size-label">20</b><small>cette scène</small></label>
               <button type="button" class="outil-carte outil-carte--bouton" id="grid-toggle-btn" aria-pressed="true" onclick="toggleGrid()"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-grille"/></svg>Grille <b id="grid-toggle-label">affichée</b></button>
+              <button type="button" class="outil-carte outil-carte--bouton" id="carte-animation-btn" aria-pressed="true" hidden><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-animation"/></svg>Carte <b>animée</b></button>
             </div>
           </div>
           <div class="plateau__defilement" id="gm-stage-scroll" tabindex="0" role="region" aria-label="Carte" aria-describedby="consigne-carte">
@@ -583,6 +584,7 @@
   <script src="/socket.io/socket.io.js"></script>
   <script src="/js/galerie-jetons.js"></script>
   <script src="/js/visibilite.js"></script>
+  <script src="/js/carte-media.js"></script>
   <script src="/js/dice-formula.js"></script>
   <script src="/js/competences.js"></script>
   <script>
@@ -991,6 +993,14 @@
     function estEnDirect(sceneId) { return !!(gmState?.isLive && sceneId && gmState.liveSceneId === sceneId); }
     function vueParLesJoueurs(sceneId) { return estEnDirect(sceneId) && !!gmState.mapVisible; }
     function nomImage(mediaId) { return (mediaList.find(m => m.id === mediaId) || {}).originalName || ''; }
+    function mimeImage(mediaId) { return (mediaList.find(m => m.id === mediaId) || {}).mimeType || ''; }
+    // Vignette d'une carte : la vidéo montre sa première image, sans lecture.
+    function vignetteCarte(m, alt = '') {
+      const src = `/api/adventures/${roleplayId}/media/${m.id}/file`;
+      return CarteMedia.estVideo(m.mimeType)
+        ? `<video src="${src}#t=0.1" muted preload="metadata" playsinline aria-hidden="${alt ? 'false' : 'true'}"${alt ? ` aria-label="${esc(alt)}"` : ''}></video>`
+        : `<img src="${src}" alt="${esc(alt)}" loading="lazy">`;
+    }
 
     // L'onglet voulu n'existe plus (fermé, supprimé, autre navigateur) : la scène en direct, sinon la première.
     function choisirSceneActive() {
@@ -1037,16 +1047,19 @@
     // basé sur son ratio NATUREL, contrairement à la taille du conteneur à l'écran qui dépend de la
     // fenêtre/zoom/barre latérale de chacun).
     const FOG_GRID_COLUMNS = 30;
+    // Carte animée (GIF, vidéo) : chacun peut la figer chez lui (voir js/carte-media.js).
+    CarteMedia.brancherBouton(document.getElementById('carte-animation-btn'), () => document.getElementById('gm-stage-image'));
 
     function getFogGeometry() {
       const content = document.getElementById('gm-zoom-content');
       const rect = content.getBoundingClientRect();
       const img = document.getElementById('gm-stage-image');
-      if (!rect.width || !rect.height || !img || !img.naturalWidth || !img.naturalHeight) {
+      const dim = CarteMedia.dimensions(img);
+      if (!rect.width || !rect.height || !dim.w || !dim.h) {
         return { cellPx: 0, offsetX: 0, offsetY: 0, cols: FOG_GRID_COLUMNS, rows: FOG_GRID_COLUMNS };
       }
       const containerRatio = rect.width / rect.height;
-      const imgRatio = img.naturalWidth / img.naturalHeight;
+      const imgRatio = dim.w / dim.h;
       let imgW, imgH, offsetX, offsetY;
       if (containerRatio > imgRatio) {
         imgH = rect.height;
@@ -1210,8 +1223,7 @@
     function estDynamique(scene = sceneActive()) { return scene?.lighting?.mode === 'dynamic'; }
     function mursActifs() { return sceneActive()?.walls || []; }
     function ratioCarte() {
-      const img = document.getElementById('gm-stage-image');
-      return img && img.naturalWidth && img.naturalHeight && !img.hidden ? img.naturalWidth / img.naturalHeight : 0;
+      return CarteMedia.ratio(document.getElementById('gm-stage-image'));
     }
     function positionsPj() {
       return (currentTokenPositions || []).filter(p => (p.kind || 'character') === 'character').map(p => ({ x: p.x, y: p.y }));
@@ -1607,15 +1619,23 @@
       if (scene) {
         currentMediaId = scene.mapMediaId;
         // Deux scènes peuvent partager la même image : on ne la recharge que si elle change.
-        if (previousMediaId !== currentMediaId || !document.getElementById('gm-stage-image')) {
+        // … ou si son type n'est connu qu'une fois la médiathèque chargée (image ou vidéo).
+        const elCarte = document.getElementById('gm-stage-image');
+        if (previousMediaId !== currentMediaId || !elCarte || (mimeImage(currentMediaId) && elCarte.dataset.mime !== mimeImage(currentMediaId))) {
           imageEnErreur = false;
           const nom = nomImage(currentMediaId);
-          media.innerHTML = `<img id="gm-stage-image" alt="${esc(nom ? 'Carte : ' + nom : 'Carte de la scène')}" src="/api/adventures/${roleplayId}/media/${currentMediaId}/file" onload="applyZoom(); signalerRatioCarte(); renderTokens(currentTokenPositions)" onerror="this.hidden = true; imageEnErreur = true; renderSceneEtat()">`;
+          media.innerHTML = CarteMedia.html({
+            id: 'gm-stage-image', mime: mimeImage(currentMediaId), alt: nom ? 'Carte : ' + nom : 'Carte de la scène',
+            src: `/api/adventures/${roleplayId}/media/${currentMediaId}/file`,
+            onload: 'applyZoom(); signalerRatioCarte(); renderTokens(currentTokenPositions)',
+            onerror: 'this.hidden = true; imageEnErreur = true; renderSceneEtat()'
+          });
         }
       } else {
         currentMediaId = null;
         imageEnErreur = false;
         media.innerHTML = '';
+        CarteMedia.rafraichirBoutons();
       }
       if (previousSceneId !== currentSceneId) selectedToken = null; // la scène a changé, la sélection précédente ne s'applique plus
       // Cadre hachuré : ce qui est à l'écran n'est PAS ce que voient les joueurs.
@@ -1871,7 +1891,7 @@
       const n = scenesOuvertes().filter(s => s.mapMediaId === m.id).length;
       return `
         <button type="button" class="vignette" data-focus-id="choix-carte-${m.id}" data-exige="connexion" aria-label="Nouvelle scène avec ${esc(m.originalName)}${n ? `, déjà dans ${n} onglet${n > 1 ? 's' : ''}` : ''}" onclick="creerScene('${m.id}')">
-          <img src="/api/adventures/${roleplayId}/media/${m.id}/file" alt="" loading="lazy">
+          ${vignetteCarte(m)}
           <span class="vignette__nom" title="${esc(m.originalName)}">${esc(m.originalName)}</span>
           ${n ? `<span class="vignette__etat" aria-hidden="true">Dans ${n} onglet${n > 1 ? 's' : ''}</span>` : ''}
         </button>`;
@@ -2445,7 +2465,7 @@
       if (!maps.some(m => m.id === previewMediaId)) previewMediaId = maps.some(m => m.id === aLEcran) ? aLEcran : (maps.some(m => m.id === enDirect) ? enDirect : null);
       list.innerHTML = maps.length ? `<div class="vignettes">${maps.map(m => `
         <button type="button" class="vignette" data-focus-id="carte-${m.id}" aria-pressed="${previewMediaId === m.id}" onclick="previewMap('${m.id}')">
-          <img src="/api/adventures/${roleplayId}/media/${m.id}/file" alt="" loading="lazy">
+          ${vignetteCarte(m)}
           <span class="vignette__nom" title="${esc(m.originalName)}">${esc(m.originalName)}</span>
           ${enDirect === m.id ? `<span class="vignette__etat">En direct</span>` : (scenesOuvertes().some(s => s.mapMediaId === m.id) ? `<span class="vignette__etat">En onglet</span>` : '')}
         </button>`).join('')}</div>`
@@ -2464,11 +2484,27 @@
         ${scenesImage.map(s => `<button type="button" class="bouton bouton--discret" data-focus-id="apercu-aller-${s.id}"${s.id === currentSceneId ? ' aria-current="true"' : ''} onclick="changerScene('${s.id}')">${ic('cartes')}${s.id === currentSceneId ? 'Affichée' : 'Aller à'} : ${esc(s.name)}${estEnDirect(s.id) ? ' (en direct)' : ''}</button>`).join('')}`;
       apercu.innerHTML = `
         <section class="apercu-carte" aria-label="Aperçu de la carte">
-          <img src="/api/adventures/${roleplayId}/media/${m.id}/file" alt="Aperçu : ${esc(m.originalName)}">
+          ${vignetteCarte(m, 'Aperçu : ' + m.originalName)}
           <p class="apercu-carte__nom">${esc(m.originalName)}</p>
           <p class="apercu-carte__etat">${etat}</p>
+          ${resumeCarte(m)}
           <div class="tiroir-section__actions">${actions}</div>
         </section>`;
+    }
+
+    // Ce que la carte apporte en plus de l'image : animation, murs importés d'un fichier Universal VTT.
+    function resumeCarte(m) {
+      const lignes = [];
+      if (CarteMedia.estAnimee(m.mimeType)) lignes.push(CarteMedia.estVideo(m.mimeType) ? 'Carte vidéo : jouée en boucle, sans son.' : 'Carte animée (GIF).');
+      if (m.uvtt) {
+        const u = m.uvtt;
+        const pl = (n, un, des) => `${n} ${n > 1 ? des : un}`;
+        lignes.push(`Importée d'un fichier Universal VTT : ${pl(u.walls, 'mur', 'murs')}, ${pl(u.doors, 'porte', 'portes')}${u.gridColumns ? `, grille de ${u.gridColumns} cases de large` : ''}.`
+          + (u.walls + u.doors ? ' Chaque nouvelle scène part avec ces murs, en lumière dynamique.' : ''));
+        if (u.lights) lignes.push(`${pl(u.lights, 'lumière gardée', 'lumières gardées')} pour plus tard (sans effet pour l'instant).`);
+        if (u.ignoredSegments) lignes.push(`${u.ignoredSegments} segments au-delà de la limite de 1 500 n'ont pas été importés.`);
+      }
+      return lignes.map(l => `<p class="texte-aide">${esc(l)}</p>`).join('');
     }
 
     function previewMap(mediaId) {

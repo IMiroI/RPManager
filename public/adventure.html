@@ -162,6 +162,7 @@
                 <input type="range" id="zoom-slider" min="50" max="300" value="100" oninput="onZoomInput(this.value)">
                 <b class="chiffres" id="zoom-label">100 %</b><small>pour moi</small></label>
               <button type="button" class="outil-carte outil-carte--bouton" id="grid-toggle-btn" aria-pressed="true" onclick="toggleGrid()"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-grille"/></svg>Grille <b id="grid-toggle-label">affichée</b></button>
+              <button type="button" class="outil-carte outil-carte--bouton" id="carte-animation-btn" aria-pressed="true" hidden><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-animation"/></svg>Carte <b>animée</b></button>
             </div>
           </div>
           <div class="plateau__defilement" id="live-stage-scroll" tabindex="0" role="region" aria-label="Carte" aria-describedby="consigne-carte">
@@ -285,6 +286,7 @@
   <script src="/socket.io/socket.io.js"></script>
   <script src="/js/galerie-jetons.js"></script>
   <script src="/js/visibilite.js"></script>
+  <script src="/js/carte-media.js"></script>
   <script src="/js/dice-formula.js"></script>
   <script src="/js/competences.js"></script>
   <script src="/js/music-sync.js"></script>
@@ -930,7 +932,7 @@
           initJournalFromState(state.journal);
           if (state.nowShowing) {
             // requestState envoie nowShowing sans url : même route média, reconstruite ici.
-            afficherCarte(state.nowShowing.url || urlMedia(state.nowShowing.mediaId), state.nowShowing.mediaId);
+            afficherCarte(state.nowShowing.url || urlMedia(state.nowShowing.mediaId), state.nowShowing.mimeType);
           } else {
             showMapWaitingPlaceholder();
           }
@@ -1512,8 +1514,7 @@
 
     // Ratio de l'image affichée (le même pour tout le monde, quelle que soit la fenêtre).
     function ratioCarte() {
-      const img = document.getElementById('live-map-display');
-      return img && img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 0;
+      return CarteMedia.ratio(document.getElementById('live-map-display'));
     }
 
     function observateurs(positions) {
@@ -1581,16 +1582,19 @@
     // pour tout le monde puisque basé sur son ratio NATUREL, contrairement à la taille du conteneur
     // à l'écran qui dépend de la fenêtre/zoom/barre latérale de chacun).
     const FOG_GRID_COLUMNS = 30;
+    // Carte animée (GIF, vidéo) : chacun peut la figer chez lui (voir js/carte-media.js).
+    CarteMedia.brancherBouton(document.getElementById('carte-animation-btn'), () => document.getElementById('live-map-display'));
 
     function getFogGeometry() {
       const content = document.getElementById('live-zoom-content');
       const rect = content.getBoundingClientRect();
       const img = document.getElementById('live-map-display');
-      if (!rect.width || !rect.height || !img || !img.naturalWidth || !img.naturalHeight) {
+      const dim = CarteMedia.dimensions(img);
+      if (!rect.width || !rect.height || !dim.w || !dim.h) {
         return { cellPx: 0, offsetX: 0, offsetY: 0, cols: FOG_GRID_COLUMNS, rows: FOG_GRID_COLUMNS };
       }
       const containerRatio = rect.width / rect.height;
-      const imgRatio = img.naturalWidth / img.naturalHeight;
+      const imgRatio = dim.w / dim.h;
       let imgW, imgH, offsetX, offsetY;
       if (containerRatio > imgRatio) {
         imgH = rect.height;
@@ -1774,13 +1778,16 @@
     });
 
     // ─── Carte affichée, états de la scène ────
-    function afficherCarte(url) {
+    function afficherCarte(url, mime = '') {
       const media = document.getElementById('live-map-media');
       const actuelle = document.getElementById('live-map-display');
       carteAffichee = true;
       if (!actuelle || actuelle.getAttribute('src') !== url) {
         imageEnErreur = false;
-        media.innerHTML = `<img id="live-map-display" alt="Carte de la scène" src="${esc(url)}" onload="applyZoom(); renderTokens(currentTokenPositions)" onerror="carteEnErreur(this)">`;
+        media.innerHTML = CarteMedia.html({
+          id: 'live-map-display', src: url, mime, alt: 'Carte de la scène',
+          onload: 'applyZoom(); renderTokens(currentTokenPositions)', onerror: 'carteEnErreur(this)'
+        });
       }
       updateGridOverlay();
       renderSceneEtat();
@@ -1796,7 +1803,7 @@
     }
 
     // Le MJ montre une scène : chaque scène a sa propre grille, envoyée avec elle.
-    function applyNowShowing({ url, mediaId, tokenPositions: tp, partyMembers: pm, npcRoster: nr, fog, lighting, gridSize }) {
+    function applyNowShowing({ url, mimeType, mediaId, tokenPositions: tp, partyMembers: pm, npcRoster: nr, fog, lighting, gridSize }) {
       currentFog = fog || { enabled: false, revealedCells: [] };
       currentLighting = lighting || null;
       if (gridSize) gridColumns = gridSize;
@@ -1804,7 +1811,7 @@
       if (nr) npcRoster = nr;
       selectedToken = null; // la carte a changé, la sélection précédente ne s'applique plus
       preserverFocus(() => {
-        afficherCarte(url || urlMedia(mediaId));
+        afficherCarte(url || urlMedia(mediaId), mimeType);
         recomputeGrid();
         renderTokens(tp || []);
       });
@@ -1814,6 +1821,7 @@
     // tant que ce n'est pas fait, on affiche une attente plutôt que la carte/les tokens.
     function showMapWaitingPlaceholder() {
       document.getElementById('live-map-media').innerHTML = '';
+      CarteMedia.rafraichirBoutons();
       carteAffichee = false;
       imageEnErreur = false;
       document.getElementById('live-fog-layer').innerHTML = '';

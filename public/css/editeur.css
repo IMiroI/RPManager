@@ -245,6 +245,7 @@ html:has(> body.corps-editeur) { scroll-padding-bottom: calc(var(--hauteur-barre
 }
 .vignette--decor .vignette__image { object-fit: contain; padding: var(--espace-proche); }
 .vignette__nom { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--texte); font-weight: var(--graisse-moyenne); }
+.vignette__meta { color: var(--texte-2); font-size: var(--taille-legende); }
 .vignette__pied { display: flex; align-items: center; justify-content: space-between; gap: var(--espace-proche); color: var(--texte-2); font-size: var(--taille-legende); }
 .liste-vide { padding: var(--espace-interne) 0; color: var(--texte-2); }
 

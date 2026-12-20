@@ -168,10 +168,10 @@
           <div class="zones-depot">
             <div class="zone-depot" id="dropzone-map" data-input="input-map">
               <p class="zone-depot__titre"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-cartes"/></svg>Carte</p>
-              <p class="zone-depot__aide">PNG, JPEG ou WebP, 8 Mo au plus. Glissez le fichier ici, ou :</p>
+              <p class="zone-depot__aide">Image PNG, JPEG ou WebP (8 Mo au plus), carte animée GIF, WebM ou MP4, ou fichier Universal VTT .dd2vtt, .uvtt, .df2vtt (50 Mo au plus). Glissez le fichier ici, ou :</p>
               <button type="button" class="bouton"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-televerser"/></svg>Ajouter une carte</button>
               <p class="zone-depot__etat" id="dropzone-map-etat" role="status"></p>
-              <input type="file" id="input-map" accept="image/png,image/jpeg,image/webp" hidden>
+              <input type="file" id="input-map" accept="image/png,image/jpeg,image/webp,image/gif,video/webm,video/mp4,.dd2vtt,.uvtt,.df2vtt" hidden>
             </div>
             <div class="zone-depot" id="dropzone-music" data-input="input-music">
               <p class="zone-depot__titre"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-musique"/></svg>Musique</p>
@@ -331,7 +331,7 @@
             <div class="ligne-envoi">
               <button type="button" class="bouton bouton--petit" onclick="document.getElementById('chapter-map-input').click()"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-televerser"/></svg>Ajouter une carte</button>
               <span class="aide">Ajoutée à la médiathèque et cochée ici.</span>
-              <input type="file" id="chapter-map-input" accept="image/png,image/jpeg,image/webp" hidden onchange="uploadChapterMedia('map', this.files[0])">
+              <input type="file" id="chapter-map-input" accept="image/png,image/jpeg,image/webp,image/gif,video/webm,video/mp4,.dd2vtt,.uvtt,.df2vtt" hidden onchange="uploadChapterMedia('map', this.files[0])">
             </div>
             <input type="search" class="champ" id="chapter-maps-filter" placeholder="Filtrer par nom…" oninput="filterChapterMedia()" aria-controls="chapter-maps-checklist">
             <div class="liste-a-cocher" id="chapter-maps-checklist" role="group" aria-label="Cartes du chapitre"></div>
@@ -1509,8 +1509,11 @@
       }
       return `
         <li class="vignette${m.kind === 'sprite' ? ' vignette--decor' : ''}">
-          <img class="vignette__image" src="${fileUrl}" alt="" loading="lazy">
+          ${['video/webm', 'video/mp4'].includes(m.mimeType)
+            ? `<video class="vignette__image" src="${fileUrl}#t=0.1" muted preload="metadata" playsinline aria-hidden="true"></video>`
+            : `<img class="vignette__image" src="${fileUrl}" alt="" loading="lazy">`}
           <span class="vignette__nom" title="${esc(m.originalName)}">${esc(m.originalName)}</span>
+          ${m.uvtt ? `<span class="vignette__meta">Universal VTT : ${m.uvtt.walls} murs, ${m.uvtt.doors} portes</span>` : (['video/webm', 'video/mp4', 'image/gif'].includes(m.mimeType) ? '<span class="vignette__meta">Carte animée</span>' : '')}
           <span class="vignette__pied"><span class="chiffres">${taille}</span>${boutonSupprimerMedia(m)}</span>
         </li>`;
     }

@@ -257,7 +257,7 @@ async function convertNpcToCharacter(roleplayId, ownerId, npcId, playerId) {
 }
 
 // ─── Médias ──────────────────────────────────────────
-async function createMedia(roleplayId, ownerId, kind, file) {
+async function createMedia(roleplayId, ownerId, kind, file, mapData = null) {
   const doc = await getOwnedAdventure(roleplayId, ownerId);
   if (!doc) return null;
   const media = await Media.create({
@@ -267,7 +267,8 @@ async function createMedia(roleplayId, ownerId, kind, file) {
     originalName: file.originalname,
     filename: file.filename,
     mimeType: file.mimetype,
-    size: file.size
+    size: file.size,
+    mapData: kind === 'map' ? mapData : null
   });
   return media.toJSON();
 }
@@ -279,6 +280,13 @@ async function listMedia(roleplayId, requesterId, kind) {
   if (kind) filter.kind = kind;
   const docs = await Media.find(filter).sort({ createdAt: -1 });
   return docs.map(d => d.toJSON());
+}
+
+// Type MIME d'une carte (la page des joueurs choisit image ou vidéo) ; '' si introuvable.
+async function getMediaMime(roleplayId, mediaId) {
+  if (!/^[a-f0-9]{24}$/i.test(String(mediaId))) return '';
+  const m = await Media.findOne({ _id: mediaId, roleplay: roleplayId }).select('mimeType').lean();
+  return m?.mimeType || '';
 }
 
 async function getMediaFile(roleplayId, mediaId, requesterId) {
@@ -772,11 +780,25 @@ async function createScene(roleplayId, ownerId, mapMediaId) {
   const media = await Media.findOne({ _id: mapMediaId, roleplay: roleplayId, kind: 'map' }).catch(() => null);
   if (!media) return null;
   const alreadyUsed = await Scene.countDocuments({ roleplay: roleplayId, mapMediaId: media._id.toString() });
+  // Carte importée d'un fichier Universal VTT : la scène part avec ses murs, ses portes, sa grille et
+  // ses lumières, en lumière dynamique s'il y a des murs.
+  const data = media.mapData || null;
+  const walls = (data?.walls || []).slice(0, MAX_WALLS).map(w => ({
+    id: `w_${randomBytes(5).toString('hex')}`, x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2,
+    type: Visibilite.TYPES.includes(w.type) ? w.type : 'wall', open: w.type === 'door' && !!w.open, locked: false
+  }));
   const scene = await Scene.create({
     roleplay: roleplayId,
     mapMediaId: media._id.toString(),
     name: defaultSceneName(media.originalName, alreadyUsed),
-    order: await nextSceneOrder(roleplayId)
+    order: await nextSceneOrder(roleplayId),
+    ...(data ? {
+      walls,
+      lighting: { mode: walls.length ? 'dynamic' : 'fog', explorer: true },
+      gridSize: Math.min(60, Math.max(5, Math.round(data.gridColumns) || 20)),
+      mapAspect: Number(data.aspect) > 0.05 && Number(data.aspect) < 20 ? Math.round(data.aspect * 10000) / 10000 : 0,
+      lights: Array.isArray(data.lights) ? data.lights : []
+    } : {})
   });
   return scene.toJSON();
 }
@@ -1157,6 +1179,7 @@ async function syncStatDefinitions(roleplayId, oldDefs, newDefs) {
 }
 
 module.exports = {
+  getMediaMime,
   getOwnedAdventure,
   isOwnerOrMember,
   getMusicTrackForListener,
