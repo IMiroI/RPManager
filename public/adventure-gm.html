@@ -276,6 +276,7 @@
               <div class="plateau__couche" id="gm-token-layer"></div>
               <div class="plateau__couche plateau__couche--portes" id="gm-portes-layer"></div>
               <div class="plateau__couche plateau__couche--pings" id="gm-ping-layer"></div>
+              <canvas class="plateau__couche plateau__couche--fx" id="gm-fx-layer" aria-hidden="true"></canvas>
             </div>
           </div>
           <div class="scene__etat" id="scene-etat"><span class="chargement">Connexion à la séance…</span></div>
@@ -320,6 +321,11 @@
             <h3 class="fiche__titre" id="char-edit-t-comp">Compétences</h3>
             <p class="texte-aide">Enregistrées tout de suite, comme quand le joueur les modifie depuis sa fiche.</p>
             <div id="char-edit-skills"></div>
+          </section>
+          <section class="fiche__section" aria-labelledby="char-edit-t-effets">
+            <h3 class="fiche__titre" id="char-edit-t-effets">Effets</h3>
+            <p class="texte-aide">Lancés sur la scène affichée ; les joueurs les voient si c'est la scène en direct.</p>
+            <div id="char-edit-effets"></div>
           </section>
           <section class="fiche__section" aria-labelledby="char-edit-t-inv">
             <h3 class="fiche__titre" id="char-edit-t-inv">Inventaire</h3>
@@ -595,6 +601,7 @@
   <script src="/js/visibilite.js"></script>
   <script src="/js/carte-media.js"></script>
   <script src="/js/dice-formula.js"></script>
+  <script src="/js/effets.js"></script>
   <script src="/js/competences.js"></script>
   <script src="/js/fiche-joueur.js"></script>
   <script>
@@ -1608,6 +1615,16 @@
       const entity = selectedToken ? findTokenEntity(selectedToken.characterId, selectedToken.kind) : null;
       const color = (entity && entity.tokenColor) || '#c9a227';
       socket.emit('adv:ping', { roleplayId, sceneId: currentSceneId, x, y, color });
+    });
+
+    // Effet visuel : seulement sur la scène où il a été lancé.
+    socket.on('adv:fx', (fx) => {
+      if (fx.sceneId !== currentSceneId) return;
+      Effets.jouer(document.getElementById('gm-fx-layer'), fx, () => {
+        const r = document.getElementById('gm-zoom-content').getBoundingClientRect();
+        return { w: r.width, h: r.height, cellPx };
+      });
+      annoncerCarte(`${fx.characterName} lance « ${fx.name} » sur la carte.`);
     });
 
     // Un ping ne s'affiche que sur la scène où il a été fait.
@@ -2736,7 +2753,7 @@
       // saisie) — on rafraîchit seulement les documents, l'en-tête et les actions de table.
       if (editingCharacterId && ficheVisible('char-edit-modal')) {
         const c = (gmState.characters || []).find(x => x.id === editingCharacterId);
-        if (c) { inventairePj.render(); renderEcritsJoueur(c); renderInventoryDocs(c.inventoryDocuments || []); renderCharEnTete(c); renderFicheTable('char-edit-table', 'character', c); galerieCharEdit.render(); listeCompetencesPj.render(); }
+        if (c) { inventairePj.render(); effetsPj.render(); renderEcritsJoueur(c); renderInventoryDocs(c.inventoryDocuments || []); renderCharEnTete(c); renderFicheTable('char-edit-table', 'character', c); galerieCharEdit.render(); listeCompetencesPj.render(); }
       }
       if (viewingNpcId && ficheVisible('npc-detail-modal')) {
         const n = (gmState.npcs || []).find(x => x.id === viewingNpcId);
@@ -3147,6 +3164,7 @@
       renderCharEnTete(c);
       document.getElementById('char-edit-stats').innerHTML = statsHtml(c, 'rollCharEditStat', null);
       inventairePj.render();
+      effetsPj.render();
       renderEcritsJoueur(c);
       renderInventoryDocs(c.inventoryDocuments || []);
       listeCompetencesPj.render();
@@ -3173,6 +3191,7 @@
       roleplayId, idPrefix: 'mj-pj',
       getEntity: () => (gmState?.characters || []).find(x => x.id === editingCharacterId),
       roll: (skillId, secret) => socket.emit('adv:skill:roll', { roleplayId, characterId: editingCharacterId, skillId, secret }),
+      playEffect: (effectId) => viserEffet(effectId, editingCharacterId),
       rollAttrs: 'data-exige="seance" data-explication="char-edit-fermee"',
       onUpdated: (c) => {
         const local = (gmState?.characters || []).find(x => x.id === c.id);
@@ -3184,6 +3203,42 @@
         titre: 'Supprimer cette compétence ?', texte, action: 'Supprimer', danger: true, surConfirmation: () => resolve(true)
       }))
     });
+
+    // Effets du PJ : même liste que celle du joueur (effets.js) ; lancés sur la scène affichée.
+    const effetsPj = createEffectList(document.getElementById('char-edit-effets'), {
+      roleplayId, idPrefix: 'mj-pj',
+      getEntity: () => (gmState?.characters || []).find(x => x.id === editingCharacterId),
+      launch: (effectId) => viserEffet(effectId, editingCharacterId),
+      launchAttrs: 'data-exige="seance" data-explication="char-edit-fermee"',
+      onUpdated: (c) => {
+        const local = (gmState?.characters || []).find(x => x.id === c.id);
+        if (local) { local.effects = c.effects; local.skills = c.skills; }
+        listeCompetencesPj.render();
+      },
+      afterRender: () => majDisponibilite(),
+      toast: (message, type) => showToast(message, type),
+      confirmer: (texte) => new Promise((resolve) => demanderConfirmation({
+        titre: 'Supprimer cet effet ?', texte, action: 'Supprimer', danger: true, surConfirmation: () => resolve(true)
+      }))
+    });
+
+    function viserEffet(effectId, characterId) {
+      const c = (gmState?.characters || []).find(x => x.id === characterId);
+      const effet = c && (c.effects || []).find(e => e.id === effectId);
+      if (!effet) return;
+      if (!currentSceneId || imageEnErreur) { showToast('Ouvrez une scène pour lancer l\'effet.', 'error'); return; }
+      Effets.viser({
+        scroll: document.getElementById('gm-stage-scroll'),
+        content: document.getElementById('gm-zoom-content'),
+        nom: effet.name,
+        cibleClavier: () => {
+          const t = selectedToken && (currentTokenPositions || []).find(p => p.characterId === selectedToken.characterId && (p.kind || 'character') === selectedToken.kind);
+          return t ? { x: t.x, y: t.y } : null;
+        },
+        onTarget: ({ x, y }) => socket.emit('adv:fx:play', { roleplayId, sceneId: currentSceneId, characterId, effectId, x, y }),
+        annoncer: (texte) => annoncerCarte(texte)
+      });
+    }
 
     // Inventaire du PJ : même liste que celle du joueur (fiche-joueur.js), enregistrée à chaque action.
     const inventairePj = createInventoryList(document.getElementById('char-edit-inventory'), {

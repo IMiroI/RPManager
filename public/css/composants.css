@@ -779,6 +779,13 @@ textarea.champ { height: auto; min-height: 88px; padding: var(--espace-proche); 
 .competence__detail { grid-column: 1; color: var(--texte-2); font-size: var(--taille-legende); }
 .competence__actions { grid-column: 2; grid-row: 1 / span 2; align-self: center; display: flex; gap: var(--espace-serre); }
 .competence--cachee { background-image: var(--hachure); }
+/* Fiche étroite : les boutons (Lancer, secret, Effet, modifier, supprimer) passent sous le nom,
+   au lieu d'écraser le nom en une lettre par ligne. */
+.competences { container-type: inline-size; }
+@container (max-width: 30rem) {
+  .competence { grid-template-columns: minmax(0, 1fr); }
+  .competence__actions { grid-column: 1; grid-row: auto; flex-wrap: wrap; align-self: start; }
+}
 
 /* ---------------------------------------------------------------------
    11. G4 : Colonne initiative + journal
@@ -1290,6 +1297,32 @@ textarea.champ { height: auto; min-height: 88px; padding: var(--espace-proche); 
 }
 .plateau__couche { position: absolute; inset: 0; pointer-events: none; }
 .plateau__couche--pings { z-index: 8; }
+/* Effets visuels (js/effets.js) : au-dessus de tout, ne capte jamais la souris */
+.plateau__couche--fx { z-index: 9; width: 100%; height: 100%; pointer-events: none; }
+/* Visée d'un effet : curseur en croix et bandeau d'aide au-dessus de la carte */
+.plateau__defilement.est-en-visee, .plateau__defilement.est-en-visee * { cursor: crosshair !important; }
+.visee-effet {
+  position: absolute; left: 50%; bottom: var(--espace-bloc); transform: translateX(-50%); z-index: 20;
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--espace-proche);
+  max-width: calc(100% - 2 * var(--espace-bloc)); padding: var(--espace-proche) var(--espace-bloc);
+  border-radius: var(--rayon-commande); background: var(--etain-releve, #2b2b2b); box-shadow: 0 0 0 1px var(--filet), 0 6px 18px rgba(0, 0, 0, 0.45);
+  color: var(--texte);
+}
+/* Liste et formulaire des effets */
+.effet__pastille { display: inline-block; flex: none; width: 0.9em; height: 0.9em; margin-right: var(--espace-serre); border-radius: 50%; vertical-align: -0.1em; }
+.effets__formulaire { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--espace-proche); width: 100%; padding: var(--espace-proche); border-radius: var(--rayon-commande); box-shadow: inset 0 0 0 1px var(--filet); }
+.effets__couleur { display: flex; gap: var(--espace-serre); }
+.effets__couleur select { flex: 1; min-width: 0; }
+.effets__apercu { display: flex; align-items: center; gap: var(--espace-proche); }
+.effets__image-ligne { display: flex; flex-wrap: wrap; align-items: center; gap: var(--espace-proche); }
+/* Vignette sur damier : on voit si l'image a un fond transparent */
+.effets__image-vignette {
+  width: 3rem; height: 3rem; object-fit: contain; border-radius: var(--rayon-commande);
+  background: repeating-conic-gradient(#3a3a3a 0% 25%, #262626 0% 50%) 50% / 12px 12px;
+  box-shadow: inset 0 0 0 1px var(--filet);
+}
+.effets__apercu-canvas { width: 240px; max-width: 100%; height: 120px; border-radius: var(--rayon-commande); background: #111; }
+@media (max-width: 480px) { .effets__formulaire { grid-template-columns: minmax(0, 1fr); } }
 /* Case de brouillard : la hachure est calée sur toute la carte (--brouillard-l, --brouillard-h
    posées sur la couche) pour que les traits se suivent d'une case à l'autre. */
 .plateau__couche .brouillard-case { position: absolute; background-size: var(--brouillard-l, 100%) var(--brouillard-h, 100%); }

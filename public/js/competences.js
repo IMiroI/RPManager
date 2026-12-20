@@ -71,8 +71,10 @@
       const d = etat().draft || {
         name: skill?.name || '',
         rolls: skill ? global.DiceFormula.skillRolls(skill) : [{ name: '', formula: '' }],
-        description: skill?.description || ''
+        description: skill?.description || '',
+        effectId: skill?.effectId || ''
       };
+      const effets = opts.getEntity()?.effects || [];
       const e = etat().erreur;
       const plusieurs = d.rolls.length > 1;
       // Une ligne par jet : nom (facultatif s'il n'y a qu'un jet), formule, retirer.
@@ -106,6 +108,14 @@
           ${d.rolls.length < MAX_ROLLS() ? `<button type="button" class="bouton bouton--discret bouton--petit" data-act="add-roll" ${f('jet-ajouter')}>${ic('ajouter')}Ajouter un jet</button>` : `<p class="texte-aide">${MAX_ROLLS()} jets au plus.</p>`}
         </fieldset>
         <div class="competences__champ competences__champ--large">
+          <label class="libelle" for="${uid}-effet">Effet sur la carte <span class="texte-aide">(facultatif)</span></label>
+          <select class="champ champ--petit" id="${uid}-effet" data-field="effectId" ${f('champ-effet')} aria-describedby="${uid}-aide-effet">
+            <option value="">Aucun</option>
+            ${effets.map(x => `<option value="${esc(x.id)}"${d.effectId === x.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}
+          </select>
+          <p class="texte-aide" id="${uid}-aide-effet">${effets.length ? 'Lancé avec le bouton « Effet » de la compétence, en visant sur la carte.' : 'Créez d\'abord un effet dans la section « Effets » de la fiche.'}</p>
+        </div>
+        <div class="competences__champ competences__champ--large">
           <label class="libelle" for="${uid}-desc">Description <span class="texte-aide">(facultatif)</span></label>
           <textarea class="champ champ--petit" id="${uid}-desc" data-field="description" ${f('champ-desc')} rows="2" maxlength="${DESC_MAX}">${esc(d.description)}</textarea>
         </div>
@@ -131,12 +141,15 @@
         const nom = esc(s.name);
         const formule = esc(formulaOf(s));
         const sid = esc(s.id);
+        const effet = s.effectId && opts.playEffect ? (entity.effects || []).find(x => x.id === s.effectId) : null;
+        const boutonEffet = effet ? `
+          <button type="button" class="bouton bouton--discret bouton--petit" data-act="effect" data-skill="${sid}" data-effect="${esc(effet.id)}" ${f(`effet-${sid}`)} aria-label="Lancer l'effet ${esc(effet.name)} de ${nom} sur la carte" title="Effet : ${esc(effet.name)}" ${opts.rollAttrs || ''}>${global.Effets ? global.Effets.pastille(effet) : ''}Effet</button>` : '';
         const jets = opts.roll ? `
           <button type="button" class="bouton bouton--petit" data-act="roll" data-skill="${sid}" ${f(`lancer-${sid}`)} aria-label="Lancer ${nom}, ${formule}" ${opts.rollAttrs || ''}>${ic('de')}Lancer</button>
           <button type="button" class="bouton bouton--discret bouton--petit bouton--icone" data-act="roll-secret" data-skill="${sid}" ${f(`secret-${sid}`)} aria-label="Lancer ${nom} en secret, visible du MJ seulement" title="Lancer en secret (MJ seulement)" ${opts.rollAttrs || ''}>${ic('prive')}</button>` : '';
         return `<li class="competence competences__ligne">
           <span class="competence__nom">${nom}</span>
-          <span class="competence__actions">${jets}
+          <span class="competence__actions">${jets}${boutonEffet}
             <button type="button" class="bouton bouton--discret bouton--petit bouton--icone" data-act="edit" data-skill="${sid}" ${f(`modifier-${sid}`)} aria-label="Modifier ${nom}" title="Modifier">${ic('modifier')}</button>
             <button type="button" class="bouton bouton--discret bouton--petit bouton--icone" data-act="delete" data-skill="${sid}" ${f(`supprimer-${sid}`)} aria-label="Supprimer ${nom}" title="Supprimer">${ic('supprimer')}</button>
           </span>
@@ -168,7 +181,8 @@
           name: li.querySelector('[data-field="roll-name"]').value,
           formula: li.querySelector('[data-field="formula"]').value
         })),
-        description: form.querySelector('[data-field="description"]').value
+        description: form.querySelector('[data-field="description"]').value,
+        effectId: form.querySelector('[data-field="effectId"]')?.value || ''
       };
     }
 
@@ -237,7 +251,7 @@
         render(i === 0 ? 'champ-formule' : `champ-formule-${i}`);
         return;
       }
-      const corps = { name: nom, rolls: verdict.rolls, description: valeurs.description.trim() };
+      const corps = { name: nom, rolls: verdict.rolls, description: valeurs.description.trim(), effectId: valeurs.effectId || null };
       const nouveau = form.dataset.form === 'new';
       const idAvant = etat().editing;
       etat().editing = null; etat().erreur = null; // la réponse redessine la liste sans le formulaire
@@ -286,6 +300,7 @@
         case 'delete': if (!busy) supprimer(id); break;
         case 'add-roll': ajouterJet(btn.closest('form')); break;
         case 'remove-roll': retirerJet(btn.closest('form'), Number(btn.dataset.index)); break;
+        case 'effect': opts.playEffect(btn.dataset.effect); break;
         case 'roll': opts.roll(id, false); break;
         case 'roll-secret': opts.roll(id, true); break;
       }

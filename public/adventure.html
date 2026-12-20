@@ -173,6 +173,7 @@
               <canvas class="plateau__couche plateau__couche--lumiere" id="live-lumiere-layer" aria-hidden="true" hidden></canvas>
               <div class="plateau__couche" id="live-token-layer"></div>
               <div class="plateau__couche plateau__couche--pings" id="live-ping-layer"></div>
+              <canvas class="plateau__couche plateau__couche--fx" id="live-fx-layer" aria-hidden="true"></canvas>
             </div>
           </div>
           <div class="scene__etat" id="scene-etat"><span class="chargement">Connexion à la séance…</span></div>
@@ -288,6 +289,7 @@
   <script src="/js/visibilite.js"></script>
   <script src="/js/carte-media.js"></script>
   <script src="/js/dice-formula.js"></script>
+  <script src="/js/effets.js"></script>
   <script src="/js/competences.js"></script>
   <script src="/js/fiche-joueur.js"></script>
   <script src="/js/music-sync.js"></script>
@@ -692,10 +694,11 @@
       const section = (id, titre, contenu) => `<section class="fiche__section" id="${prefixe}-${id}" aria-labelledby="${prefixe}-t-${id}"><h3 class="fiche__titre" id="${prefixe}-t-${id}">${titre}</h3>${contenu}</section>`;
       return `
         <nav class="sommaire-fiche" aria-label="Sections de la fiche">
-          <a href="#${prefixe}-stats">Statistiques</a><a href="#${prefixe}-comp">Compétences</a><a href="#${prefixe}-inv">Inventaire</a><a href="#${prefixe}-mes-notes">Mes notes</a><a href="#${prefixe}-notes">Notes du MJ</a><a href="#${prefixe}-histoire">Histoire</a>
+          <a href="#${prefixe}-stats">Statistiques</a><a href="#${prefixe}-comp">Compétences</a><a href="#${prefixe}-effets">Effets</a><a href="#${prefixe}-inv">Inventaire</a><a href="#${prefixe}-mes-notes">Mes notes</a><a href="#${prefixe}-notes">Notes du MJ</a><a href="#${prefixe}-histoire">Histoire</a>
         </nav>
         ${section('stats', 'Statistiques', `<div id="${prefixe === 'live' ? 'live-stats-display' : 'char-detail-stats'}">${statsHtml(character, avecJets)}</div>`)}
         ${section('comp', 'Compétences', `<div id="${prefixe === 'live' ? 'live-skills-list' : 'char-detail-skills'}">${competencesHtml(character, avecJets)}</div>`)}
+        ${section('effets', 'Effets', `<div data-effets-personnage="${character.id}" data-jets="${avecJets ? '1' : ''}"></div>`)}
         ${section('inv', 'Inventaire', `<div id="${prefixe === 'live' ? 'live-inventory-display' : 'char-detail-inventory'}">${inventaireHtml(character)}</div>`)}
         ${section('mes-notes', 'Mes notes', `<div data-note-personnage="${character.id}" data-champ="playerNotes" data-prefixe="${prefixe}"></div>`)}
         ${section('notes', 'Notes du MJ', `<div id="${prefixe === 'live' ? 'live-journal' : 'char-detail-journal'}">${notesHtml(character.journal)}</div>`)}
@@ -729,7 +732,23 @@
           idPrefix: avecJets ? 'live' : 'detail',
           getEntity: () => myCharacters.find(c => c.id === id),
           roll: avecJets ? (skillId, secret) => rollSkill(skillId, id, secret) : null,
+          playEffect: avecJets ? (effectId) => viserEffet(effectId, id) : null,
           rollAttrs: 'data-exige="perso"',
+          onStart: (characterId) => changementsPropres.set(characterId, Date.now()),
+          onUpdated: (character) => majPersonnage(character),
+          afterRender: () => { if (avecJets) majDisponibilite(); },
+          toast: (message, type) => showToast(message, type)
+        }).render();
+      });
+      racine.querySelectorAll('[data-effets-personnage]').forEach((hote) => {
+        const id = hote.dataset.effetsPersonnage;
+        const avecJets = !!hote.dataset.jets;
+        createEffectList(hote, {
+          roleplayId: adventure.id,
+          idPrefix: avecJets ? 'live' : 'detail',
+          getEntity: () => myCharacters.find(c => c.id === id),
+          launch: avecJets ? (effectId) => viserEffet(effectId, id) : null,
+          launchAttrs: 'data-exige="perso"',
           onStart: (characterId) => changementsPropres.set(characterId, Date.now()),
           onUpdated: (character) => majPersonnage(character),
           afterRender: () => { if (avecJets) majDisponibilite(); },
@@ -1060,6 +1079,11 @@
       });
 
       socket.on('adv:ping', ({ x, y, color }) => spawnPing('live-ping-layer', x, y, color));
+      socket.on('adv:fx', (fx) => {
+        if (!carteAffichee) return;
+        Effets.jouer(document.getElementById('live-fx-layer'), fx, geometrieEffets);
+        annoncerCarte(`${fx.characterName} lance « ${fx.name} » sur la carte.`);
+      });
 
       socket.on('adv:initiative:state', (initiative) => preserverFocus(() => renderInitiativeList(initiative)));
 
@@ -2008,6 +2032,30 @@
     // On mesure toujours par rapport à #live-zoom-content (pas au conteneur extérieur fixe) : son
     // rect reflète la taille réellement zoomée et sa position tient compte du défilement/pan
     // éventuel, donc le calcul reste juste quel que soit le niveau de zoom local.
+    // ─── Effets visuels (js/effets.js) ────
+    // Lancer : on vise sur la carte, le serveur relaie à tous ceux qui voient la scène.
+    function viserEffet(effectId, characterId) {
+      const character = myCharacters.find(c => c.id === characterId);
+      const effet = character && (character.effects || []).find(e => e.id === effectId);
+      if (!effet) return;
+      if (!carteAffichee || imageEnErreur) { showToast('Aucune carte n\'est montrée : l\'effet ne peut pas être lancé.', 'error'); return; }
+      Effets.viser({
+        scroll: document.getElementById('live-stage-scroll'),
+        content: document.getElementById('live-zoom-content'),
+        nom: effet.name,
+        cibleClavier: () => {
+          const t = selectedToken && currentTokenPositions.find(p => p.characterId === selectedToken.characterId && (p.kind || 'character') === selectedToken.kind);
+          return t ? { x: t.x, y: t.y } : null;
+        },
+        onTarget: ({ x, y }) => socket.emit('adv:fx:play', { roleplayId: adventure.id, characterId, effectId, x, y }),
+        annoncer: (texte) => annoncerCarte(texte)
+      });
+    }
+    function geometrieEffets() {
+      const r = document.getElementById('live-zoom-content').getBoundingClientRect();
+      return { w: r.width, h: r.height, cellPx };
+    }
+
     function computePercentFromEvent(e) {
       const rect = document.getElementById('live-zoom-content').getBoundingClientRect();
       const x = Math.min(100, Math.max(0, ((e.clientX - rect.left) / rect.width) * 100));

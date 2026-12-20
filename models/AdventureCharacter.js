@@ -30,7 +30,26 @@ const skillSchema = new mongoose.Schema({
   // Jets séparés et nommés (« Toucher 5d100 », « Dégâts 5d8 »), voir dice-formula.js. Vide pour une
   // compétence à un seul jet sans nom : formula suffit. Sinon formula = formule du premier jet.
   rolls: { type: [new mongoose.Schema({ name: { type: String, default: '' }, formula: { type: String, required: true } }, { _id: false })], default: [] },
-  diceSides: { type: Number, default: 6 }
+  diceSides: { type: Number, default: 6 },
+  // Effet visuel lancé avec la compétence (id dans character.effects), facultatif.
+  effectId: { type: String, default: null }
+}, { _id: false });
+
+// Effet visuel sur la carte (public/js/effets.js) : forme, couleur, taille, et image facultative
+// (Media de type « effect » de cette aventure) qui vole vers la cible ou apparaît dessus.
+const effectSchema = new mongoose.Schema({
+  id: { type: String, required: true },
+  name: { type: String, required: true },
+  shape: { type: String, enum: Object.keys(require('../public/js/effets').SHAPES), required: true },
+  theme: { type: String, default: 'feu' },
+  color: { type: String, default: '#ff5a1f' },
+  size: { type: Number, default: 2 },
+  imageMediaId: { type: String, default: null },
+  // Animation WebM (déduit du fichier envoyé, jamais du client) plutôt qu'une image fixe.
+  imageVideo: { type: Boolean, default: false },
+  imageMode: { type: String, enum: ['fly', 'target', 'stretch'], default: 'fly' },
+  imageAngle: { type: Number, default: 0 },
+  imageSize: { type: Number, default: 1 }
 }, { _id: false });
 
 // Une image de la galerie du personnage (voir adventuresManager.js, « Galerie d'images »).
@@ -60,6 +79,7 @@ const adventureCharacterSchema = new mongoose.Schema({
   // aux autres joueurs (listPartyMembers n'en expose rien).
   playerNotes: { type: String, default: '' },
   skills: { type: [skillSchema], default: [] },
+  effects: { type: [effectSchema], default: [] },
   // Statistiques libres : clés définies par le MJ (roleplay.statDefinitions), valeurs numériques.
   stats: { type: mongoose.Schema.Types.Mixed, default: {} },
   // Modificateurs facultatifs par statistique (même clés que `stats`) — voir Roleplay.statModifiersEnabled.

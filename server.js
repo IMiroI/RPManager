@@ -64,6 +64,11 @@ app.use(helmet({ contentSecurityPolicy: false, referrerPolicy: { policy: 'strict
 // testée sur le chemin décodé : les pages HTML (/, /login, /legal, *.html…), l'API et tout
 // fichier absent continuent de passer par le limiteur ci-dessous (même seuil, même message).
 const servirPublic = express.static(path.join(__dirname, 'public'));
+// PixiJS (rendu WebGL des effets sur la carte, public/js/effets-pixi.js), servi tel qu'installé par pnpm :
+// la version est celle de package.json, jamais un CDN.
+const PIXI_DIST = path.join(__dirname, 'node_modules', 'pixi.js', 'dist');
+app.get('/vendor/pixi.min.js', (req, res) => res.sendFile('pixi.min.js', { root: PIXI_DIST, maxAge: '7d' }));
+app.get('/vendor/pixi.min.js.map', (req, res) => res.sendFile('pixi.min.js.map', { root: PIXI_DIST, maxAge: '7d' }));
 const EXTENSIONS_STATIQUES = /\.(css|js|mjs|map|svg|woff2?|ttf|otf|png|jpe?g|gif|webp|ico|txt)$/i;
 app.use((req, res, next) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') return next();
@@ -1730,6 +1735,38 @@ io.on('connection', (socket) => {
     if (!positions) return;
     io.to(sceneRooms(roleplayId, target)).emit('adv:token:removed', { sceneId: target, characterId, kind });
     if (kind === 'character' && sceneModes.get(String(target)) === 'dynamic') await refreshPlayerVision(roleplayId, target);
+  });
+
+  // Effet visuel (public/js/effets.js) lancé sur la carte par le joueur d'un personnage ou le MJ :
+  // transitoire comme un ping, joué chez tous ceux qui voient la scène. Le rayon et le projectile
+  // partent du jeton du personnage s'il est posé sur cette scène. 3 effets par seconde au plus.
+  let dernierEffet = 0;
+  socket.on('adv:fx:play', async ({ roleplayId, sceneId, characterId, effectId, x, y }) => {
+    if (!advRole || advRoleplayId !== roleplayId) return;
+    const isGm = advRole === 'gm';
+    if (!isGm && !advCharacterIds.has(characterId)) return;
+    const maintenant = Date.now();
+    if (maintenant - dernierEffet < 330) return;
+    dernierEffet = maintenant;
+    const target = targetSceneId(roleplayId, sceneId);
+    if (!target) return socket.emit('adv:error', 'Aucune carte n\'est montrée : l\'effet ne peut pas être lancé.');
+    const px = Number(x), py = Number(y);
+    if (!Number.isFinite(px) || !Number.isFinite(py)) return;
+    const character = await adv.getCharacterById(roleplayId, characterId);
+    const effect = character && (character.effects || []).find(e => e.id === effectId);
+    if (!effect) return;
+    const scene = await adv.getScene(roleplayId, target);
+    const jeton = scene && (scene.tokenPositions || []).find(t => t.characterId === characterId && (t.kind || 'character') === 'character');
+    io.to(sceneRooms(roleplayId, target)).emit('adv:fx', {
+      sceneId: target, characterId, name: effect.name, characterName: character.name,
+      shape: effect.shape, theme: effect.theme, color: effect.color, size: effect.size,
+      image: effect.imageMediaId ? {
+        url: `/api/adventures/${roleplayId}/media/${effect.imageMediaId}/file`,
+        video: !!effect.imageVideo, mode: effect.imageMode || 'fly', angle: effect.imageAngle || 0, size: effect.imageSize || 1
+      } : null,
+      from: jeton ? { x: jeton.x, y: jeton.y } : null,
+      to: { x: Math.min(100, Math.max(0, px)), y: Math.min(100, Math.max(0, py)) }
+    });
   });
 
   // Ping visuel (clic droit sur la carte ou un token) — purement transitoire, non persisté. Un ping

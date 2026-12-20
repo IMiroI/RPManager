@@ -6,7 +6,9 @@ const mongoose = require('mongoose');
 const mediaSchema = new mongoose.Schema({
   roleplay: { type: mongoose.Schema.Types.ObjectId, ref: 'Roleplay', required: true, index: true },
   owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-  kind: { type: String, enum: ['map', 'music', 'token', 'sprite', 'document'], required: true },
+  kind: { type: String, enum: ['map', 'music', 'token', 'sprite', 'document', 'effect'], required: true },
+  // Image d'effet : le personnage à qui elle appartient (sert à la retrouver et à la supprimer).
+  entityId: { type: String, default: null },
   originalName: { type: String, required: true },
   filename: { type: String, required: true },
   mimeType: { type: String, required: true },

@@ -10,9 +10,10 @@ const Scene = require('./models/Scene');
 const AdventureCharacter = require('./models/AdventureCharacter');
 const MusicTrack = require('./models/MusicTrack');
 const MusicLibrary = require('./musicLibrary');
-const { UPLOAD_ROOT } = require('./uploadStorage');
+const { UPLOAD_ROOT, EFFECT_LIMITS } = require('./uploadStorage');
 const DiceFormula = require('./public/js/dice-formula');
 const Visibilite = require('./public/js/visibilite');
+const Effets = require('./public/js/effets');
 
 function newId() {
   return randomBytes(6).toString('hex');
@@ -352,8 +353,10 @@ function sanitizeSkill(s) {
   const { rolls, error } = DiceFormula.parseRolls(saisis);
   if (error) return { error };
   const simple = rolls.length === 1 && !rolls[0].name;
+  const effectId = typeof s.effectId === 'string' && /^[\w-]{1,40}$/.test(s.effectId) ? s.effectId : null;
   return {
     skill: {
+      effectId,
       id: typeof s.id === 'string' && /^[\w-]{1,40}$/.test(s.id) ? s.id : newId(),
       name,
       description: typeof s.description === 'string' ? s.description.trim().slice(0, SKILL_DESC_MAX) : '',
@@ -392,7 +395,8 @@ async function loadSkillOwner(roleplayId, userId, characterId) {
 function normalizedSkills(character) {
   return (character.skills || []).map(s => ({
     id: s.id, name: s.name, description: s.description || '', formula: skillFormula(s),
-    rolls: (s.rolls || []).map(r => ({ name: r.name || '', formula: r.formula }))
+    rolls: (s.rolls || []).map(r => ({ name: r.name || '', formula: r.formula })),
+    effectId: s.effectId || null
   }));
 }
 
@@ -403,6 +407,7 @@ async function addCharacterSkill(roleplayId, userId, characterId, data) {
   if (skills.length >= MAX_SKILLS) return { error: `${MAX_SKILLS} compétences au plus par personnage.` };
   const { skill, error } = sanitizeSkill({ ...data, id: undefined });
   if (error) return { error };
+  if (skill.effectId && !(character.effects || []).some(e => e.id === skill.effectId)) skill.effectId = null;
   skills.push(skill);
   character.skills = skills;
   await character.save();
@@ -419,10 +424,110 @@ async function updateCharacterSkill(roleplayId, userId, characterId, skillId, da
   const jets = data.formula !== undefined && data.rolls === undefined ? { rolls: [] } : {};
   const { skill, error } = sanitizeSkill({ ...skills[index], ...data, ...jets, id: skillId });
   if (error) return { error };
+  if (skill.effectId && !(character.effects || []).some(e => e.id === skill.effectId)) skill.effectId = null;
   skills[index] = skill;
   character.skills = skills;
   await character.save();
   return { entity: character.toJSON(), skill };
+}
+
+// ─── Effets visuels d'un PJ (public/js/effets.js) : le joueur du personnage ou le MJ ──────
+function plainEffects(character) {
+  return (character.effects || []).map(e => ({
+    id: e.id, name: e.name, shape: e.shape, theme: e.theme, color: e.color, size: e.size,
+    imageMediaId: e.imageMediaId || null, imageVideo: !!e.imageVideo, imageMode: e.imageMode || 'fly', imageAngle: e.imageAngle || 0, imageSize: e.imageSize || 1
+  }));
+}
+
+// L'image d'un effet doit être une image d'effet envoyée pour ce personnage dans cette aventure.
+async function checkEffectImage(roleplayId, characterId, effect) {
+  if (!effect.imageMediaId) return { ...effect, imageVideo: false };
+  const media = await Media.findOne({ _id: effect.imageMediaId, roleplay: roleplayId, kind: 'effect', entityId: String(characterId) }).catch(() => null);
+  if (media) return { ...effect, imageVideo: String(media.mimeType).startsWith('video/') };
+  if (effect.shape === 'none') return { error: 'L\'image de l\'effet est introuvable : choisissez-en une autre.' };
+  return { ...effect, imageMediaId: null, imageVideo: false };
+}
+
+// Supprime les images d'effet du personnage qu'aucun effet n'utilise plus. Une image envoyée depuis
+// moins d'une heure est gardée : son formulaire n'est peut-être pas encore enregistré.
+// Efface les images d'effet que plus aucun effet n'utilise. Sans `onlyIds` : seulement celles de plus
+// d'une heure (une image tout juste envoyée attend que son formulaire soit enregistré). Avec `onlyIds` :
+// exactement ces images-là, quel que soit leur âge (l'image d'un effet modifié ou supprimé).
+async function purgeEffectImages(roleplayId, characterId, effects, onlyIds = null) {
+  const used = new Set(effects.map(e => e.imageMediaId).filter(Boolean));
+  const filter = { roleplay: roleplayId, kind: 'effect', entityId: String(characterId) };
+  if (onlyIds) filter._id = { $in: onlyIds.filter(id => /^[a-f0-9]{24}$/i.test(String(id))) };
+  else filter.createdAt = { $lt: new Date(Date.now() - 60 * 60 * 1000) };
+  const docs = await Media.find(filter).catch(() => []);
+  for (const doc of docs) {
+    if (used.has(String(doc._id))) continue;
+    await Media.deleteOne({ _id: doc._id });
+    fs.unlink(path.join(UPLOAD_ROOT, roleplayId, doc.filename), () => {});
+  }
+}
+
+async function addEffectImage(roleplayId, userId, characterId, file) {
+  const discard = () => fs.unlink(file.path || path.join(UPLOAD_ROOT, roleplayId, file.filename), () => {});
+  const character = await loadSkillOwner(roleplayId, userId, characterId);
+  if (!character) { discard(); return null; }
+  const video = String(file.mimetype).startsWith('video/');
+  if (!video && file.size > EFFECT_LIMITS.image) { discard(); return { error: 'Image trop lourde : 3 Mo au plus (8 Mo pour une animation WebM).' }; }
+  await purgeEffectImages(roleplayId, characterId, plainEffects(character));
+  const count = await Media.countDocuments({ roleplay: roleplayId, kind: 'effect', entityId: String(characterId) });
+  if (count >= Effets.MAX_EFFECTS + 10) { discard(); return { error: 'Trop d\'images d\'effet pour ce personnage : supprimez des effets d\'abord.' }; }
+  const media = await Media.create({
+    roleplay: roleplayId, owner: userId, kind: 'effect', entityId: String(characterId),
+    originalName: file.originalname, filename: file.filename, mimeType: file.mimetype, size: file.size
+  });
+  return { mediaId: media._id.toString(), video };
+}
+
+async function addCharacterEffect(roleplayId, userId, characterId, data) {
+  const character = await loadSkillOwner(roleplayId, userId, characterId);
+  if (!character) return null;
+  const effects = plainEffects(character);
+  if (effects.length >= Effets.MAX_EFFECTS) return { error: `${Effets.MAX_EFFECTS} effets au plus par personnage.` };
+  const clean = Effets.sanitize({ ...data, id: undefined }, newId);
+  if (clean.error) return { error: clean.error };
+  const effect = await checkEffectImage(roleplayId, characterId, clean.effect);
+  if (effect.error) return { error: effect.error };
+  effects.push(effect);
+  character.effects = effects;
+  await character.save();
+  return { entity: character.toJSON(), effect };
+}
+
+async function updateCharacterEffect(roleplayId, userId, characterId, effectId, data) {
+  const character = await loadSkillOwner(roleplayId, userId, characterId);
+  if (!character) return null;
+  const effects = plainEffects(character);
+  const index = effects.findIndex(e => e.id === effectId);
+  if (index === -1) return null;
+  const clean = Effets.sanitize({ ...effects[index], ...data, id: effectId }, newId);
+  if (clean.error) return { error: clean.error };
+  const effect = await checkEffectImage(roleplayId, characterId, clean.effect);
+  if (effect.error) return { error: effect.error };
+  const ancienne = effects[index].imageMediaId;
+  effects[index] = effect;
+  character.effects = effects;
+  await character.save();
+  if (ancienne && ancienne !== effect.imageMediaId) await purgeEffectImages(roleplayId, characterId, effects, [ancienne]).catch(() => {});
+  return { entity: character.toJSON(), effect };
+}
+
+// Supprimer un effet le retire aussi des compétences qui l'utilisaient.
+async function deleteCharacterEffect(roleplayId, userId, characterId, effectId) {
+  const character = await loadSkillOwner(roleplayId, userId, characterId);
+  if (!character) return null;
+  const effects = plainEffects(character);
+  const remaining = effects.filter(e => e.id !== effectId);
+  if (remaining.length === effects.length) return null;
+  character.effects = remaining;
+  character.skills = normalizedSkills(character).map(s => (s.effectId === effectId ? { ...s, effectId: null } : s));
+  await character.save();
+  const imageSupprimee = effects.find(e => e.id === effectId)?.imageMediaId;
+  if (imageSupprimee) await purgeEffectImages(roleplayId, characterId, remaining, [imageSupprimee]).catch(() => {});
+  return { entity: character.toJSON() };
 }
 
 // ─── Inventaire, histoire et notes modifiés depuis la fiche ──────
@@ -1265,6 +1370,7 @@ module.exports = {
   findCharacterByPlayerUsername, addInventoryDocument, removeInventoryDocument,
   appendPrivateMessage,
   addCharacterSkill, updateCharacterSkill, deleteCharacterSkill, editCharacterInventory, updateCharacterWriting,
+  addCharacterEffect, updateCharacterEffect, deleteCharacterEffect, addEffectImage,
   MAX_INVENTORY, ITEM_MAX, BACKSTORY_MAX, NOTES_MAX, skillFormula, MAX_SKILLS,
   addTokenImage, renameTokenImage, activateTokenImage, deleteTokenImage, tokenImagesOf, MAX_TOKEN_IMAGES,
   listPartyMembers, listNpcRoster, setTokenPosition,

@@ -86,6 +86,17 @@ const uploadToken = multer({
   limits: { fileSize: 3 * 1024 * 1024 }
 });
 
+// Image d'un effet sur la carte (flèche, dague, sort…) : GIF animé accepté, ou animation WebM
+// (fond transparent, comme les effets JB2A). 8 Mo pour une animation, 3 Mo pour une image (vérifié
+// après l'envoi, dans adventuresManager.addEffectImage).
+const EFFECT_MIME_EXT = { ...IMAGE_MIME_EXT, 'image/gif': '.gif', 'video/webm': '.webm' };
+const EFFECT_LIMITS = { image: 3 * 1024 * 1024, video: 8 * 1024 * 1024 };
+const uploadEffectImage = multer({
+  storage: makeStorage(EFFECT_MIME_EXT),
+  fileFilter: makeFileFilter(EFFECT_MIME_EXT),
+  limits: { fileSize: EFFECT_LIMITS.video }
+});
+
 const uploadSprite = multer({
   storage: makeStorage(SPRITE_MIME_EXT),
   fileFilter: makeFileFilter(SPRITE_MIME_EXT),
@@ -122,4 +133,4 @@ const uploadLibraryTrack = multer({
   limits: { fileSize: 30 * 1024 * 1024 }
 });
 
-module.exports = { mapUploadKind, MAP_LIMITS, uploadMap, uploadMusic, uploadToken, uploadSprite, uploadDocument, uploadLibraryTrack, libraryDir, UPLOAD_ROOT };
+module.exports = { mapUploadKind, MAP_LIMITS, uploadMap, uploadMusic, uploadToken, uploadEffectImage, EFFECT_LIMITS, uploadSprite, uploadDocument, uploadLibraryTrack, libraryDir, UPLOAD_ROOT };

@@ -7,7 +7,7 @@ const path = require('path');
 const { requireAuth } = require('./auth');
 const adv = require('./adventuresManager');
 const { parseUvtt } = require('./uvtt');
-const { mapUploadKind, MAP_LIMITS, uploadMap, uploadMusic, uploadToken, uploadSprite, uploadDocument, libraryDir, UPLOAD_ROOT } = require('./uploadStorage');
+const { mapUploadKind, MAP_LIMITS, uploadMap, uploadMusic, uploadToken, uploadEffectImage, uploadSprite, uploadDocument, libraryDir, UPLOAD_ROOT } = require('./uploadStorage');
 const adventureEngine = require('./adventureEngine');
 
 const router = express.Router();
@@ -320,6 +320,26 @@ router.post('/:id/character/:characterId/skills', requireAuth, async (req, res) 
 router.put('/:id/character/:characterId/skills/:skillId', requireAuth, async (req, res) => {
   skillResult(req, res, await adv.updateCharacterSkill(req.params.id, req.session.userId, req.params.characterId, req.params.skillId, req.body || {}));
 });
+// ─── Effets visuels d'un PJ (le joueur qui le possède, ou le MJ) ─────
+router.post('/:id/character/:characterId/effects', requireAuth, async (req, res) => {
+  skillResult(req, res, await adv.addCharacterEffect(req.params.id, req.session.userId, req.params.characterId, req.body || {}), 201);
+});
+router.put('/:id/character/:characterId/effects/:effectId', requireAuth, async (req, res) => {
+  skillResult(req, res, await adv.updateCharacterEffect(req.params.id, req.session.userId, req.params.characterId, req.params.effectId, req.body || {}));
+});
+// Image d'un effet : envoyée dès qu'elle est choisie, puis enregistrée avec l'effet (imageMediaId).
+router.post('/:id/character/:characterId/effect-image', requireAuth, handleUpload(uploadEffectImage.single('file')), async (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'Aucun fichier reçu' });
+  const result = await adv.addEffectImage(req.params.id, req.session.userId, req.params.characterId, req.file);
+  // (une animation de plus de 8 Mo est refusée par multer avant d'arriver ici)
+  if (!result) return res.status(404).json({ error: 'Personnage introuvable' });
+  if (result.error) return res.status(400).json({ error: result.error });
+  res.status(201).json(result);
+});
+router.delete('/:id/character/:characterId/effects/:effectId', requireAuth, async (req, res) => {
+  skillResult(req, res, await adv.deleteCharacterEffect(req.params.id, req.session.userId, req.params.characterId, req.params.effectId));
+});
+
 // Inventaire (le joueur du personnage ou le MJ) : une opération à la fois, voir editCharacterInventory.
 router.patch('/:id/character/:characterId/inventory', requireAuth, async (req, res) => {
   const result = await adv.editCharacterInventory(req.params.id, req.session.userId, req.params.characterId, req.body || {});
