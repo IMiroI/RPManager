@@ -320,6 +320,21 @@ router.post('/:id/character/:characterId/skills', requireAuth, async (req, res) 
 router.put('/:id/character/:characterId/skills/:skillId', requireAuth, async (req, res) => {
   skillResult(req, res, await adv.updateCharacterSkill(req.params.id, req.session.userId, req.params.characterId, req.params.skillId, req.body || {}));
 });
+// Inventaire (le joueur du personnage ou le MJ) : une opération à la fois, voir editCharacterInventory.
+router.patch('/:id/character/:characterId/inventory', requireAuth, async (req, res) => {
+  const result = await adv.editCharacterInventory(req.params.id, req.session.userId, req.params.characterId, req.body || {});
+  if (!result) return res.status(404).json({ error: 'Personnage introuvable' });
+  if (result.error) return res.status(result.conflict ? 409 : 400).json({ error: result.error });
+  characterChanged(req.params.id, result.entity);
+  res.json(result.entity);
+});
+// Histoire et notes du joueur (son personnage seulement).
+router.put('/:id/character/:characterId/writing', requireAuth, async (req, res) => {
+  const result = await adv.updateCharacterWriting(req.params.id, req.session.userId, req.params.characterId, req.body || {});
+  if (!result) return res.status(404).json({ error: 'Personnage introuvable' });
+  characterChanged(req.params.id, result.entity);
+  res.json(result.entity);
+});
 router.delete('/:id/character/:characterId/skills/:skillId', requireAuth, async (req, res) => {
   skillResult(req, res, await adv.deleteCharacterSkill(req.params.id, req.session.userId, req.params.characterId, req.params.skillId));
 });

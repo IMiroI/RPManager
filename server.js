@@ -1337,13 +1337,21 @@ io.on('connection', (socket) => {
     }
     if (!skill) return;
 
-    const parsed = DiceFormula.parse(adv.skillFormula(skill));
-    if (parsed.error) return socket.emit('adv:error', `Formule de « ${skill.name} » invalide : ${parsed.error}`);
-    const { total, parts } = DiceFormula.roll(parsed.terms, (sides) => randomInt(1, sides + 1));
-    // Un 1d100 dans la formule garde les critiques du système d'origine (≤ 5 réussite, ≥ 95 échec).
-    const d100 = parts.find(p => p.type === 'dice' && p.count === 1 && p.sides === 100);
+    // Un ou plusieurs jets séparés (« Toucher 5d100 », « Dégâts 5d8 »), lancés chacun pour soi.
+    const jets = [];
+    for (const r of DiceFormula.skillRolls(skill)) {
+      const parsed = DiceFormula.parse(r.formula);
+      if (parsed.error) return socket.emit('adv:error', `Formule de « ${skill.name} » invalide : ${parsed.error}`);
+      const { total, parts } = DiceFormula.roll(parsed.terms, (sides) => randomInt(1, sides + 1));
+      jets.push({ name: r.name, formula: parsed.formula, total, parts });
+    }
+    const [premier] = jets;
+    // Un jet unique avec un 1d100 garde les critiques du système d'origine (≤ 5 réussite, ≥ 95 échec) ;
+    // avec plusieurs jets, chaque d100 est signalé à l'affichage.
+    const d100 = jets.length === 1 ? premier.parts.find(p => p.type === 'dice' && p.count === 1 && p.sides === 100) : null;
     const roll = {
-      skillId, skillName: skill.name, formula: parsed.formula, total, parts,
+      skillId, skillName: skill.name, formula: premier.formula, total: premier.total, parts: premier.parts,
+      ...(jets.length > 1 || premier.name ? { rolls: jets } : {}),
       percentile: d100 ? d100.rolls[0] : null, secret: visibility !== 'public'
     };
     const result = { characterId, kind: isNpc ? 'npc' : 'character', characterName: author.name, ...roll };

@@ -43,10 +43,12 @@
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ic = (name) => `<svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-${name}"/></svg>`;
 
-  // Formule d'une compétence, y compris celles d'avant les formules (1d100 + 1dX).
+  // Résumé des jets d'une compétence : « 1d20+3 », ou « Toucher 5d100 · Dégâts 5d8 » (plusieurs jets
+  // séparés). Couvre aussi les compétences d'avant les formules (1d100 + 1dX).
   function formulaOf(skill) {
-    return skill.formula || global.DiceFormula.legacyFormula(skill.diceSides);
+    return global.DiceFormula.describeRolls(global.DiceFormula.skillRolls(skill));
   }
+  const MAX_ROLLS = () => global.DiceFormula.MAX_ROLLS;
 
   function createSkillList(container, opts) {
     const uid = opts.idPrefix ? `competences-${opts.idPrefix}` : `competences-${++compteur}`;
@@ -66,7 +68,26 @@
     const base = () => `/api/adventures/${typeof opts.roleplayId === 'function' ? opts.roleplayId() : opts.roleplayId}/character/${opts.getEntity().id}/skills`;
 
     function formHtml(skill) {
-      const d = etat().draft || { name: skill?.name || '', formula: skill ? formulaOf(skill) : '', description: skill?.description || '' };
+      const d = etat().draft || {
+        name: skill?.name || '',
+        rolls: skill ? global.DiceFormula.skillRolls(skill) : [{ name: '', formula: '' }],
+        description: skill?.description || ''
+      };
+      const e = etat().erreur;
+      const plusieurs = d.rolls.length > 1;
+      // Une ligne par jet : nom (facultatif s'il n'y a qu'un jet), formule, retirer.
+      const lignesJets = d.rolls.map((r, i) => {
+        const fautif = e && e.champ === 'roll' && e.index === i;
+        const cleFormule = i === 0 ? 'champ-formule' : `champ-formule-${i}`;
+        const qui = r.name ? `« ${esc(r.name)} »` : `du jet ${i + 1}`;
+        return `<li class="competences__jet${plusieurs ? '' : ' competences__jet--seul'}">
+          ${plusieurs
+            ? `<input type="text" class="champ champ--petit" data-field="roll-name" data-index="${i}" ${f(`jet-nom-${i}`)} maxlength="${global.DiceFormula.ROLL_NAME_MAX}" value="${esc(r.name)}" placeholder="Jet ${i + 1}" aria-label="Nom du jet ${i + 1}" autocomplete="off">`
+            : `<input type="hidden" data-field="roll-name" value="${esc(r.name)}">`}
+          <input type="text" class="champ champ--petit chiffres" ${i === 0 ? `id="${uid}-formule"` : ''} data-field="formula" data-index="${i}" ${f(cleFormule)} maxlength="${global.DiceFormula.MAX_LENGTH}" value="${esc(r.formula)}" placeholder="1d20+3" spellcheck="false" autocomplete="off" aria-label="${plusieurs ? `Formule ${qui}` : 'Jet de dés'}"${fautif ? ' aria-invalid="true"' : ''} aria-describedby="${[`${uid}-aide-formule`, fautif ? `${uid}-err-roll` : null].filter(Boolean).join(' ')}">
+          ${plusieurs ? `<button type="button" class="bouton bouton--discret bouton--petit bouton--icone" data-act="remove-roll" data-index="${i}" ${f(`jet-retirer-${i}`)} aria-label="Retirer le jet ${r.name ? esc(r.name) : i + 1}" title="Retirer ce jet">${ic('retirer')}</button>` : ''}
+        </li>`;
+      }).join('');
       const titre = skill ? `Modifier « ${esc(skill.name)} »` : 'Nouvelle compétence';
       const err = (champ) => (etat().erreur && etat().erreur.champ === champ ? `<p class="champ-erreur" id="${uid}-err-${champ}">${esc(etat().erreur.message)}</p>` : '');
       const decrit = (champ, aide) => [aide, etat().erreur && etat().erreur.champ === champ ? `${uid}-err-${champ}` : null].filter(Boolean).join(' ');
@@ -77,12 +98,13 @@
           <input type="text" class="champ champ--petit" id="${uid}-nom" data-field="name" ${f('champ-nom')} maxlength="${NAME_MAX}" value="${esc(d.name)}"${etat().erreur?.champ === 'name' ? ' aria-invalid="true"' : ''} aria-describedby="${decrit('name')}" autocomplete="off">
           ${err('name')}
         </div>
-        <div class="competences__champ">
-          <label class="libelle" for="${uid}-formule">Jet de dés</label>
-          <input type="text" class="champ champ--petit chiffres" id="${uid}-formule" data-field="formula" ${f('champ-formule')} maxlength="${global.DiceFormula.MAX_LENGTH}" value="${esc(d.formula)}" placeholder="1d20+3" spellcheck="false" autocomplete="off"${etat().erreur?.champ === 'formula' ? ' aria-invalid="true"' : ''} aria-describedby="${decrit('formula', `${uid}-aide-formule`)}">
-          <p class="texte-aide" id="${uid}-aide-formule">Des dés et des nombres : 1d20+3, 2d6+1d4, 1d100.</p>
-          ${err('formula')}
-        </div>
+        <fieldset class="competences__champ competences__champ--large competences__jets">
+          <legend class="libelle">${plusieurs ? `Jets de dés (${d.rolls.length})` : 'Jet de dés'}</legend>
+          <ol class="competences__jets-liste">${lignesJets}</ol>
+          <p class="texte-aide" id="${uid}-aide-formule">Des dés et des nombres : 1d20+3, 2d6+1d4, 1d100. Plusieurs jets sont lancés séparément, dé par dé : par exemple Toucher 5d100 et Dégâts 5d8.</p>
+          ${e && e.champ === 'roll' ? `<p class="champ-erreur" id="${uid}-err-roll">${esc(e.message)}</p>` : ''}
+          ${d.rolls.length < MAX_ROLLS() ? `<button type="button" class="bouton bouton--discret bouton--petit" data-act="add-roll" ${f('jet-ajouter')}>${ic('ajouter')}Ajouter un jet</button>` : `<p class="texte-aide">${MAX_ROLLS()} jets au plus.</p>`}
+        </fieldset>
         <div class="competences__champ competences__champ--large">
           <label class="libelle" for="${uid}-desc">Description <span class="texte-aide">(facultatif)</span></label>
           <textarea class="champ champ--petit" id="${uid}-desc" data-field="description" ${f('champ-desc')} rows="2" maxlength="${DESC_MAX}">${esc(d.description)}</textarea>
@@ -142,9 +164,33 @@
     function lireFormulaire(form) {
       return {
         name: form.querySelector('[data-field="name"]').value,
-        formula: form.querySelector('[data-field="formula"]').value,
+        rolls: [...form.querySelectorAll('.competences__jet')].map(li => ({
+          name: li.querySelector('[data-field="roll-name"]').value,
+          formula: li.querySelector('[data-field="formula"]').value
+        })),
         description: form.querySelector('[data-field="description"]').value
       };
+    }
+
+    function ajouterJet(form) {
+      const d = lireFormulaire(form);
+      if (d.rolls.length >= MAX_ROLLS()) return;
+      d.rolls.push({ name: '', formula: '' });
+      etat().draft = d;
+      if (etat().erreur && etat().erreur.champ === 'roll') etat().erreur = null;
+      render(`jet-nom-${d.rolls.length - 1}`);
+      annoncer(`Jet ${d.rolls.length} ajouté.`);
+    }
+    function retirerJet(form, i) {
+      const d = lireFormulaire(form);
+      if (d.rolls.length <= 1) return;
+      d.rolls.splice(i, 1);
+      if (d.rolls.length === 1) d.rolls[0].name = ''; // un jet seul n'a pas de nom (champ masqué)
+      etat().draft = d;
+      etat().erreur = null;
+      // Focus : le jet suivant (qui prend sa place), sinon le précédent.
+      render(d.rolls.length > 1 ? `jet-retirer-${Math.min(i, d.rolls.length - 1)}` : 'champ-formule');
+      annoncer('Jet retiré.');
     }
 
     function ouvrir(id) {
@@ -184,9 +230,14 @@
       etat().draft = valeurs;
       const nom = valeurs.name.trim();
       if (!nom) { etat().erreur = { champ: 'name', message: 'Donnez un nom à la compétence.' }; render('champ-nom'); return; }
-      const parsed = global.DiceFormula.parse(valeurs.formula);
-      if (parsed.error) { etat().erreur = { champ: 'formula', message: parsed.error }; render('champ-formule'); return; }
-      const corps = { name: nom, formula: parsed.formula, description: valeurs.description.trim() };
+      const verdict = global.DiceFormula.parseRolls(valeurs.rolls);
+      if (verdict.error) {
+        const i = Math.max(0, verdict.index);
+        etat().erreur = { champ: 'roll', index: i, message: verdict.error };
+        render(i === 0 ? 'champ-formule' : `champ-formule-${i}`);
+        return;
+      }
+      const corps = { name: nom, rolls: verdict.rolls, description: valeurs.description.trim() };
       const nouveau = form.dataset.form === 'new';
       const idAvant = etat().editing;
       etat().editing = null; etat().erreur = null; // la réponse redessine la liste sans le formulaire
@@ -198,8 +249,9 @@
         })
         : await call('PUT', `${base()}/${encodeURIComponent(idAvant)}`, corps, `modifier-${idAvant}`);
       if (error) {
-        etat().editing = idAvant; etat().erreur = { champ: /formule|dé|terme|nombre/i.test(error) ? 'formula' : 'form', message: error };
-        render(etat().erreur.champ === 'formula' ? 'champ-formule' : 'enregistrer');
+        const jetFautif = /formule|dé|terme|nombre|jet/i.test(error);
+        etat().editing = idAvant; etat().erreur = jetFautif ? { champ: 'roll', index: 0, message: error } : { champ: 'form', message: error };
+        render(jetFautif ? 'champ-formule' : 'enregistrer');
         return;
       }
       etat().draft = null;
@@ -232,6 +284,8 @@
         case 'edit': ouvrir(id); break;
         case 'cancel': fermer(etat().editing === 'new' ? 'ajouter' : `modifier-${etat().editing}`); break;
         case 'delete': if (!busy) supprimer(id); break;
+        case 'add-roll': ajouterJet(btn.closest('form')); break;
+        case 'remove-roll': retirerJet(btn.closest('form'), Number(btn.dataset.index)); break;
         case 'roll': opts.roll(id, false); break;
         case 'roll-secret': opts.roll(id, true); break;
       }
@@ -262,17 +316,24 @@
   // leur affichage. d100Span / mentionCritique : ceux de la page (critiques d'un 1d100).
   function formatSkillRoll(e, d100Span, mentionCritique) {
     const quoi = `<span class="entree__quoi">${esc(e.skillName)}</span>`;
-    if (!e.formula) {
+    if (!e.formula && !(Array.isArray(e.rolls) && e.rolls.length)) {
       return `${quoi} <span class="des"><span class="des__type">1d100</span>${d100Span(e.percentile)}<span class="des__type">1d${e.diceSides}</span><span class="des__valeur">${e.skillRoll}</span></span>${mentionCritique(e.percentile)}`;
     }
-    const parts = (e.parts || []).map((p, i) => {
+    // Dés d'un jet, un par un. Un d100 parmi plusieurs dés est signalé s'il est critique (≤ 5, ≥ 95).
+    const detail = (parts) => (parts || []).map((p, i) => {
       const op = p.sign < 0 ? '− ' : (i ? '+ ' : '');
       if (p.type === 'const') return `${op}${p.value}`;
-      const des = p.count === 1 && p.sides === 100 ? d100Span(p.rolls[0]) : (p.rolls || []).join(', ');
+      const des = p.count === 1 && p.sides === 100
+        ? d100Span(p.rolls[0])
+        : (p.rolls || []).map(v => (p.sides === 100 && (v <= 5 || v >= 95)) ? `<span class="des__critique des__critique--${v <= 5 ? 'reussite' : 'echec'}">${v} (${v <= 5 ? 'réussite critique' : 'échec critique'})</span>` : v).join(', ');
       return `${op}${p.count}d${p.sides} [${des}]`;
     }).join(' ');
+    if (Array.isArray(e.rolls) && e.rolls.length) {
+      const lignes = e.rolls.map((r, i) => `<span class="des des--ligne"><span class="des__nom">${esc(r.name || `Jet ${i + 1}`)}</span> <span class="des__type">${detail(r.parts)} =</span> <span class="des__valeur">${r.total}</span></span>`).join('');
+      return `${quoi}<span class="des__jets">${lignes}</span>`;
+    }
     const critique = typeof e.percentile === 'number' ? mentionCritique(e.percentile) : '';
-    return `${quoi} <span class="des"><span class="des__type">${parts} =</span><span class="des__valeur">${e.total}</span></span>${critique}`;
+    return `${quoi} <span class="des"><span class="des__type">${detail(e.parts)} =</span><span class="des__valeur">${e.total}</span></span>${critique}`;
   }
 
   global.formatSkillRoll = formatSkillRoll;

@@ -915,6 +915,13 @@ textarea.champ { height: auto; min-height: 88px; padding: var(--espace-proche); 
 }
 .des__valeur--reussite { color: var(--reussite); }
 .des__valeur--echec { color: var(--echec); }
+/* Compétence à plusieurs jets : une ligne par jet, dé par dé, avec son total */
+.des__jets { display: grid; gap: 2px; margin-top: 2px; }
+.des--ligne { display: flex; }
+.des__nom { color: var(--texte); font-weight: var(--graisse-moyenne); }
+.des__critique { font-weight: var(--graisse-forte); }
+.des__critique--reussite { color: var(--reussite); }
+.des__critique--echec { color: var(--echec); }
 /* La mention écrite est obligatoire : la couleur ne porte jamais seule le sens */
 .mention-critique { font-size: var(--taille-legende); font-weight: var(--graisse-forte); }
 .mention-critique--reussite { color: var(--reussite); }
@@ -1537,6 +1544,10 @@ body:has(> .page-seance:not([hidden])) { overflow: auto; }
   border-top: 1px solid var(--filet);
 }
 .competence-edition > .champ--description { grid-column: 1 / -1; }
+/* PNJ de l'éditeur : nom et retirer, puis un ou plusieurs jets nommés */
+.competence-edition--jets { grid-template-columns: minmax(0, 1fr) auto; }
+.jets-edition { grid-column: 1 / -1; display: grid; gap: var(--espace-serre); justify-items: start; }
+.jet-edition { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem auto; gap: var(--espace-serre); width: 100%; }
 
 /* Documents de l'inventaire */
 .documents { display: flex; flex-wrap: wrap; gap: var(--espace-serre); margin-bottom: var(--espace-proche); }
@@ -1548,6 +1559,24 @@ body:has(> .page-seance:not([hidden])) { overflow: auto; }
 .texte-aide + .texte-aide { margin-top: var(--espace-serre); }
 .notes-completes { color: var(--texte-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .notes-completes--vide { color: var(--texte-3); }
+
+/* Inventaire modifiable (fiche-joueur.js) : un objet par ligne, actions à droite, ajout en bas */
+.inventaire-edit { display: grid; gap: var(--espace-proche); }
+.inventaire-edit__liste { margin: 0; padding: 0; list-style: none; }
+.inventaire-edit__ligne { display: flex; align-items: center; gap: var(--espace-serre); min-height: var(--hauteur-commande-petite); padding: 2px 0; border-bottom: 1px solid var(--filet); }
+.inventaire-edit__nom { flex: 1; min-width: 0; color: var(--texte-2); overflow-wrap: anywhere; }
+.inventaire-edit__actions { display: flex; flex: none; gap: 2px; }
+.inventaire-edit__actions .bouton[aria-disabled="true"] { opacity: 0.35; cursor: default; }
+.inventaire-edit__form { display: flex; flex: 1; gap: var(--espace-serre); min-width: 0; }
+.inventaire-edit__form .champ { flex: 1; min-width: 0; }
+.icone--haut { transform: rotate(-90deg); }
+.icone--bas { transform: rotate(90deg); }
+
+/* Texte enregistré pendant la frappe (histoire, bloc-notes du joueur) */
+.note-auto { display: grid; gap: var(--espace-serre); }
+.note-auto textarea { resize: vertical; min-height: calc(var(--hauteur-commande-petite) * 3); }
+.note-auto__pied { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--espace-serre); margin: 0; }
+.note-auto__statut[data-etat="erreur"] { color: var(--echec); }
 .lien-discret { color: var(--texte-2); text-decoration: underline; text-underline-offset: 3px; }
 .lien-discret:hover { color: var(--texte); }
 
@@ -1807,6 +1836,12 @@ body:has(> .page-seance:not([hidden])) { overflow: auto; }
 .competences__champ .texte-aide { margin: 0; font-size: var(--taille-legende); }
 .competences__champ textarea { resize: vertical; min-height: calc(var(--hauteur-commande-petite) * 2); height: auto; }
 .competences__boutons { display: flex; gap: var(--espace-proche); }
+/* Plusieurs jets séparés : une ligne par jet (nom, formule, retirer) */
+.competences__jets { margin: 0; padding: 0; border: 0; min-width: 0; }
+.competences__jets > .bouton { justify-self: start; }
+.competences__jets-liste { display: grid; gap: var(--espace-serre); margin: 0; padding: 0; list-style: none; }
+.competences__jet { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--espace-serre); align-items: center; }
+.competences__jet--seul { grid-template-columns: minmax(0, 1fr); }
 @media (max-width: 480px) { .competences__formulaire { grid-template-columns: minmax(0, 1fr); } }
 
 /* ---------------------------------------------------------------------

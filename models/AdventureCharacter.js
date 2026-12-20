@@ -27,6 +27,9 @@ const skillSchema = new mongoose.Schema({
   // Formule de dés libre (public/js/dice-formula.js), ex : « 1d20+5 ». Vide sur une compétence d'avant
   // les formules : elle se lance alors en 1d100 + 1d(diceSides).
   formula: { type: String, default: '' },
+  // Jets séparés et nommés (« Toucher 5d100 », « Dégâts 5d8 »), voir dice-formula.js. Vide pour une
+  // compétence à un seul jet sans nom : formula suffit. Sinon formula = formule du premier jet.
+  rolls: { type: [new mongoose.Schema({ name: { type: String, default: '' }, formula: { type: String, required: true } }, { _id: false })], default: [] },
   diceSides: { type: Number, default: 6 }
 }, { _id: false });
 
@@ -53,6 +56,9 @@ const adventureCharacterSchema = new mongoose.Schema({
   tokenColor: { type: String, default: '#c9a227' }, // couleur du contour du token sur la carte
   ko: { type: Boolean, default: false }, // KO/mort — affiche une croix rouge sur le token, géré par le MJ
   backstory: { type: String, default: '' },
+  // Bloc-notes du joueur sur son personnage : écrit par le joueur, lu aussi par le MJ, jamais envoyé
+  // aux autres joueurs (listPartyMembers n'en expose rien).
+  playerNotes: { type: String, default: '' },
   skills: { type: [skillSchema], default: [] },
   // Statistiques libres : clés définies par le MJ (roleplay.statDefinitions), valeurs numériques.
   stats: { type: mongoose.Schema.Types.Mixed, default: {} },

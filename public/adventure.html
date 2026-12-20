@@ -289,6 +289,7 @@
   <script src="/js/carte-media.js"></script>
   <script src="/js/dice-formula.js"></script>
   <script src="/js/competences.js"></script>
+  <script src="/js/fiche-joueur.js"></script>
   <script src="/js/music-sync.js"></script>
   <script>
     // ─── État de la page ────
@@ -654,12 +655,13 @@
       return `<span class="document"><button type="button" class="etiquette etiquette--contour" data-media-id="${esc(mediaId)}" data-name="${esc(nom || 'Document')}" onclick="openDocumentViewerFromChip(this)">${ic('document', 'icone--petite')}${esc(nom || 'Document')}</button></span>`;
     }
 
-    function inventaireHtml(inventory, inventoryDocuments) {
-      const objets = (inventory && inventory.length) ? `<ul class="inventaire">${inventory.map(i => `<li>${esc(i)}</li>`).join('')}</ul>` : '';
-      const docs = (inventoryDocuments && inventoryDocuments.length)
-        ? `<div class="documents">${inventoryDocuments.map(d => documentHtml(d.mediaId, d.name)).join('')}</div>`
+    // Inventaire : objets modifiables par le joueur (fiche-joueur.js, monté par monterGaleries), puis
+    // les documents déposés par le MJ, en lecture seule.
+    function inventaireHtml(character) {
+      const docs = (character.inventoryDocuments || []).length
+        ? `<span class="libelle">Documents du MJ</span><div class="documents">${character.inventoryDocuments.map(d => documentHtml(d.mediaId, d.name)).join('')}</div>`
         : '';
-      return (objets + docs) || '<p class="fiche__vide">Inventaire vide.</p>';
+      return `<div data-inventaire-personnage="${character.id}"></div>${docs}`;
     }
 
     // Notes du MJ (character.journal), la plus récente d'abord
@@ -690,13 +692,14 @@
       const section = (id, titre, contenu) => `<section class="fiche__section" id="${prefixe}-${id}" aria-labelledby="${prefixe}-t-${id}"><h3 class="fiche__titre" id="${prefixe}-t-${id}">${titre}</h3>${contenu}</section>`;
       return `
         <nav class="sommaire-fiche" aria-label="Sections de la fiche">
-          <a href="#${prefixe}-stats">Statistiques</a><a href="#${prefixe}-comp">Compétences</a><a href="#${prefixe}-inv">Inventaire</a><a href="#${prefixe}-notes">Notes du MJ</a><a href="#${prefixe}-histoire">Histoire</a>
+          <a href="#${prefixe}-stats">Statistiques</a><a href="#${prefixe}-comp">Compétences</a><a href="#${prefixe}-inv">Inventaire</a><a href="#${prefixe}-mes-notes">Mes notes</a><a href="#${prefixe}-notes">Notes du MJ</a><a href="#${prefixe}-histoire">Histoire</a>
         </nav>
         ${section('stats', 'Statistiques', `<div id="${prefixe === 'live' ? 'live-stats-display' : 'char-detail-stats'}">${statsHtml(character, avecJets)}</div>`)}
         ${section('comp', 'Compétences', `<div id="${prefixe === 'live' ? 'live-skills-list' : 'char-detail-skills'}">${competencesHtml(character, avecJets)}</div>`)}
-        ${section('inv', 'Inventaire', `<div id="${prefixe === 'live' ? 'live-inventory-display' : 'char-detail-inventory'}">${inventaireHtml(character.inventory, character.inventoryDocuments)}</div>`)}
+        ${section('inv', 'Inventaire', `<div id="${prefixe === 'live' ? 'live-inventory-display' : 'char-detail-inventory'}">${inventaireHtml(character)}</div>`)}
+        ${section('mes-notes', 'Mes notes', `<div data-note-personnage="${character.id}" data-champ="playerNotes" data-prefixe="${prefixe}"></div>`)}
         ${section('notes', 'Notes du MJ', `<div id="${prefixe === 'live' ? 'live-journal' : 'char-detail-journal'}">${notesHtml(character.journal)}</div>`)}
-        ${section('histoire', 'Histoire', `<p class="notes-completes${character.backstory ? '' : ' notes-completes--vide'}">${esc(character.backstory || 'Aucune histoire renseignée.')}</p>`)}
+        ${section('histoire', 'Histoire', `<div data-note-personnage="${character.id}" data-champ="backstory" data-prefixe="${prefixe}"></div>`)}
         <div class="fiche__section">${apparenceHtml(character, prefixe === 'live' ? 'live' : 'char-detail', false)}</div>
       `;
     }
@@ -733,6 +736,32 @@
           toast: (message, type) => showToast(message, type)
         }).render();
       });
+      racine.querySelectorAll('[data-inventaire-personnage]').forEach((hote) => {
+        const id = hote.dataset.inventairePersonnage;
+        createInventoryList(hote, {
+          roleplayId: adventure.id,
+          idPrefix: racine.id === 'char-detail-corps' ? 'detail' : 'live',
+          getEntity: () => myCharacters.find(c => c.id === id),
+          onStart: (characterId) => changementsPropres.set(characterId, Date.now()),
+          onUpdated: (character) => majPersonnage(character)
+        }).render();
+      });
+      // Mes notes (lues aussi par le MJ) et Histoire : enregistrées pendant la frappe.
+      const TEXTES = {
+        playerNotes: { libelle: 'Bloc-notes', aide: 'Indices, noms, pistes… Enregistré automatiquement. Le MJ peut le lire, les autres joueurs non.', max: 10000, lignes: 6 },
+        backstory: { libelle: 'Histoire du personnage', aide: 'Enregistrée automatiquement.', max: 5000, lignes: 5 }
+      };
+      racine.querySelectorAll('[data-note-personnage]').forEach((hote) => {
+        const id = hote.dataset.notePersonnage;
+        const champ = hote.dataset.champ;
+        createAutoNote(hote, {
+          roleplayId: adventure.id,
+          champ, id: `${hote.dataset.prefixe}-${champ}`, ...TEXTES[champ],
+          getEntity: () => myCharacters.find(c => c.id === id),
+          onStart: (characterId) => changementsPropres.set(characterId, Date.now()),
+          onUpdated: (character) => majPersonnageSansFiche(character)
+        }).render();
+      });
       racine.querySelectorAll('[data-galerie-personnage]').forEach((hote) => {
         const id = hote.dataset.galeriePersonnage;
         createTokenGallery(hote, {
@@ -748,6 +777,14 @@
 
     // Personnage à jour (galerie d'images, ou changement venu du MJ) : copie locale, membres du groupe
     // pour la carte et l'initiative, puis les vues.
+    // Notes et histoire enregistrées pendant la frappe : copie locale à jour, sans redessiner la fiche
+    // (le champ en cours de saisie reste tel quel). La liste « Vos personnages » montre l'histoire.
+    function majPersonnageSansFiche(character) {
+      const idx = myCharacters.findIndex(c => c.id === character.id);
+      if (idx >= 0) myCharacters[idx] = character; else myCharacters.push(character);
+      if (!document.getElementById('screen-characters').hidden) renderMyCharactersList();
+    }
+
     function majPersonnage(character) {
       const idx = myCharacters.findIndex(c => c.id === character.id);
       if (idx >= 0) myCharacters[idx] = character; else myCharacters.push(character);

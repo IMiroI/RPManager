@@ -323,14 +323,23 @@
           </section>
           <section class="fiche__section" aria-labelledby="char-edit-t-inv">
             <h3 class="fiche__titre" id="char-edit-t-inv">Inventaire</h3>
-            <label class="libelle" for="char-edit-inventory">Un objet par ligne</label>
-            <textarea class="champ" id="char-edit-inventory" rows="4"></textarea>
+            <p class="texte-aide">Enregistré tout de suite ; le joueur peut aussi le modifier depuis sa fiche.</p>
+            <div id="char-edit-inventory"></div>
             <div class="fiche__champ">
               <span class="libelle">Documents</span>
               <div id="char-edit-inventory-docs"></div>
               <button type="button" class="bouton bouton--petit" data-exige="connexion" onclick="document.getElementById('char-edit-inventory-doc-input').click()"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-televerser"/></svg>Déposer un document (.txt)</button>
               <input type="file" id="char-edit-inventory-doc-input" accept=".txt,text/plain" hidden onchange="uploadInventoryDocument(this.files[0])">
             </div>
+          </section>
+          <section class="fiche__section" aria-labelledby="char-edit-t-notes-joueur">
+            <h3 class="fiche__titre" id="char-edit-t-notes-joueur">Notes du joueur</h3>
+            <p class="texte-aide">Son bloc-notes, mis à jour pendant qu'il écrit. Lecture seule.</p>
+            <p class="notes-completes" id="char-edit-notes-joueur"></p>
+          </section>
+          <section class="fiche__section" aria-labelledby="char-edit-t-histoire">
+            <h3 class="fiche__titre" id="char-edit-t-histoire">Histoire</h3>
+            <p class="notes-completes" id="char-edit-histoire"></p>
           </section>
           <section class="fiche__section" aria-labelledby="char-edit-t-notes">
             <h3 class="fiche__titre" id="char-edit-t-notes">Notes du MJ pour <span id="char-edit-notes-nom"></span></h3>
@@ -587,6 +596,7 @@
   <script src="/js/carte-media.js"></script>
   <script src="/js/dice-formula.js"></script>
   <script src="/js/competences.js"></script>
+  <script src="/js/fiche-joueur.js"></script>
   <script>
     const roleplayId = window.location.pathname.split('/').pop();
     const socket = io();
@@ -2726,7 +2736,7 @@
       // saisie) — on rafraîchit seulement les documents, l'en-tête et les actions de table.
       if (editingCharacterId && ficheVisible('char-edit-modal')) {
         const c = (gmState.characters || []).find(x => x.id === editingCharacterId);
-        if (c) { renderInventoryDocs(c.inventoryDocuments || []); renderCharEnTete(c); renderFicheTable('char-edit-table', 'character', c); galerieCharEdit.render(); listeCompetencesPj.render(); }
+        if (c) { inventairePj.render(); renderEcritsJoueur(c); renderInventoryDocs(c.inventoryDocuments || []); renderCharEnTete(c); renderFicheTable('char-edit-table', 'character', c); galerieCharEdit.render(); listeCompetencesPj.render(); }
       }
       if (viewingNpcId && ficheVisible('npc-detail-modal')) {
         const n = (gmState.npcs || []).find(x => x.id === viewingNpcId);
@@ -3136,7 +3146,8 @@
       editingCharacterId = characterId;
       renderCharEnTete(c);
       document.getElementById('char-edit-stats').innerHTML = statsHtml(c, 'rollCharEditStat', null);
-      document.getElementById('char-edit-inventory').value = (c.inventory || []).join('\n');
+      inventairePj.render();
+      renderEcritsJoueur(c);
       renderInventoryDocs(c.inventoryDocuments || []);
       listeCompetencesPj.render();
       document.getElementById('char-edit-journal-entry').value = '';
@@ -3174,6 +3185,28 @@
       }))
     });
 
+    // Inventaire du PJ : même liste que celle du joueur (fiche-joueur.js), enregistrée à chaque action.
+    const inventairePj = createInventoryList(document.getElementById('char-edit-inventory'), {
+      roleplayId, idPrefix: 'mj-pj',
+      getEntity: () => (gmState?.characters || []).find(x => x.id === editingCharacterId),
+      onUpdated: (c) => {
+        const local = (gmState?.characters || []).find(x => x.id === c.id);
+        if (local) local.inventory = c.inventory;
+      },
+      afterRender: () => majDisponibilite()
+    });
+
+    // Bloc-notes et histoire écrits par le joueur : lecture seule, à jour à chaque état reçu.
+    function renderEcritsJoueur(c) {
+      const poser = (id, texte, vide) => {
+        const el = document.getElementById(id);
+        el.textContent = texte || vide;
+        el.classList.toggle('notes-completes--vide', !texte);
+      };
+      poser('char-edit-notes-joueur', c.playerNotes, 'Le joueur n\'a encore rien noté.');
+      poser('char-edit-histoire', c.backstory, 'Aucune histoire renseignée.');
+    }
+
     function rollCharEditStat(statKey) {
       if (!editingCharacterId) return;
       socket.emit('adv:stat:roll', { roleplayId, characterId: editingCharacterId, statKey });
@@ -3189,9 +3222,7 @@
       document.querySelectorAll('#char-edit-stats [data-stat-modifier]').forEach(input => {
         statModifiers[input.dataset.statModifier] = parseInt(input.value) || 0;
       });
-      const inventory = document.getElementById('char-edit-inventory').value.split('\n').map(s => s.trim()).filter(Boolean);
       socket.emit('adv:gm:updateCharacterStats', { roleplayId, characterId: editingCharacterId, stats, statModifiers });
-      socket.emit('adv:gm:updateCharacterInventory', { roleplayId, characterId: editingCharacterId, inventory });
       // La fiche reste ouverte (Q7) ; le statut du pied remplace le toast (R6).
       marquerEnregistrement('char-edit-statut', 'char-edit-enregistrer');
     }

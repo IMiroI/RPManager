@@ -336,7 +336,7 @@ const SKILL_NAME_MAX = 60;
 const SKILL_DESC_MAX = 300;
 
 function skillFormula(skill) {
-  return (skill && skill.formula) || DiceFormula.legacyFormula(skill && skill.diceSides);
+  return DiceFormula.skillRolls(skill)[0].formula;
 }
 
 // Valide une compétence venue du client. Garde son id s'il est propre (une compétence modifiée reste
@@ -345,14 +345,20 @@ function sanitizeSkill(s) {
   if (!s || typeof s !== 'object') return { error: 'Compétence invalide.' };
   const name = typeof s.name === 'string' ? s.name.trim().replace(/\s+/g, ' ').slice(0, SKILL_NAME_MAX) : '';
   if (!name) return { error: 'Le nom de la compétence est obligatoire.' };
-  const parsed = DiceFormula.parse(s.formula !== undefined && s.formula !== '' ? s.formula : DiceFormula.legacyFormula(s.diceSides));
-  if (parsed.error) return { error: parsed.error };
+  // Jets : la liste envoyée (rolls), sinon la formule seule, sinon le jet d'avant les formules.
+  const saisis = Array.isArray(s.rolls) && s.rolls.length
+    ? s.rolls
+    : [{ name: '', formula: s.formula !== undefined && s.formula !== '' ? s.formula : DiceFormula.legacyFormula(s.diceSides) }];
+  const { rolls, error } = DiceFormula.parseRolls(saisis);
+  if (error) return { error };
+  const simple = rolls.length === 1 && !rolls[0].name;
   return {
     skill: {
       id: typeof s.id === 'string' && /^[\w-]{1,40}$/.test(s.id) ? s.id : newId(),
       name,
       description: typeof s.description === 'string' ? s.description.trim().slice(0, SKILL_DESC_MAX) : '',
-      formula: parsed.formula
+      formula: rolls[0].formula,
+      rolls: simple ? [] : rolls
     }
   };
 }
@@ -385,7 +391,8 @@ async function loadSkillOwner(roleplayId, userId, characterId) {
 // Les compétences d'avant les formules reçoivent la leur au premier enregistrement.
 function normalizedSkills(character) {
   return (character.skills || []).map(s => ({
-    id: s.id, name: s.name, description: s.description || '', formula: skillFormula(s)
+    id: s.id, name: s.name, description: s.description || '', formula: skillFormula(s),
+    rolls: (s.rolls || []).map(r => ({ name: r.name || '', formula: r.formula }))
   }));
 }
 
@@ -408,12 +415,78 @@ async function updateCharacterSkill(roleplayId, userId, characterId, skillId, da
   const skills = normalizedSkills(character);
   const index = skills.findIndex(s => s.id === skillId);
   if (index === -1) return null;
-  const { skill, error } = sanitizeSkill({ ...skills[index], ...data, id: skillId });
+  // Une formule seule remplace aussi les jets précédents.
+  const jets = data.formula !== undefined && data.rolls === undefined ? { rolls: [] } : {};
+  const { skill, error } = sanitizeSkill({ ...skills[index], ...data, ...jets, id: skillId });
   if (error) return { error };
   skills[index] = skill;
   character.skills = skills;
   await character.save();
   return { entity: character.toJSON(), skill };
+}
+
+// ─── Inventaire, histoire et notes modifiés depuis la fiche ──────
+// L'inventaire (objets en texte libre) se modifie par opérations, chacune vérifiée contre l'objet
+// attendu : si le joueur et le MJ touchent la liste en même temps, la seconde opération est refusée
+// au lieu d'écraser la première. Les documents déposés par le MJ ne sont pas concernés.
+const MAX_INVENTORY = 100;
+const ITEM_MAX = 200;
+const BACKSTORY_MAX = 5000;
+const NOTES_MAX = 10000;
+
+function cleanItem(text) {
+  return typeof text === 'string' ? text.trim().replace(/\s+/g, ' ').slice(0, ITEM_MAX) : '';
+}
+
+async function editCharacterInventory(roleplayId, userId, characterId, op) {
+  const character = await loadSkillOwner(roleplayId, userId, characterId);
+  if (!character) return null;
+  const items = [...(character.inventory || [])];
+  const index = Number.isInteger(op?.index) ? op.index : -1;
+  const conflit = { error: 'L\'inventaire vient d\'être modifié par ailleurs : vérifiez la liste et recommencez.', conflict: true };
+  const verifier = () => index >= 0 && index < items.length && items[index] === op.expected;
+  switch (op?.op) {
+    case 'add': {
+      const text = cleanItem(op.text);
+      if (!text) return { error: 'Nommez l\'objet.' };
+      if (items.length >= MAX_INVENTORY) return { error: `${MAX_INVENTORY} objets au plus.` };
+      items.push(text);
+      break;
+    }
+    case 'rename': {
+      const text = cleanItem(op.text);
+      if (!text) return { error: 'Nommez l\'objet.' };
+      if (!verifier()) return conflit;
+      items[index] = text;
+      break;
+    }
+    case 'remove':
+      if (!verifier()) return conflit;
+      items.splice(index, 1);
+      break;
+    case 'move': {
+      const to = Number.isInteger(op.to) ? op.to : -1;
+      if (!verifier() || to < 0 || to >= items.length) return conflit;
+      const [item] = items.splice(index, 1);
+      items.splice(to, 0, item);
+      break;
+    }
+    default:
+      return { error: 'Opération inconnue.' };
+  }
+  character.inventory = items;
+  await character.save();
+  return { entity: character.toJSON() };
+}
+
+// Histoire et notes : écrites par le joueur du personnage seulement (le MJ les lit).
+async function updateCharacterWriting(roleplayId, userId, characterId, data) {
+  const character = await AdventureCharacter.findOne({ _id: characterId, roleplay: roleplayId, player: userId }).catch(() => null);
+  if (!character) return null;
+  if (typeof data?.backstory === 'string') character.backstory = data.backstory.slice(0, BACKSTORY_MAX);
+  if (typeof data?.playerNotes === 'string') character.playerNotes = data.playerNotes.slice(0, NOTES_MAX);
+  await character.save();
+  return { entity: character.toJSON() };
 }
 
 async function deleteCharacterSkill(roleplayId, userId, characterId, skillId) {
@@ -1191,7 +1264,8 @@ module.exports = {
   listCharacters, updateCharacterStatsById, updateCharacterInventoryById, updateCharacterSkillsById, appendJournalEntry, getCharacterById,
   findCharacterByPlayerUsername, addInventoryDocument, removeInventoryDocument,
   appendPrivateMessage,
-  addCharacterSkill, updateCharacterSkill, deleteCharacterSkill, skillFormula, MAX_SKILLS,
+  addCharacterSkill, updateCharacterSkill, deleteCharacterSkill, editCharacterInventory, updateCharacterWriting,
+  MAX_INVENTORY, ITEM_MAX, BACKSTORY_MAX, NOTES_MAX, skillFormula, MAX_SKILLS,
   addTokenImage, renameTokenImage, activateTokenImage, deleteTokenImage, tokenImagesOf, MAX_TOKEN_IMAGES,
   listPartyMembers, listNpcRoster, setTokenPosition,
   setTokenRotation, removeTokenPosition, getNpcById, setGridSize,

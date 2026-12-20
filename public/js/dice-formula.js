@@ -78,7 +78,47 @@
     return `1d100+1d${sides}`;
   }
 
-  const api = { parse, roll, format, legacyFormula, MAX_LENGTH };
+  // ─── Plusieurs jets par compétence ───
+  // Une compétence peut demander des jets séparés, chacun nommé : « Toucher 5d100 », « Dégâts 5d8 »
+  // (une attaque répétée : le MJ fait le compte). Stockés dans skill.rolls ; une compétence à un seul
+  // jet sans nom garde simplement skill.formula (et skill.rolls vide).
+  const MAX_ROLLS = 10;
+  const ROLL_NAME_MAX = 30;
+
+  // Jets d'une compétence, toujours sous forme de liste [{ name, formula }].
+  function skillRolls(skill) {
+    if (skill && Array.isArray(skill.rolls) && skill.rolls.length) {
+      return skill.rolls.map(r => ({ name: String((r && r.name) || ''), formula: String((r && r.formula) || '') }));
+    }
+    return [{ name: '', formula: (skill && skill.formula) || legacyFormula(skill && skill.diceSides) }];
+  }
+
+  // Valide une liste de jets saisie. Renvoie { rolls } (formules réécrites, noms nettoyés) ou
+  // { error, index } (index du jet fautif, -1 pour la liste elle-même).
+  function parseRolls(list) {
+    if (!Array.isArray(list) || !list.length) return { error: 'Au moins un jet de dés.', index: -1 };
+    if (list.length > MAX_ROLLS) return { error: `${MAX_ROLLS} jets au plus par compétence.`, index: -1 };
+    const rolls = [];
+    for (let i = 0; i < list.length; i++) {
+      const r = list[i] || {};
+      const name = String(r.name ?? '').trim().replace(/\s+/g, ' ').slice(0, ROLL_NAME_MAX);
+      const parsed = parse(r.formula);
+      if (parsed.error) {
+        const qui = list.length > 1 ? `${name ? `« ${name} »` : `Jet ${i + 1}`} : ` : '';
+        return { error: qui + parsed.error, index: i };
+      }
+      rolls.push({ name, formula: parsed.formula });
+    }
+    return { rolls };
+  }
+
+  // Résumé lisible : « 1d20+3 », ou « Toucher 5d100 · Dégâts 5d8 ».
+  function describeRolls(rolls) {
+    if (rolls.length === 1 && !rolls[0].name) return rolls[0].formula;
+    return rolls.map((r, i) => `${r.name || `Jet ${i + 1}`} ${r.formula}`).join(' · ');
+  }
+
+  const api = { parse, roll, format, legacyFormula, skillRolls, parseRolls, describeRolls, MAX_LENGTH, MAX_ROLLS, ROLL_NAME_MAX };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.DiceFormula = api;
 })(typeof window !== 'undefined' ? window : globalThis);

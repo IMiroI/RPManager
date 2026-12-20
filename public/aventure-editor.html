@@ -941,23 +941,68 @@
       renderNpcSkillsList('hidden', []);
     }
 
-    // Une compétence : nom, jet de dés (formule libre, ex. 1d20+3), retirer, puis description sur toute
-    // la largeur. L'id d'une compétence existante est gardé (data-skill-id).
-    function formuleCompetence(s) {
-      return s ? (s.formula || DiceFormula.legacyFormula(s.diceSides)) : '1d20';
+    // Une compétence : nom, retirer, puis ses jets de dés (un ou plusieurs, chacun nommé : « Toucher
+    // 5d100 », « Dégâts 5d8 »), puis la description. L'id d'une compétence existante est gardé
+    // (data-skill-id).
+    function jetsCompetence(s) {
+      return s ? DiceFormula.skillRolls(s) : [{ name: '', formula: '1d20' }];
+    }
+    function ligneJetNpc(r, j, total) {
+      return `<div class="jet-edition">
+          <input type="text" class="champ champ--petit" placeholder="${total > 1 ? `Jet ${j + 1}` : 'Nom du jet (facultatif)'}" value="${esc(r.name)}" data-field="roll-name" maxlength="${DiceFormula.ROLL_NAME_MAX}" autocomplete="off">
+          <input type="text" class="champ champ--petit chiffres" placeholder="1d20+3" value="${esc(r.formula)}" data-field="formula" maxlength="${DiceFormula.MAX_LENGTH}" spellcheck="false" autocomplete="off" title="Jet de dés : 1d20+3, 2d6+1d4, 5d100…">
+          ${total > 1 ? `<button type="button" class="bouton bouton--discret bouton--petit bouton--icone" data-act="remove-roll">${ic('retirer')}</button>` : ''}
+        </div>`;
     }
     function ligneCompetenceNpc(type, i, s) {
       const nom = s?.name || '';
-      const genre = type === 'hidden' ? 'cachée' : 'visible';
-      const qui = esc(nom) || `la compétence ${genre} ${i + 1}`;
+      const jets = jetsCompetence(s);
       return `
-        <div class="competence-edition" id="npc-${type}-skill-${i}"${s && s.id ? ` data-skill-id="${esc(s.id)}"` : ''}>
-          <input type="text" class="champ champ--petit" placeholder="Nom" value="${esc(nom)}" data-type="${type}" data-field="name" data-index="${i}" aria-label="Nom de la compétence ${genre} ${i + 1}">
-          <input type="text" class="champ champ--petit chiffres" placeholder="1d20+3" value="${esc(formuleCompetence(s))}" data-type="${type}" data-field="formula" data-index="${i}" maxlength="${DiceFormula.MAX_LENGTH}" spellcheck="false" autocomplete="off" aria-label="Jet de dés de ${qui}" title="Jet de dés : 1d20+3, 2d6+1d4, 1d100…">
-          <button type="button" class="bouton bouton--discret bouton--petit bouton--icone skill-remove" aria-label="Retirer ${esc(nom) || 'cette compétence'}" onclick="removeNpcSkill('${type}', ${i})">${ic('retirer')}</button>
-          <input type="text" class="champ champ--petit champ--description" placeholder="Description" value="${esc(s?.description || '')}" data-type="${type}" data-field="desc" data-index="${i}" aria-label="Description de ${qui}">
+        <div class="competence-edition competence-edition--jets" id="npc-${type}-skill-${i}"${s && s.id ? ` data-skill-id="${esc(s.id)}"` : ''}>
+          <input type="text" class="champ champ--petit" placeholder="Nom" value="${esc(nom)}" data-type="${type}" data-field="name" data-index="${i}">
+          <button type="button" class="bouton bouton--discret bouton--petit bouton--icone skill-remove" onclick="removeNpcSkill('${type}', ${i})">${ic('retirer')}</button>
+          <div class="jets-edition">
+            ${jets.map((r, j) => ligneJetNpc(r, j, jets.length)).join('')}
+            <button type="button" class="bouton bouton--discret bouton--petit" data-act="add-roll"${jets.length >= DiceFormula.MAX_ROLLS ? ' hidden' : ''}>${ic('ajouter')}Ajouter un jet</button>
+          </div>
+          <input type="text" class="champ champ--petit champ--description" placeholder="Description" value="${esc(s?.description || '')}" data-type="${type}" data-field="desc" data-index="${i}">
         </div>`;
     }
+
+    // Jets d'une ligne : ajout et retrait sur place ; les noms accessibles sont refaits ensuite.
+    function majJetsNpc(ligne) {
+      const jets = [...ligne.querySelectorAll('.jet-edition')].map(el => ({
+        name: el.querySelector('[data-field="roll-name"]').value,
+        formula: el.querySelector('[data-field="formula"]').value
+      }));
+      return jets;
+    }
+    function redessinerJetsNpc(ligne, jets, focus) {
+      const bloc = ligne.querySelector('.jets-edition');
+      bloc.innerHTML = jets.map((r, j) => ligneJetNpc(r, j, jets.length)).join('')
+        + `<button type="button" class="bouton bouton--discret bouton--petit" data-act="add-roll"${jets.length >= DiceFormula.MAX_ROLLS ? ' hidden' : ''}>${ic('ajouter')}Ajouter un jet</button>`;
+      const id = ligne.id.split('-');
+      nommerLigneCompetence(ligne, id[1], Number(id[3]));
+      if (focus) focus(bloc);
+    }
+    document.querySelectorAll('.competences-liste').forEach(c => c.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-act="add-roll"], [data-act="remove-roll"]');
+      if (!btn) return;
+      const ligne = btn.closest('.competence-edition');
+      const jets = majJetsNpc(ligne);
+      if (btn.dataset.act === 'add-roll') {
+        if (jets.length >= DiceFormula.MAX_ROLLS) return;
+        jets.push({ name: '', formula: '' });
+        redessinerJetsNpc(ligne, jets, bloc => bloc.querySelectorAll('[data-field="roll-name"]')[jets.length - 1].focus());
+      } else {
+        const j = [...ligne.querySelectorAll('.jet-edition')].indexOf(btn.closest('.jet-edition'));
+        jets.splice(j, 1);
+        redessinerJetsNpc(ligne, jets, bloc => {
+          const retirer = bloc.querySelectorAll('[data-act="remove-roll"]');
+          (retirer[Math.min(j, retirer.length - 1)] || bloc.querySelector('[data-field="formula"]')).focus();
+        });
+      }
+    }));
 
     function majVideCompetences(container) {
       let vide = container.querySelector('.bloc-competences__vide');
@@ -972,6 +1017,7 @@
     function renderNpcSkillsList(type, skills) {
       const container = $(`npc-${type}-skills-list`);
       container.innerHTML = skills.map((s, i) => ligneCompetenceNpc(type, i, s)).join('');
+      container.querySelectorAll('.competence-edition').forEach((ligne, i) => nommerLigneCompetence(ligne, type, i));
       majVideCompetences(container);
     }
 
@@ -979,6 +1025,7 @@
       const container = $(`npc-${type}-skills-list`);
       const index = container.querySelectorAll('.competence-edition').length;
       container.insertAdjacentHTML('beforeend', ligneCompetenceNpc(type, index, null));
+      nommerLigneCompetence(container.lastElementChild, type, index);
       container.lastElementChild.querySelector('[data-field="name"]').focus();
     }
 
@@ -1000,7 +1047,6 @@
     // Le bouton « Retirer », le dé et la description suivent le nom saisi
     document.querySelectorAll('.competences-liste').forEach(c => c.addEventListener('input', (e) => {
       if (e.target.dataset.field !== 'name') return;
-      e.target.parentElement.querySelector('.skill-remove')?.setAttribute('aria-label', `Retirer ${e.target.value.trim() || 'cette compétence'}`);
       nommerLigneCompetence(e.target.parentElement, e.target.dataset.type, Number(e.target.dataset.index));
     }));
 
@@ -1009,7 +1055,15 @@
       const genre = type === 'hidden' ? 'cachée' : 'visible';
       const qui = ligne.querySelector('[data-field="name"]').value.trim() || `la compétence ${genre} ${i + 1}`;
       ligne.querySelector('[data-field="name"]').setAttribute('aria-label', `Nom de la compétence ${genre} ${i + 1}`);
-      ligne.querySelector('[data-field="formula"]')?.setAttribute('aria-label', `Jet de dés de ${qui}`);
+      ligne.querySelector('.skill-remove')?.setAttribute('aria-label', `Retirer ${ligne.querySelector('[data-field="name"]').value.trim() || 'cette compétence'}`);
+      const jets = ligne.querySelectorAll('.jet-edition');
+      jets.forEach((jet, j) => {
+        const quel = jets.length > 1 ? `jet ${j + 1} de ${qui}` : `jet de ${qui}`;
+        jet.querySelector('[data-field="roll-name"]').setAttribute('aria-label', `Nom du ${quel}${jets.length > 1 ? '' : ', facultatif'}`);
+        jet.querySelector('[data-field="formula"]').setAttribute('aria-label', `Formule du ${quel}`);
+        jet.querySelector('[data-act="remove-roll"]')?.setAttribute('aria-label', `Retirer le ${quel}`);
+      });
+      ligne.querySelector('[data-act="add-roll"]')?.setAttribute('aria-label', `Ajouter un jet à ${qui}`);
       ligne.querySelector('[data-field="desc"]')?.setAttribute('aria-label', `Description de ${qui}`);
     }
 
@@ -1020,8 +1074,8 @@
       container.querySelectorAll('.competence-edition').forEach((item, i) => {
         const name = item.querySelector('[data-field="name"]')?.value?.trim();
         const desc = item.querySelector('[data-field="desc"]')?.value?.trim();
-        const formula = item.querySelector('[data-field="formula"]')?.value || '';
-        if (name) skills.push({ id: item.dataset.skillId || `${type}_${slugify(name)}_${i}`, name, description: desc || '', formula });
+        const rolls = majJetsNpc(item);
+        if (name) skills.push({ id: item.dataset.skillId || `${type}_${slugify(name)}_${i}`, name, description: desc || '', rolls });
       });
       return skills;
     }
@@ -1052,14 +1106,17 @@
       effacerErreur(champNom);
 
       // Jets de dés vérifiés avec le même code que le serveur (qui écarterait sinon la compétence).
-      for (const champ of overlay.querySelectorAll('.competence-edition [data-field="formula"]')) {
-        champ.removeAttribute('aria-invalid');
-        const nomComp = champ.parentElement.querySelector('[data-field="name"]').value.trim();
-        const verdict = DiceFormula.parse(champ.value);
-        if (nomComp && verdict.error) {
-          champ.setAttribute('aria-invalid', 'true');
+      for (const ligne of overlay.querySelectorAll('.competence-edition')) {
+        const champs = [...ligne.querySelectorAll('[data-field="formula"]')];
+        champs.forEach(c => c.removeAttribute('aria-invalid'));
+        const nomComp = ligne.querySelector('[data-field="name"]').value.trim();
+        if (!nomComp) continue;
+        const verdict = DiceFormula.parseRolls(majJetsNpc(ligne));
+        if (verdict.error) {
+          const champ = champs[Math.max(0, verdict.index)];
+          champ?.setAttribute('aria-invalid', 'true');
           statutModale('npc-modal-statut', `Compétence « ${nomComp} » : ${verdict.error}`, 'erreur');
-          champ.focus();
+          champ?.focus();
           return;
         }
       }
