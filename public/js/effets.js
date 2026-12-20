@@ -475,7 +475,9 @@
       return etats.get(k);
     };
     const f = (key) => `data-focus="${key}" data-focus-id="${uid}-${key}"`;
-    const base = () => `/api/adventures/${typeof opts.roleplayId === 'function' ? opts.roleplayId() : opts.roleplayId}/character/${opts.getEntity().id}/effects`;
+    // Propriétaire : « character » (PJ) ou « npc » (PNJ, MJ seul) — même liste, autre adresse.
+    const proprio = () => `/api/adventures/${typeof opts.roleplayId === 'function' ? opts.roleplayId() : opts.roleplayId}/${opts.ownerPath || 'character'}/${opts.getEntity().id}`;
+    const base = () => `${proprio()}/effects`;
     let busy = false;
 
     function formHtml(effect) {
@@ -625,8 +627,7 @@
       try {
         const fd = new FormData();
         fd.append('file', fichier);
-        const rp = typeof opts.roleplayId === 'function' ? opts.roleplayId() : opts.roleplayId;
-        const res = await fetch(`/api/adventures/${rp}/character/${opts.getEntity().id}/effect-image`, { method: 'POST', body: fd });
+        const res = await fetch(`${proprio()}/effect-image`, { method: 'POST', body: fd });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) e.erreurImage = data.error || 'L\'image n\'a pas pu être envoyée.';
         else { e.draft = { ...e.draft, imageMediaId: data.mediaId, imageVideo: !!data.video }; annoncer(`${data.video ? 'Animation' : 'Image'} ajoutée à l'effet. Enregistrez pour la garder.`); }

@@ -1082,7 +1082,7 @@
       socket.on('adv:fx', (fx) => {
         if (!carteAffichee) return;
         Effets.jouer(document.getElementById('live-fx-layer'), fx, geometrieEffets);
-        annoncerCarte(`${fx.characterName} lance « ${fx.name} » sur la carte.`);
+        annoncerCarte(fx.characterName ? `${fx.characterName} lance « ${fx.name} » sur la carte.` : `Un effet « ${fx.name} » apparaît sur la carte.`);
       });
 
       socket.on('adv:initiative:state', (initiative) => preserverFocus(() => renderInitiativeList(initiative)));

@@ -438,6 +438,11 @@ adventuresHooks.onTokenImageChanged = async (roleplayId, kind, entity) => {
 
 // Un PJ a changé hors des événements de séance (compétences, REST) : son joueur reçoit sa fiche à jour,
 // le MJ son état.
+// Un PNJ a changé par l'API (effets) : seul le MJ en a la fiche.
+adventuresHooks.onNpcChanged = async (roleplayId) => {
+  io.to(`adv-gm:${roleplayId}`).emit('adv:gm:state', await buildAdventureGmState(roleplayId));
+};
+
 adventuresHooks.onCharacterChanged = async (roleplayId, character) => {
   notifyAdventureCharacterUpdate(roleplayId, character);
   io.to(`adv-gm:${roleplayId}`).emit('adv:gm:state', await buildAdventureGmState(roleplayId));
@@ -1741,10 +1746,11 @@ io.on('connection', (socket) => {
   // transitoire comme un ping, joué chez tous ceux qui voient la scène. Le rayon et le projectile
   // partent du jeton du personnage s'il est posé sur cette scène. 3 effets par seconde au plus.
   let dernierEffet = 0;
-  socket.on('adv:fx:play', async ({ roleplayId, sceneId, characterId, effectId, x, y }) => {
+  socket.on('adv:fx:play', async ({ roleplayId, sceneId, characterId, kind, effectId, x, y }) => {
     if (!advRole || advRoleplayId !== roleplayId) return;
     const isGm = advRole === 'gm';
-    if (!isGm && !advCharacterIds.has(characterId)) return;
+    const isNpc = kind === 'npc';
+    if (isNpc ? !isGm : (!isGm && !advCharacterIds.has(characterId))) return;
     const maintenant = Date.now();
     if (maintenant - dernierEffet < 330) return;
     dernierEffet = maintenant;
@@ -1752,13 +1758,19 @@ io.on('connection', (socket) => {
     if (!target) return socket.emit('adv:error', 'Aucune carte n\'est montrée : l\'effet ne peut pas être lancé.');
     const px = Number(x), py = Number(y);
     if (!Number.isFinite(px) || !Number.isFinite(py)) return;
-    const character = await adv.getCharacterById(roleplayId, characterId);
+    let character;
+    if (isNpc) {
+      const doc = await adv.getOwnedAdventure(roleplayId, getAdvUserId());
+      character = doc && (doc.npcs || []).find(n => n.id === characterId);
+    } else {
+      character = await adv.getCharacterById(roleplayId, characterId);
+    }
     const effect = character && (character.effects || []).find(e => e.id === effectId);
     if (!effect) return;
     const scene = await adv.getScene(roleplayId, target);
-    const jeton = scene && (scene.tokenPositions || []).find(t => t.characterId === characterId && (t.kind || 'character') === 'character');
-    io.to(sceneRooms(roleplayId, target)).emit('adv:fx', {
-      sceneId: target, characterId, name: effect.name, characterName: character.name,
+    const jeton = scene && (scene.tokenPositions || []).find(t => t.characterId === characterId && (t.kind || 'character') === (isNpc ? 'npc' : 'character'));
+    const fx = {
+      sceneId: target, characterId, kind: isNpc ? 'npc' : 'character', name: effect.name, characterName: character.name,
       shape: effect.shape, theme: effect.theme, color: effect.color, size: effect.size,
       image: effect.imageMediaId ? {
         url: `/api/adventures/${roleplayId}/media/${effect.imageMediaId}/file`,
@@ -1766,7 +1778,14 @@ io.on('connection', (socket) => {
       } : null,
       from: jeton ? { x: jeton.x, y: jeton.y } : null,
       to: { x: Math.min(100, Math.max(0, px)), y: Math.min(100, Math.max(0, py)) }
-    });
+    };
+    // PNJ caché aux joueurs (lumière dynamique) : ils voient l'effet arriver, pas d'où ni de qui.
+    if (isNpc && jeton && !adv.isNpcVisibleToPlayers(scene, characterId)) {
+      io.to(`adv-gm:${roleplayId}`).emit('adv:fx', fx);
+      if (playersSeeScene(roleplayId, target)) io.to(`adv-players:${roleplayId}`).emit('adv:fx', { ...fx, characterId: null, characterName: null, from: null });
+      return;
+    }
+    io.to(sceneRooms(roleplayId, target)).emit('adv:fx', fx);
   });
 
   // Ping visuel (clic droit sur la carte ou un token) — purement transitoire, non persisté. Un ping

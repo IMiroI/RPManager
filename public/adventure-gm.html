@@ -398,6 +398,11 @@
             <h3 class="fiche__titre" id="npc-detail-t-comp">Compétences</h3>
             <div id="npc-detail-skills-list"></div>
           </section>
+          <section class="fiche__section" aria-labelledby="npc-detail-t-effets">
+            <h3 class="fiche__titre" id="npc-detail-t-effets">Effets</h3>
+            <p class="texte-aide">Lancés sur la scène affichée, depuis le jeton du PNJ. Un PNJ que les joueurs ne voient pas reste caché : ils voient l'effet arriver, pas d'où.</p>
+            <div id="npc-detail-effets"></div>
+          </section>
           <section class="fiche__section" aria-labelledby="npc-detail-t-apparence">
             <h3 class="fiche__titre" id="npc-detail-t-apparence">Apparence</h3>
             <p class="texte-aide">L'image active sert de jeton partout, en direct pour toute la table.</p>
@@ -2757,7 +2762,7 @@
       }
       if (viewingNpcId && ficheVisible('npc-detail-modal')) {
         const n = (gmState.npcs || []).find(x => x.id === viewingNpcId);
-        if (n) { renderNpcEnTete(n); renderFicheTable('npc-detail-table', 'npc', n); galerieNpc.render(); }
+        if (n) { renderNpcEnTete(n); renderFicheTable('npc-detail-table', 'npc', n); galerieNpc.render(); preserverFocus(() => { renderNpcDetailSkills(n); effetsNpc.render(); }); }
         else closeNpcDetailModal(); // PNJ attribué à un joueur : il n'existe plus
       }
       majDisponibilite();
@@ -2771,6 +2776,23 @@
       document.getElementById('npc-detail-subtitle').textContent = [n.role, n.disposition, place].filter(Boolean).join(', ');
     }
 
+    function renderNpcDetailSkills(n) {
+      const skills = [
+        ...(n.visibleSkills || []).map(s => ({ ...s, locked: false })),
+        ...(n.hiddenSkills || []).map(s => ({ ...s, locked: true }))
+      ];
+      document.getElementById('npc-detail-skills-list').innerHTML = skills.length ? skills.map(s => {
+        const effet = s.effectId ? (n.effects || []).find(e => e.id === s.effectId) : null;
+        const boutonEffet = effet ? `<button type="button" class="bouton bouton--discret bouton--petit" aria-label="Lancer l'effet ${esc(effet.name)} de ${esc(s.name)} sur la carte" title="Effet : ${esc(effet.name)}" data-exige="seance" data-explication="npc-detail-fermee" onclick="viserEffet('${esc(effet.id)}', viewingNpcId, 'npc')">${Effets.pastille(effet)}Effet</button>` : '';
+        return `
+        <div class="competence${s.locked ? ' competence--cachee' : ''}">
+          <span class="competence__nom">${esc(s.name)}${s.locked ? ` <span class="etiquette etiquette--mj-seul">${ic('cache', 'icone--petite')}MJ seul</span>` : ''}</span>
+          <span class="competence__actions"><button type="button" class="bouton bouton--petit" aria-label="Lancer ${esc(s.name)}, ${esc(skillFormulaOf(s))}" data-exige="seance" data-explication="npc-detail-fermee" onclick="rollNpcDetailSkill('${s.id}')">${ic('de')}Lancer</button>${s.locked ? '' : `<button type="button" class="bouton bouton--discret bouton--petit bouton--icone" aria-label="Lancer ${esc(s.name)} en secret, visible du MJ seulement" title="Lancer en secret (MJ seulement)" data-exige="seance" data-explication="npc-detail-fermee" onclick="rollNpcDetailSkill('${s.id}', true)">${ic('prive')}</button>`}${boutonEffet}</span>
+          <span class="competence__detail"><span class="chiffres">${esc(skillFormulaOf(s))}</span>${s.description ? `, ${esc(s.description)}` : ''}</span>
+        </div>`;
+      }).join('') : '<p class="fiche__vide">Aucune compétence.</p>';
+    }
+
     function openNpcDetailModal(npcId) {
       const n = (gmState.npcs || []).find(x => x.id === npcId);
       if (!n) return;
@@ -2778,17 +2800,7 @@
       renderNpcEnTete(n);
       document.getElementById('npc-detail-backstory').textContent = n.backstory || 'Aucune biographie renseignée.';
       document.getElementById('npc-detail-stats').innerHTML = statsHtml(n, 'rollNpcDetailStat', 99);
-      const skills = [
-        ...(n.visibleSkills || []).map(s => ({ ...s, locked: false })),
-        ...(n.hiddenSkills || []).map(s => ({ ...s, locked: true }))
-      ];
-      document.getElementById('npc-detail-skills-list').innerHTML = skills.length ? skills.map(s => `
-        <div class="competence${s.locked ? ' competence--cachee' : ''}">
-          <span class="competence__nom">${esc(s.name)}${s.locked ? ` <span class="etiquette etiquette--mj-seul">${ic('cache', 'icone--petite')}MJ seul</span>` : ''}</span>
-          <span class="competence__actions"><button type="button" class="bouton bouton--petit" aria-label="Lancer ${esc(s.name)}, ${esc(skillFormulaOf(s))}" data-exige="seance" data-explication="npc-detail-fermee" onclick="rollNpcDetailSkill('${s.id}')">${ic('de')}Lancer</button>${s.locked ? '' : `<button type="button" class="bouton bouton--discret bouton--petit bouton--icone" aria-label="Lancer ${esc(s.name)} en secret, visible du MJ seulement" title="Lancer en secret (MJ seulement)" data-exige="seance" data-explication="npc-detail-fermee" onclick="rollNpcDetailSkill('${s.id}', true)">${ic('prive')}</button>`}</span>
-          <span class="competence__detail"><span class="chiffres">${esc(skillFormulaOf(s))}</span>${s.description ? `, ${esc(s.description)}` : ''}</span>
-        </div>
-      `).join('') : '<p class="fiche__vide">Aucune compétence.</p>';
+      renderNpcDetailSkills(n);
       const members = gmState.members || [];
       const assignSelect = document.getElementById('npc-detail-assign-select');
       assignSelect.innerHTML = members.length
@@ -2796,6 +2808,7 @@
         : '<option value="">Aucun joueur n\'a encore rejoint cette aventure</option>';
       renderFicheTable('npc-detail-table', 'npc', n);
       galerieNpc.render();
+      effetsNpc.render();
       const statut = document.getElementById('npc-detail-statut');
       statut.textContent = ''; statut.removeAttribute('data-etat');
       afficherFiche('npc-detail-modal');
@@ -3222,8 +3235,26 @@
       }))
     });
 
-    function viserEffet(effectId, characterId) {
-      const c = (gmState?.characters || []).find(x => x.id === characterId);
+    // Effets du PNJ : même liste, adresse /npc/ ; le MJ seul les voit et les lance.
+    const effetsNpc = createEffectList(document.getElementById('npc-detail-effets'), {
+      roleplayId, idPrefix: 'mj-pnj', ownerPath: 'npc',
+      getEntity: () => (gmState?.npcs || []).find(x => x.id === viewingNpcId),
+      launch: (effectId) => viserEffet(effectId, viewingNpcId, 'npc'),
+      launchAttrs: 'data-exige="seance" data-explication="npc-detail-fermee"',
+      onUpdated: (npc) => {
+        const local = (gmState?.npcs || []).find(x => x.id === npc.id);
+        if (local) { local.effects = npc.effects; local.visibleSkills = npc.visibleSkills; local.hiddenSkills = npc.hiddenSkills; renderNpcDetailSkills(local); }
+      },
+      afterRender: () => majDisponibilite(),
+      toast: (message, type) => showToast(message, type),
+      confirmer: (texte) => new Promise((resolve) => demanderConfirmation({
+        titre: 'Supprimer cet effet ?', texte, action: 'Supprimer', danger: true, surConfirmation: () => resolve(true)
+      }))
+    });
+
+    function viserEffet(effectId, characterId, kind = 'character') {
+      const pool = kind === 'npc' ? gmState?.npcs : gmState?.characters;
+      const c = (pool || []).find(x => x.id === characterId);
       const effet = c && (c.effects || []).find(e => e.id === effectId);
       if (!effet) return;
       if (!currentSceneId || imageEnErreur) { showToast('Ouvrez une scène pour lancer l\'effet.', 'error'); return; }
@@ -3235,7 +3266,7 @@
           const t = selectedToken && (currentTokenPositions || []).find(p => p.characterId === selectedToken.characterId && (p.kind || 'character') === selectedToken.kind);
           return t ? { x: t.x, y: t.y } : null;
         },
-        onTarget: ({ x, y }) => socket.emit('adv:fx:play', { roleplayId, sceneId: currentSceneId, characterId, effectId, x, y }),
+        onTarget: ({ x, y }) => socket.emit('adv:fx:play', { roleplayId, sceneId: currentSceneId, characterId, kind, effectId, x, y }),
         annoncer: (texte) => annoncerCarte(texte)
       });
     }

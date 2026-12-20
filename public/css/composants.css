@@ -1581,6 +1581,9 @@ body:has(> .page-seance:not([hidden])) { overflow: auto; }
 .competence-edition--jets { grid-template-columns: minmax(0, 1fr) auto; }
 .jets-edition { grid-column: 1 / -1; display: grid; gap: var(--espace-serre); justify-items: start; }
 .jet-edition { display: grid; grid-template-columns: minmax(0, 1fr) 7.5rem auto; gap: var(--espace-serre); width: 100%; }
+/* Effet lié à la compétence d'un PNJ : sous la description, sur toute la largeur */
+.competence-edition > .competence-edition__effet { grid-column: 1 / -1; }
+.competence-edition__effet[hidden] { display: none; }
 
 /* Documents de l'inventaire */
 .documents { display: flex; flex-wrap: wrap; gap: var(--espace-serre); margin-bottom: var(--espace-proche); }

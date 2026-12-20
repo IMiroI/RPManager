@@ -152,9 +152,10 @@ async function createNpc(roleplayId, ownerId, data) {
     backstory: data.backstory || '',
     stats: data.stats || {},
     statModifiers: data.statModifiers || {},
-    visibleSkills: sanitizeSkills(data.visibleSkills),
-    hiddenSkills: sanitizeSkills(data.hiddenSkills),
+    visibleSkills: skillsWithOwnEffects(sanitizeSkills(data.visibleSkills), []),
+    hiddenSkills: skillsWithOwnEffects(sanitizeSkills(data.hiddenSkills), []),
     tokenColor: sanitizeTokenColor(data.tokenColor),
+    effects: [],
     ko: false
   };
   doc.npcs.push(npc);
@@ -175,8 +176,8 @@ async function updateNpc(roleplayId, ownerId, npcId, data) {
   if (data.backstory !== undefined) npc.backstory = data.backstory;
   if (data.stats !== undefined) npc.stats = data.stats;
   if (data.statModifiers !== undefined) npc.statModifiers = data.statModifiers;
-  if (data.visibleSkills !== undefined) npc.visibleSkills = sanitizeSkills(data.visibleSkills);
-  if (data.hiddenSkills !== undefined) npc.hiddenSkills = sanitizeSkills(data.hiddenSkills);
+  if (data.visibleSkills !== undefined) npc.visibleSkills = skillsWithOwnEffects(sanitizeSkills(data.visibleSkills), npc.effects);
+  if (data.hiddenSkills !== undefined) npc.hiddenSkills = skillsWithOwnEffects(sanitizeSkills(data.hiddenSkills), npc.effects);
   if (data.tokenColor !== undefined) npc.tokenColor = sanitizeTokenColor(data.tokenColor);
 
   doc.markModified('npcs');
@@ -212,6 +213,7 @@ async function deleteNpc(roleplayId, ownerId, npcId) {
   doc.npcs = doc.npcs.filter(n => n.id !== npcId);
   if (doc.npcs.length === before) return false;
   await doc.save();
+  await purgeEffectImages(roleplayId, npcId, [], 'all').catch(() => {});
   return true;
 }
 
@@ -245,9 +247,11 @@ async function convertNpcToCharacter(roleplayId, ownerId, npcId, playerId) {
     ko: !!npc.ko,
     backstory: npc.backstory || '',
     skills: mergedSkills,
+    effects: plainEffects(npc),
     stats: npc.stats || {},
     statModifiers: npc.statModifiers || {}
   });
+  await Media.updateMany({ roleplay: roleplayId, kind: 'effect', entityId: String(npcId) }, { $set: { entityId: String(character._id) } });
 
   doc.npcs.splice(npcIndex, 1);
   doc.markModified('npcs');
@@ -439,6 +443,49 @@ function plainEffects(character) {
   }));
 }
 
+// Un effet lié à une compétence doit appartenir au même personnage.
+function skillsWithOwnEffects(skills, effects) {
+  const ids = new Set((effects || []).map(e => e.id));
+  return skills.map(s => (s.effectId && !ids.has(s.effectId) ? { ...s, effectId: null } : s));
+}
+
+// Propriétaire d'effets : un PJ (son joueur ou le MJ) ou un PNJ (le MJ seul). `save(effects, retire)`
+// enregistre la liste ; `retire` est l'id d'un effet supprimé, retiré aussi des compétences.
+async function loadEffectOwner(roleplayId, userId, kind, id) {
+  if (kind === 'npc') {
+    const doc = await getOwnedAdventure(roleplayId, userId);
+    const npc = doc && (doc.npcs || []).find(n => n.id === id);
+    if (!npc) return null;
+    return {
+      id: String(id),
+      effects: () => plainEffects(npc),
+      async save(effects, retire) {
+        npc.effects = effects;
+        if (retire) {
+          const sans = (list) => (list || []).map(s => (s.effectId === retire ? { ...s, effectId: null } : s));
+          npc.visibleSkills = sans(npc.visibleSkills);
+          npc.hiddenSkills = sans(npc.hiddenSkills);
+        }
+        doc.markModified('npcs');
+        await doc.save();
+      },
+      entity: () => ({ ...npc })
+    };
+  }
+  const character = await loadSkillOwner(roleplayId, userId, id);
+  if (!character) return null;
+  return {
+    id: String(character._id),
+    effects: () => plainEffects(character),
+    async save(effects, retire) {
+      character.effects = effects;
+      if (retire) character.skills = normalizedSkills(character).map(s => (s.effectId === retire ? { ...s, effectId: null } : s));
+      await character.save();
+    },
+    entity: () => character.toJSON()
+  };
+}
+
 // L'image d'un effet doit être une image d'effet envoyée pour ce personnage dans cette aventure.
 async function checkEffectImage(roleplayId, characterId, effect) {
   if (!effect.imageMediaId) return { ...effect, imageVideo: false };
@@ -456,7 +503,8 @@ async function checkEffectImage(roleplayId, characterId, effect) {
 async function purgeEffectImages(roleplayId, characterId, effects, onlyIds = null) {
   const used = new Set(effects.map(e => e.imageMediaId).filter(Boolean));
   const filter = { roleplay: roleplayId, kind: 'effect', entityId: String(characterId) };
-  if (onlyIds) filter._id = { $in: onlyIds.filter(id => /^[a-f0-9]{24}$/i.test(String(id))) };
+  if (onlyIds === 'all') { /* toutes : le propriétaire n'existe plus */ }
+  else if (onlyIds) filter._id = { $in: onlyIds.filter(id => /^[a-f0-9]{24}$/i.test(String(id))) };
   else filter.createdAt = { $lt: new Date(Date.now() - 60 * 60 * 1000) };
   const docs = await Media.find(filter).catch(() => []);
   for (const doc of docs) {
@@ -466,69 +514,70 @@ async function purgeEffectImages(roleplayId, characterId, effects, onlyIds = nul
   }
 }
 
-async function addEffectImage(roleplayId, userId, characterId, file) {
+async function addEffectImageFor(roleplayId, userId, kind, id, file) {
   const discard = () => fs.unlink(file.path || path.join(UPLOAD_ROOT, roleplayId, file.filename), () => {});
-  const character = await loadSkillOwner(roleplayId, userId, characterId);
-  if (!character) { discard(); return null; }
+  const owner = await loadEffectOwner(roleplayId, userId, kind, id);
+  if (!owner) { discard(); return null; }
   const video = String(file.mimetype).startsWith('video/');
   if (!video && file.size > EFFECT_LIMITS.image) { discard(); return { error: 'Image trop lourde : 3 Mo au plus (8 Mo pour une animation WebM).' }; }
-  await purgeEffectImages(roleplayId, characterId, plainEffects(character));
-  const count = await Media.countDocuments({ roleplay: roleplayId, kind: 'effect', entityId: String(characterId) });
+  await purgeEffectImages(roleplayId, owner.id, owner.effects());
+  const count = await Media.countDocuments({ roleplay: roleplayId, kind: 'effect', entityId: owner.id });
   if (count >= Effets.MAX_EFFECTS + 10) { discard(); return { error: 'Trop d\'images d\'effet pour ce personnage : supprimez des effets d\'abord.' }; }
   const media = await Media.create({
-    roleplay: roleplayId, owner: userId, kind: 'effect', entityId: String(characterId),
+    roleplay: roleplayId, owner: userId, kind: 'effect', entityId: owner.id,
     originalName: file.originalname, filename: file.filename, mimeType: file.mimetype, size: file.size
   });
   return { mediaId: media._id.toString(), video };
 }
 
-async function addCharacterEffect(roleplayId, userId, characterId, data) {
-  const character = await loadSkillOwner(roleplayId, userId, characterId);
-  if (!character) return null;
-  const effects = plainEffects(character);
+async function addEffectFor(roleplayId, userId, kind, id, data) {
+  const owner = await loadEffectOwner(roleplayId, userId, kind, id);
+  if (!owner) return null;
+  const effects = owner.effects();
   if (effects.length >= Effets.MAX_EFFECTS) return { error: `${Effets.MAX_EFFECTS} effets au plus par personnage.` };
   const clean = Effets.sanitize({ ...data, id: undefined }, newId);
   if (clean.error) return { error: clean.error };
-  const effect = await checkEffectImage(roleplayId, characterId, clean.effect);
+  const effect = await checkEffectImage(roleplayId, owner.id, clean.effect);
   if (effect.error) return { error: effect.error };
   effects.push(effect);
-  character.effects = effects;
-  await character.save();
-  return { entity: character.toJSON(), effect };
+  await owner.save(effects);
+  return { entity: owner.entity(), effect };
 }
 
-async function updateCharacterEffect(roleplayId, userId, characterId, effectId, data) {
-  const character = await loadSkillOwner(roleplayId, userId, characterId);
-  if (!character) return null;
-  const effects = plainEffects(character);
+async function updateEffectFor(roleplayId, userId, kind, id, effectId, data) {
+  const owner = await loadEffectOwner(roleplayId, userId, kind, id);
+  if (!owner) return null;
+  const effects = owner.effects();
   const index = effects.findIndex(e => e.id === effectId);
   if (index === -1) return null;
   const clean = Effets.sanitize({ ...effects[index], ...data, id: effectId }, newId);
   if (clean.error) return { error: clean.error };
-  const effect = await checkEffectImage(roleplayId, characterId, clean.effect);
+  const effect = await checkEffectImage(roleplayId, owner.id, clean.effect);
   if (effect.error) return { error: effect.error };
   const ancienne = effects[index].imageMediaId;
   effects[index] = effect;
-  character.effects = effects;
-  await character.save();
-  if (ancienne && ancienne !== effect.imageMediaId) await purgeEffectImages(roleplayId, characterId, effects, [ancienne]).catch(() => {});
-  return { entity: character.toJSON(), effect };
+  await owner.save(effects);
+  if (ancienne && ancienne !== effect.imageMediaId) await purgeEffectImages(roleplayId, owner.id, effects, [ancienne]).catch(() => {});
+  return { entity: owner.entity(), effect };
 }
 
 // Supprimer un effet le retire aussi des compétences qui l'utilisaient.
-async function deleteCharacterEffect(roleplayId, userId, characterId, effectId) {
-  const character = await loadSkillOwner(roleplayId, userId, characterId);
-  if (!character) return null;
-  const effects = plainEffects(character);
+async function deleteEffectFor(roleplayId, userId, kind, id, effectId) {
+  const owner = await loadEffectOwner(roleplayId, userId, kind, id);
+  if (!owner) return null;
+  const effects = owner.effects();
   const remaining = effects.filter(e => e.id !== effectId);
   if (remaining.length === effects.length) return null;
-  character.effects = remaining;
-  character.skills = normalizedSkills(character).map(s => (s.effectId === effectId ? { ...s, effectId: null } : s));
-  await character.save();
+  await owner.save(remaining, effectId);
   const imageSupprimee = effects.find(e => e.id === effectId)?.imageMediaId;
-  if (imageSupprimee) await purgeEffectImages(roleplayId, characterId, remaining, [imageSupprimee]).catch(() => {});
-  return { entity: character.toJSON() };
+  if (imageSupprimee) await purgeEffectImages(roleplayId, owner.id, remaining, [imageSupprimee]).catch(() => {});
+  return { entity: owner.entity() };
 }
+
+const addEffectImage = (rp, user, characterId, file) => addEffectImageFor(rp, user, 'character', characterId, file);
+const addCharacterEffect = (rp, user, characterId, data) => addEffectFor(rp, user, 'character', characterId, data);
+const updateCharacterEffect = (rp, user, characterId, effectId, data) => updateEffectFor(rp, user, 'character', characterId, effectId, data);
+const deleteCharacterEffect = (rp, user, characterId, effectId) => deleteEffectFor(rp, user, 'character', characterId, effectId);
 
 // ─── Inventaire, histoire et notes modifiés depuis la fiche ──────
 // L'inventaire (objets en texte libre) se modifie par opérations, chacune vérifiée contre l'objet
@@ -1370,7 +1419,11 @@ module.exports = {
   findCharacterByPlayerUsername, addInventoryDocument, removeInventoryDocument,
   appendPrivateMessage,
   addCharacterSkill, updateCharacterSkill, deleteCharacterSkill, editCharacterInventory, updateCharacterWriting,
-  addCharacterEffect, updateCharacterEffect, deleteCharacterEffect, addEffectImage,
+  addCharacterEffect, updateCharacterEffect, addEffectImageFor,
+  addEffectFor,
+  updateEffectFor,
+  deleteEffectFor,
+  deleteCharacterEffect, addEffectImage,
   MAX_INVENTORY, ITEM_MAX, BACKSTORY_MAX, NOTES_MAX, skillFormula, MAX_SKILLS,
   addTokenImage, renameTokenImage, activateTokenImage, deleteTokenImage, tokenImagesOf, MAX_TOKEN_IMAGES,
   listPartyMembers, listNpcRoster, setTokenPosition,

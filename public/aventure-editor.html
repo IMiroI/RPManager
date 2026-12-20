@@ -287,6 +287,13 @@
             <div class="competences-liste" id="npc-hidden-skills-list" role="group" aria-labelledby="npc-cachees-titre npc-cachees-mj-seul" data-vide="Aucune compétence cachée."></div>
           </div>
         </section>
+
+        <section class="modale__section" id="tab-npc-effets" aria-labelledby="npc-effets-titre">
+          <h3 class="sous-titre" id="npc-effets-titre">Effets sur la carte</h3>
+          <p class="modale__aide">Animations lancées en séance depuis le jeton du PNJ. Une compétence peut en utiliser un : choisissez-le dans « Effet » sur sa ligne. Les effets sont enregistrés tout de suite.</p>
+          <p class="modale__aide" id="npc-effets-nouveau">Enregistrez d'abord le PNJ pour lui créer des effets.</p>
+          <div id="npc-effets" hidden></div>
+        </section>
       </div>
       <div class="modale__pied">
         <p class="modale__statut" id="npc-modal-statut" role="status"></p>
@@ -380,6 +387,7 @@
   <div class="lecteur-seul" id="annonce-statut" role="status"></div>
 
   <script src="/js/galerie-jetons.js"></script>
+  <script src="/js/effets.js"></script>
   <script src="/js/dice-formula.js"></script>
   <script>
     // ─── Utilitaires d'interface ─────────────────────
@@ -853,6 +861,9 @@
     // Création : une image choisie, envoyée à l'enregistrement. Modification : la galerie d'images du
     // PNJ (plusieurs images nommées, une active), enregistrée à chaque action.
     function modeJetonNpc(edition) {
+      $('npc-effets').hidden = !edition;
+      $('npc-effets-nouveau').hidden = edition;
+      if (edition) listeEffetsNpc.render();
       $('npc-galerie').hidden = !edition;
       $('npc-token-choisir').hidden = edition;
       $('npc-jeton-aide').hidden = edition;
@@ -863,6 +874,23 @@
         ? `<img src="/api/adventures/${roleplaysId}/media/${n.tokenMediaId}/file" alt="Jeton actuel">`
         : '';
     }
+    const listeEffetsNpc = createEffectList($('npc-effets'), {
+      roleplayId: () => roleplaysId, idPrefix: 'editeur-pnj', ownerPath: 'npc',
+      getEntity: () => npcs.find(x => x.id === editingNpcId),
+      onUpdated: (npc) => {
+        const local = npcs.find(x => x.id === npc.id);
+        // Seuls les effets (et le lien retiré des compétences) changent : le reste du formulaire n'est pas écrasé.
+        if (local) { local.effects = npc.effects; local.visibleSkills = npc.visibleSkills; local.hiddenSkills = npc.hiddenSkills; }
+        majChoixEffetsNpc();
+      },
+      toast: (message, type) => showToast(message, type),
+      confirmer: (texte) => new Promise((resolve) => demanderConfirmation({
+        titre: 'Supprimer cet effet ?', texte, action: 'Supprimer', echec: 'L\'effet n\'a pas été supprimé',
+        envoi: async () => true,
+        apres: async () => resolve(true)
+      }))
+    });
+
     const galerieNpc = createTokenGallery($('npc-galerie'), {
       roleplayId: () => roleplaysId, kind: 'npc', // connu seulement après le chargement de la page
       getEntity: () => npcs.find(x => x.id === editingNpcId),
@@ -966,7 +994,31 @@
             <button type="button" class="bouton bouton--discret bouton--petit" data-act="add-roll"${jets.length >= DiceFormula.MAX_ROLLS ? ' hidden' : ''}>${ic('ajouter')}Ajouter un jet</button>
           </div>
           <input type="text" class="champ champ--petit champ--description" placeholder="Description" value="${esc(s?.description || '')}" data-type="${type}" data-field="desc" data-index="${i}">
+          ${choixEffetNpc(s?.effectId || '')}
         </div>`;
+    }
+
+    // Effets du PNJ ouvert : proposés sur chaque ligne de compétence.
+    function effetsNpcOuvert() {
+      return (npcs.find(x => x.id === editingNpcId)?.effects) || [];
+    }
+    function optionsEffetNpc(choisi) {
+      const effets = effetsNpcOuvert();
+      return '<option value="">Aucun</option>' + effets.map(e => `<option value="${esc(e.id)}"${e.id === choisi ? ' selected' : ''}>${esc(e.name)}</option>`).join('');
+    }
+    function choixEffetNpc(choisi) {
+      const vide = !effetsNpcOuvert().length;
+      return `<span class="selecteur competence-edition__effet"${vide ? ' hidden' : ''}><select class="champ champ--petit" data-field="effect">${optionsEffetNpc(choisi)}</select></span>`;
+    }
+    // Après un changement d'effets : listes refaites, choix gardés (un effet supprimé repasse à « Aucun »).
+    function majChoixEffetsNpc() {
+      const vide = !effetsNpcOuvert().length;
+      document.querySelectorAll('#npc-modal .competence-edition__effet').forEach(bloc => {
+        const select = bloc.querySelector('select');
+        const choisi = select.value;
+        select.innerHTML = optionsEffetNpc(choisi);
+        bloc.hidden = vide;
+      });
     }
 
     // Jets d'une ligne : ajout et retrait sur place ; les noms accessibles sont refaits ensuite.
@@ -1065,6 +1117,7 @@
       });
       ligne.querySelector('[data-act="add-roll"]')?.setAttribute('aria-label', `Ajouter un jet à ${qui}`);
       ligne.querySelector('[data-field="desc"]')?.setAttribute('aria-label', `Description de ${qui}`);
+      ligne.querySelector('[data-field="effect"]')?.setAttribute('aria-label', `Effet sur la carte de ${qui}`);
     }
 
 
@@ -1075,7 +1128,8 @@
         const name = item.querySelector('[data-field="name"]')?.value?.trim();
         const desc = item.querySelector('[data-field="desc"]')?.value?.trim();
         const rolls = majJetsNpc(item);
-        if (name) skills.push({ id: item.dataset.skillId || `${type}_${slugify(name)}_${i}`, name, description: desc || '', rolls });
+        const effectId = item.querySelector('[data-field="effect"]')?.value || null;
+        if (name) skills.push({ id: item.dataset.skillId || `${type}_${slugify(name)}_${i}`, name, description: desc || '', rolls, effectId });
       });
       return skills;
     }

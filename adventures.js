@@ -340,6 +340,32 @@ router.delete('/:id/character/:characterId/effects/:effectId', requireAuth, asyn
   skillResult(req, res, await adv.deleteCharacterEffect(req.params.id, req.session.userId, req.params.characterId, req.params.effectId));
 });
 
+// ─── Effets visuels d'un PNJ (le MJ seul) : réponse = le PNJ à jour ─────
+function npcEffectResult(req, res, result, status = 200) {
+  if (!result) return res.status(404).json({ error: 'Effet ou PNJ introuvable' });
+  if (result.error) return res.status(400).json({ error: result.error });
+  if (typeof hooks.onNpcChanged === 'function') {
+    Promise.resolve(hooks.onNpcChanged(req.params.id, result.entity)).catch(e => console.error('[effets PNJ]', e));
+  }
+  res.status(status).json(result.entity);
+}
+router.post('/:id/npc/:npcId/effects', requireAuth, async (req, res) => {
+  npcEffectResult(req, res, await adv.addEffectFor(req.params.id, req.session.userId, 'npc', req.params.npcId, req.body || {}), 201);
+});
+router.put('/:id/npc/:npcId/effects/:effectId', requireAuth, async (req, res) => {
+  npcEffectResult(req, res, await adv.updateEffectFor(req.params.id, req.session.userId, 'npc', req.params.npcId, req.params.effectId, req.body || {}));
+});
+router.delete('/:id/npc/:npcId/effects/:effectId', requireAuth, async (req, res) => {
+  npcEffectResult(req, res, await adv.deleteEffectFor(req.params.id, req.session.userId, 'npc', req.params.npcId, req.params.effectId));
+});
+router.post('/:id/npc/:npcId/effect-image', requireAuth, handleUpload(uploadEffectImage.single('file')), async (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'Aucun fichier reçu' });
+  const result = await adv.addEffectImageFor(req.params.id, req.session.userId, 'npc', req.params.npcId, req.file);
+  if (!result) return res.status(404).json({ error: 'PNJ introuvable' });
+  if (result.error) return res.status(400).json({ error: result.error });
+  res.status(201).json(result);
+});
+
 // Inventaire (le joueur du personnage ou le MJ) : une opération à la fois, voir editCharacterInventory.
 router.patch('/:id/character/:characterId/inventory', requireAuth, async (req, res) => {
   const result = await adv.editCharacterInventory(req.params.id, req.session.userId, req.params.characterId, req.body || {});
