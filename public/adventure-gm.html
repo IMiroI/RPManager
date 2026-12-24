@@ -1545,8 +1545,9 @@
     // ─── Lumières ───
     function selectionnerLumiere(id) {
       lumiereSelectionnee = id;
-      if (id) murSelectionne = null;
+      if (id) { murSelectionne = null; if (selectedToken) deselectToken(false); }
       rafraichirMurs();
+      if (id) annoncerCarte('Lumière sélectionnée. Flèches : déplacer, Suppr : supprimer, Échap : désélectionner.');
     }
     function modifierLumiere(id, changes) {
       if (!currentSceneId) return;
@@ -1728,22 +1729,59 @@
       else annoncerCarte('Tracé terminé. Échap à nouveau pour arrêter l\'outil.');
     }, true);
 
+    // Suppr (ou Retour arrière) : supprime le mur, la porte ou la lumière sélectionnés, ou la porte dont la
+    // poignée a le focus. Échap : désélectionne (avant que le tiroir ne se ferme). Les jetons ont leurs
+    // propres touches (voir plus bas). Jamais dans un champ, sous une modale ou pendant un tracé.
+    document.addEventListener('keydown', (e) => {
+      const suppr = e.key === 'Delete' || e.key === 'Backspace';
+      if ((!suppr && e.key !== 'Escape') || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || outilMurs) return;
+      if (document.querySelector('.modal-overlay.open')) return;
+      const a = document.activeElement;
+      if (a && (['INPUT', 'TEXTAREA', 'SELECT'].includes(a.tagName) || a.isContentEditable)) return;
+      const ici = !a || a === document.body || a === document.documentElement || !!a.closest('#gm-stage-container, #drawer-murs');
+      if (!ici) return;
+      // Supprimé depuis la carte : le focus y reste (le bouton du tiroir le renverrait dans le tiroir).
+      const depuisCarte = !!(a && a.closest('#gm-stage-container'));
+      const garderFocus = () => { if (depuisCarte) gmStageScrollEl.focus({ preventScroll: true }); };
+      const poignee = suppr && a && a.matches('.porte:not(.lumiere)') ? (a.dataset.focusId || '').replace(/^porte-/, '') : null;
+      if (poignee && mursActifs().some(w => w.id === poignee)) {
+        e.preventDefault(); e.stopPropagation();
+        murSelectionne = poignee;
+        supprimerMurSelectionne();
+        garderFocus();
+        annoncerCarte('Porte supprimée.');
+        return;
+      }
+      if (lumiereSelectionnee) {
+        e.preventDefault(); e.stopPropagation();
+        if (suppr) { supprimerLumiere(); garderFocus(); }
+        else { selectionnerLumiere(null); annoncerCarte('Lumière : sélection retirée.'); }
+        return;
+      }
+      if (murSelectionne) {
+        e.preventDefault(); e.stopPropagation();
+        if (suppr) { supprimerMurSelectionne(); garderFocus(); }
+        else { selectionnerMur(null); annoncerCarte('Segment : sélection retirée.'); }
+      }
+    }, true);
+
     // Sélection d'un segment : clic sur la carte quand le tiroir Murs est ouvert et qu'aucun outil n'est actif.
     document.getElementById('gm-murs-layer').addEventListener('pointerdown', (e) => {
       const cible = e.target.closest('[data-mur-id]');
       if (!cible || outilMurs || e.button !== 0) return;
       e.preventDefault();
       e.stopPropagation();
+      gmStageScrollEl.focus({ preventScroll: true }); // Suppr et Échap agissent aussitôt sur le segment
       selectionnerMur(cible.dataset.murId);
     });
 
     function selectionnerMur(id) {
       murSelectionne = id;
-      if (id) lumiereSelectionnee = null;
+      if (id) { lumiereSelectionnee = null; if (selectedToken) deselectToken(false); }
       rafraichirMurs();
       if (id) {
         const w = mursActifs().find(m => m.id === id);
-        if (w) annoncerCarte(`${NOMS_MURS[w.type]} sélectionné${w.type === 'wall' ? '' : 'e'}. Ses réglages sont dans le tiroir Murs.`);
+        if (w) annoncerCarte(`${NOMS_MURS[w.type]} sélectionné${w.type === 'wall' ? '' : 'e'}. Suppr : supprimer, Échap : désélectionner. Ses réglages sont dans le tiroir Scène.`);
       }
     }
     function modifierMur(id, changes) {
@@ -2469,6 +2507,7 @@
     // N8 : la sélection est annoncée (au clavier comme à la souris), la désélection aussi.
     function selectToken(characterId, kind) {
       selectedToken = { characterId, kind };
+      if (murSelectionne || lumiereSelectionnee) { murSelectionne = null; lumiereSelectionnee = null; rafraichirMurs(); }
       renderTokens(currentTokenPositions);
       if (selectedToken) annoncerCarte(`${nomJeton(characterId, kind)} sélectionné. Flèches : déplacer, Ctrl + flèches : pivoter, Suppr : retirer, Échap : désélectionner.`);
     }
