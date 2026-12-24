@@ -88,7 +88,10 @@ const sceneSchema = new mongoose.Schema({
   // Sources de lumière, actives de nuit : { id, x, y en %, rayon en cases, couleur, ombres }.
   // Les scènes créées avant les lumières peuvent garder le format importé d'Universal VTT
   // ({ x, y, range en % de la largeur, color, shadows }) : adventuresManager les convertit à la lecture.
-  lights: { type: [mongoose.Schema.Types.Mixed], default: [] }
+  lights: { type: [mongoose.Schema.Types.Mixed], default: [] },
+  // Zones de départ (rectangles en % de l'image, x1 < x2, y1 < y2) : là où un joueur dépose son jeton
+  // la première fois sur la scène, sans rien découvrir du brouillard.
+  spawnZones: { type: [new mongoose.Schema({ id: String, x1: Number, y1: Number, x2: Number, y2: Number }, { _id: false })], default: [] }
 }, { timestamps: { createdAt: 'createdAt', updatedAt: 'updatedAt' } });
 
 sceneSchema.index({ roleplay: 1, archived: 1, order: 1 });

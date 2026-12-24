@@ -1490,6 +1490,55 @@ async function deleteLight(roleplayId, ownerId, sceneId, lightId) {
   return updateScene(roleplayId, sceneId, {}, { $set: { lights: reste } });
 }
 
+// ─── Zones de départ ───────────────────────────────────────────────
+const MAX_SPAWN_ZONES = 20;
+function spawnZones(scene) {
+  return (scene?.spawnZones || []).map(z => ({ id: z.id, x1: z.x1, y1: z.y1, x2: z.x2, y2: z.y2 }));
+}
+function sanitizeZone(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const xs = [cleanPercent(raw.x1), cleanPercent(raw.x2)], ys = [cleanPercent(raw.y1), cleanPercent(raw.y2)];
+  if ([...xs, ...ys].some(v => v === null)) return null;
+  const z = { x1: Math.min(...xs), x2: Math.max(...xs), y1: Math.min(...ys), y2: Math.max(...ys) };
+  if (z.x2 - z.x1 < 0.5 || z.y2 - z.y1 < 0.5) return null; // un clic sans glisser ne trace rien
+  return { id: `z_${randomBytes(5).toString('hex')}`, ...z };
+}
+async function addSpawnZone(roleplayId, ownerId, sceneId, raw) {
+  const scene = await getOwnedScene(roleplayId, ownerId, sceneId);
+  if (!scene) return null;
+  const zone = sanitizeZone(raw);
+  if (!zone) return null;
+  if ((scene.spawnZones || []).length >= MAX_SPAWN_ZONES) return { refused: true };
+  const updated = await updateScene(roleplayId, sceneId, {}, { $push: { spawnZones: zone } });
+  return updated ? { scene: updated, zone } : null;
+}
+async function deleteSpawnZone(roleplayId, ownerId, sceneId, zoneId) {
+  if (!await getOwnedScene(roleplayId, ownerId, sceneId) || typeof zoneId !== 'string') return null;
+  return updateScene(roleplayId, sceneId, { 'spawnZones.id': zoneId }, { $pull: { spawnZones: { id: zoneId } } });
+}
+// Premier dépôt d'un jeton par un joueur sur la scène : dans une zone de départ s'il y en a, sinon
+// seulement sur ce qu'il voit déjà (cases révélées du brouillard ; en lumière dynamique, zones
+// explorées ou vues en ce moment). Jamais dans le noir. viewer : { userId, characterIds }.
+function canPlayerPlaceAt(scene, x, y, viewer) {
+  const px = Number(x), py = Number(y);
+  if (!Number.isFinite(px) || !Number.isFinite(py) || px < 0 || px > 100 || py < 0 || py > 100) return { ok: false, message: 'Déposez votre personnage sur la carte.' };
+  const zones = spawnZones(scene);
+  if (zones.length) {
+    return zones.some(z => px >= z.x1 && px <= z.x2 && py >= z.y1 && py <= z.y2)
+      ? { ok: true, zone: true }
+      : { ok: false, message: 'Déposez votre personnage dans une zone de départ (en pointillé doré).' };
+  }
+  const refus = { ok: false, message: 'Déposez votre personnage sur une partie de la carte déjà visible, ou attendez que le MJ ouvre une zone de départ.' };
+  if (isDynamic(scene)) {
+    const memoire = scene.lighting?.explorer === false ? [] : lightingStateFor(scene, viewer).explored;
+    if (Visibilite.dansCaseExploree(px, py, memoire, scene.mapAspect)) return { ok: true };
+    const yeux = pcObservers(scene, observerIds(scene, viewer));
+    return yeux.length && Visibilite.vuParUnDes(yeux, { x: px, y: py }, scene.walls || [], scene.mapAspect, visionOptions(scene)) ? { ok: true } : refus;
+  }
+  if (!scene.fog?.enabled) return { ok: true };
+  return Visibilite.dansCaseExploree(px, py, scene.fog.revealedCells || [], scene.mapAspect) ? { ok: true } : refus;
+}
+
 // Distance de vision d'un jeton de personnage joueur sur cette scène (null = celle de la scène).
 async function setTokenVision(roleplayId, ownerId, sceneId, characterId, vision) {
   if (!await getOwnedScene(roleplayId, ownerId, sceneId) || typeof characterId !== 'string') return null;
@@ -1591,7 +1640,8 @@ module.exports = {
   syncStatDefinitions, sanitizeTokenColor,
   setFogEnabled, setFogCells, resetFog, autoRevealFog,
   setCharacterKo, setNpcKo,
-  isDynamic, toLightingState, lightingStateFor, isShared, playerTokenPositions, isNpcVisibleToPlayers, limitPlayerMove, updateExplored,
+  isDynamic, toLightingState, lightingStateFor, isShared, playerTokenPositions,
+  spawnZones, addSpawnZone, deleteSpawnZone, canPlayerPlaceAt, MAX_SPAWN_ZONES, isNpcVisibleToPlayers, limitPlayerMove, updateExplored,
   addLight, updateLight, deleteLight, setTokenVision, MAX_LIGHTS,
   setLighting, addWalls, updateWall, deleteWalls, resetExplored, setSceneAspect, MAX_WALLS
 };

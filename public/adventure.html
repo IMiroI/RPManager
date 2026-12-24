@@ -172,6 +172,7 @@
               <div class="plateau__grille" id="live-grid-overlay" hidden></div>
               <div class="plateau__couche" id="live-fog-layer"></div>
               <canvas class="plateau__couche plateau__couche--lumiere" id="live-lumiere-layer" aria-hidden="true" hidden></canvas>
+              <div class="plateau__couche plateau__couche--zones" id="live-zones-layer" aria-hidden="true"></div>
               <div class="plateau__couche" id="live-token-layer"></div>
               <div class="plateau__couche plateau__couche--pings" id="live-ping-layer"></div>
               <canvas class="plateau__couche plateau__couche--fx" id="live-fx-layer" aria-hidden="true"></canvas>
@@ -179,7 +180,8 @@
           </div>
           <div class="scene__etat" id="scene-etat"><span class="chargement">Connexion à la séance…</span></div>
           <div class="scene__bas">
-            <div class="barre-jeton barre-jeton--placer" id="place-token-bar" role="group" aria-label="Placer mes personnages sur la carte" hidden></div>
+            <div class="barre-jeton barre-jeton--placer" id="place-token-bar" role="group" aria-label="Placer mes personnages sur la carte" aria-describedby="aide-placer" hidden></div>
+            <p class="lecteur-seul" id="aide-placer">Glissez le bouton jusqu'à la carte, ou activez-le pour poser votre personnage dans une zone de départ.</p>
             <div class="barre-jeton" id="live-token-badges" role="group" hidden></div>
           </div>
           <!-- G7 : régions d'annonce permanentes ; le texte y est inséré après coup -->
@@ -288,6 +290,7 @@
   <script src="/socket.io/socket.io.js"></script>
   <script src="/js/galerie-jetons.js"></script>
   <script src="/js/visibilite.js"></script>
+  <script src="/js/glisser-jeton.js"></script>
   <script src="/js/carte-media.js"></script>
   <script src="/js/dice-formula.js"></script>
   <script src="/js/effets.js"></script>
@@ -320,6 +323,9 @@
     let currentFog = { enabled: false, revealedCells: [] };
     // Lumière dynamique de la scène en direct (voir js/visibilite.js) : null ou { mode, explorer, walls, explored }
     let currentLighting = null;
+    let spawnZones = [];          // zones de départ de la scène en direct (rectangles en %)
+    let aPlacer = false;          // un de mes personnages n'est pas encore sur la carte
+    let glisseUnJeton = false;    // un de mes personnages est en train d'être glissé vers la carte
     let jetonsEnAttente = null; // liste de jetons reçue pendant que le joueur glisse le sien
     let currentTokenPositions = [];
     let selectedToken = null; // { characterId, kind } — toujours son propre personnage, sélectionné par clic ou Entrée
@@ -981,6 +987,7 @@
         nbConnectes = state.connectedCount || 1;
         currentFog = state.fog || { enabled: false, revealedCells: [] };
         currentLighting = state.lighting || null;
+        spawnZones = state.spawnZones || [];
         if (premier) { journalEntries = []; showScreen('live'); }
         renderEntete();
         preserverFocus(() => {
@@ -1052,7 +1059,10 @@
       });
 
       socket.on('adv:player:nowShowing', applyNowShowing);
-      socket.on('adv:player:mapHidden', () => preserverFocus(showMapWaitingPlaceholder));
+      socket.on('adv:player:mapHidden', () => { spawnZones = []; preserverFocus(showMapWaitingPlaceholder); });
+      socket.on('adv:spawn:state', ({ zones }) => { spawnZones = zones || []; renderZonesDepart(); });
+      // Dépôt refusé par le serveur (hors zone de départ, ou dans le noir).
+      socket.on('adv:token:refused', ({ message }) => showToast(message || 'Impossible de poser votre personnage ici.', 'error'));
       socket.on('adv:music:state', (state) => liveMusic.apply(state));
 
       // Séance fermée par le MJ : retour à « Vos personnages », avec un message qui reste affiché.
@@ -1895,9 +1905,10 @@
     }
 
     // Le MJ montre une scène : chaque scène a sa propre grille, envoyée avec elle.
-    function applyNowShowing({ url, mimeType, mediaId, tokenPositions: tp, partyMembers: pm, npcRoster: nr, fog, lighting, gridSize }) {
+    function applyNowShowing({ url, mimeType, mediaId, tokenPositions: tp, partyMembers: pm, npcRoster: nr, fog, lighting, gridSize, spawnZones: zones }) {
       currentFog = fog || { enabled: false, revealedCells: [] };
       currentLighting = lighting || null;
+      spawnZones = zones || [];
       if (gridSize) gridColumns = gridSize;
       if (pm) partyMembers = pm;
       if (nr) npcRoster = nr;
@@ -1919,6 +1930,7 @@
       document.getElementById('live-fog-layer').innerHTML = '';
       document.getElementById('live-lumiere-layer').hidden = true;
       renderEtiquettesVision();
+      renderZonesDepart();
       selectedToken = null;
       updateGridOverlay();
       renderTokens([]);
@@ -2019,19 +2031,93 @@
       const bar = document.getElementById('place-token-bar');
       const placedIds = new Set(positions.map(p => p.characterId));
       const unplaced = carteAffichee && !imageEnErreur ? myCharacters.filter(c => !placedIds.has(c.id)) : [];
+      aPlacer = unplaced.length > 0;
+      renderZonesDepart();
       if (!unplaced.length) { bar.hidden = true; bar.innerHTML = ''; return; }
       bar.hidden = false;
       bar.innerHTML = unplaced.map(c => `
-        <button type="button" class="bouton" data-focus-id="placer-${c.id}" data-exige="seance" onclick="placeMyToken('${c.id}')">${ic('placer')}Placer ${esc(c.name)}</button>
+        <button type="button" class="bouton" data-focus-id="placer-${c.id}" data-placer-id="${c.id}" data-placer-kind="character" data-placer-initiale="${esc((c.name || '?').charAt(0))}"
+          title="Glissez sur la carte, ou cliquez pour le poser dans une zone de départ" data-exige="seance" onclick="placeMyToken('${c.id}')">${ic('placer')}Placer ${esc(c.name)}</button>
       `).join('');
       majDisponibilite();
     }
 
-    function placeMyToken(characterId) {
-      if (!socket) return;
-      const { col, row } = cellFromPercent(50, 50);
-      socket.emit('adv:token:drop', { roleplayId: adventure.id, characterId, kind: 'character', x: 50, y: 50, col, row });
+    // ─── Premier dépôt de mes personnages : dans une zone de départ, sinon sur ce que je vois déjà.
+    // Le serveur applique la même règle (et ne découvre alors rien du brouillard).
+    function dansUneZone(x, y) { return spawnZones.some(z => x >= z.x1 && x <= z.x2 && y >= z.y1 && y <= z.y2); }
+    function pointVisible(x, y) {
+      const aspect = ratioCarte();
+      if (estDynamique()) {
+        if (currentLighting.explorer !== false && Visibilite.dansCaseExploree(x, y, currentLighting.explored, aspect)) return true;
+        const yeux = observateurs();
+        return yeux.length > 0 && Visibilite.vuParUnDes(yeux, { x, y }, currentLighting.walls || [], aspect, optionsVision());
+      }
+      if (!currentFog.enabled) return true;
+      return Visibilite.dansCaseExploree(x, y, currentFog.revealedCells, aspect);
     }
+    function depotAutorise(x, y) { return spawnZones.length ? dansUneZone(x, y) : pointVisible(x, y); }
+    function messageDepotRefuse() {
+      return spawnZones.length ? 'Déposez votre personnage dans une zone de départ (en pointillé doré).'
+        : 'Déposez votre personnage sur une partie de la carte déjà visible, ou attendez que le MJ ouvre une zone de départ.';
+    }
+    function deposerMonJeton(characterId, x, y) {
+      if (!socket) return;
+      if (!depotAutorise(x, y)) { showToast(messageDepotRefuse(), 'error'); return; }
+      const { col, row } = cellFromPercent(x, y);
+      socket.emit('adv:token:drop', { roleplayId: adventure.id, characterId, kind: 'character', x, y, col, row });
+    }
+    // Clic (ou clavier) sur « Placer » : dans la première zone de départ, à côté de mes personnages
+    // déjà posés ; sans zone, sur la case visible la plus proche du centre.
+    function placeMyToken(characterId) {
+      const spot = emplacementLibre();
+      if (!spot) { showToast('Rien n\'est encore visible : attendez que le MJ ouvre une zone de départ ou place votre personnage.', 'error'); return; }
+      deposerMonJeton(characterId, spot.x, spot.y);
+    }
+    function emplacementLibre() {
+      const aspect = ratioCarte() || 1;
+      const caseX = 100 / (gridColumns || 20), caseY = caseX * aspect; // une case de la grille, en %
+      // Un jeton déborde de sa case : on garde une case entière d'écart avec les jetons déjà posés.
+      const occupe = (x, y) => currentTokenPositions.some(p => Math.abs(p.x - x) < caseX && Math.abs(p.y - y) < caseY);
+      if (spawnZones.length) {
+        for (const z of spawnZones) {
+          const cx = (z.x1 + z.x2) / 2, cy = (z.y1 + z.y2) / 2;
+          // Du centre vers les bords, case par case
+          const candidats = [];
+          for (let y = z.y1 + caseY / 2; y <= z.y2; y += caseY) for (let x = z.x1 + caseX / 2; x <= z.x2; x += caseX) candidats.push({ x, y });
+          if (!candidats.length) candidats.push({ x: cx, y: cy });
+          candidats.sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy));
+          const libre = candidats.find(c => !occupe(c.x, c.y));
+          if (libre) return libre;
+        }
+        const z = spawnZones[0];
+        return { x: (z.x1 + z.x2) / 2, y: (z.y1 + z.y2) / 2 };
+      }
+      // Sans zone : les cases visibles de la grille d'exploration (30 colonnes), la plus proche du centre.
+      const col = Visibilite.COLONNES, lignes = Math.max(1, Math.ceil(col / aspect));
+      const candidats = [];
+      for (let r = 0; r < lignes; r++) for (let c = 0; c < col; c++) {
+        const x = ((c + 0.5) / col) * 100, y = ((r + 0.5) * aspect / col) * 100;
+        if (y <= 100 && pointVisible(x, y) && !occupe(x, y)) candidats.push({ x, y });
+      }
+      candidats.sort((a, b) => Math.hypot(a.x - 50, a.y - 50) - Math.hypot(b.x - 50, b.y - 50));
+      return candidats[0] || null;
+    }
+    // Zones de départ affichées tant qu'un de mes personnages reste à placer (ou pendant le glisser).
+    function renderZonesDepart() {
+      const el = document.getElementById('live-zones-layer');
+      if (!el) return;
+      const visibles = carteAffichee && !imageEnErreur && (aPlacer || glisseUnJeton);
+      const html = visibles ? spawnZones.map(z => `<div class="zone-depart-joueur" style="left:${z.x1}%;top:${z.y1}%;width:${z.x2 - z.x1}%;height:${z.y2 - z.y1}%"><span class="zone-depart-joueur__nom">Zone de départ</span></div>`).join('') : '';
+      if (el.innerHTML !== html) el.innerHTML = html;
+    }
+    if (window.GlisserJeton) GlisserJeton.activer({
+      contenu: () => document.getElementById('live-zoom-content'),
+      cadre: () => carteAffichee && !imageEnErreur ? document.getElementById('live-stage-scroll') : null,
+      accepte: (id, kind, x, y) => depotAutorise(x, y),
+      debut: () => { glisseUnJeton = true; renderZonesDepart(); },
+      fin: () => { glisseUnJeton = false; renderZonesDepart(); },
+      depot: (id, kind, x, y) => deposerMonJeton(id, x, y)
+    });
 
     function attachOwnTokenDragHandlers() {
       document.querySelectorAll('#live-token-layer .jeton[data-propre]').forEach(el => {

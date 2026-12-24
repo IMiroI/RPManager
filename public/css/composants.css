@@ -1958,4 +1958,24 @@ html[data-anim-interface="non"] .etain .plateau__ping {
 .vision-jetons { display: grid; gap: var(--espace-serre); margin: 0; padding: 0; list-style: none; }
 .vision-jetons__ligne { display: flex; align-items: center; justify-content: space-between; gap: var(--espace-proche); }
 .vision-jetons__ligne .champ { width: 6em; }
+/* Zones de départ (MJ) : rectangle doré en pointillé, et sa poignée dans le coin haut gauche. */
+.plateau__couche--murs .zone-depart { fill: var(--campagne); fill-opacity: 0.1; stroke: var(--campagne); stroke-width: 2px; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; }
+.plateau__couche--murs .zone-depart.est-selectionnee { fill-opacity: 0.2; stroke-width: 3px; }
+.plateau__couche--murs .zone-depart--apercu { fill-opacity: 0.18; }
+.plateau__couche--portes .porte.zone-poignee { transform: translate(4px, 4px); color: var(--campagne); border-color: var(--campagne); }
+.plateau__couche--portes .porte.zone-poignee.est-selectionnee { color: var(--encre-claire); background: var(--campagne); }
+/* Zones de départ (joueur) : au-dessus de l'ombre, pour être vues même dans le noir ; la carte
+   dessous reste cachée. */
+.plateau__couche--zones { pointer-events: none; }
+.zone-depart-joueur { position: absolute; border: 2px dashed var(--campagne); border-radius: var(--rayon-commande); background: color-mix(in oklab, var(--campagne) 12%, transparent); }
+.zone-depart-joueur__nom { position: absolute; top: 4px; left: 4px; padding: 1px 6px; font-size: var(--taille-legende); color: var(--encre-claire); background: var(--campagne); border-radius: var(--rayon-commande); white-space: nowrap; }
+/* Jeton glissé depuis un bouton « Placer » (glisser-jeton.js) */
+.glisse-jeton, .glisse-jeton * { cursor: grabbing !important; user-select: none; }
+[data-placer-id] { touch-action: none; }
+.jeton-fantome {
+  position: fixed; z-index: 1000; width: 40px; height: 40px; margin: -20px 0 0 -20px; pointer-events: none;
+  display: grid; place-items: center; font-weight: 700; color: var(--encre-claire);
+  background: var(--campagne); border: 2px solid var(--anneau-sombre); border-radius: var(--rayon-rond); opacity: 0.85;
+}
+.jeton-fantome.est-refuse { background: var(--etain-releve); color: var(--texte-2); border-style: dashed; opacity: 0.7; }
 .plateau__couche--portes .porte:focus-visible { outline: var(--focus-epaisseur) solid var(--focus); outline-offset: var(--focus-ecart); }

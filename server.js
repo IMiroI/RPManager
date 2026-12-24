@@ -346,6 +346,7 @@ async function liveScenePayload(roleplayId, seance, viewer = null) {
     mimeType: await adv.getMediaMime(roleplayId, j.mapMediaId),
     tokenPositions: adv.playerTokenPositions(scene, viewer),
     fog: adv.toFogState(scene),
+    spawnZones: adv.spawnZones(scene),
     lighting: adv.lightingStateFor(scene, viewer || { userId: null, characterIds: new Set() }),
     gridSize: j.gridSize || 20
   };
@@ -1335,6 +1336,7 @@ io.on('connection', (socket) => {
       partyMembers,
       npcRoster,
       fog: live?.fog || null,
+      spawnZones: live?.spawnZones || [],
       lighting: live?.lighting || null,
       gridSize: live?.gridSize || 20,
       initiative: seance.initiative,
@@ -1533,6 +1535,7 @@ io.on('connection', (socket) => {
       music: adventureEngine.musicPublicState(seance),
       tokenPositions: live?.tokenPositions || [],
       fog: live?.fog || null,
+      spawnZones: live?.spawnZones || [],
       lighting: live?.lighting || null,
       partyMembers,
       npcRoster,
@@ -1604,6 +1607,22 @@ io.on('connection', (socket) => {
     if (!scene) return;
     emitLighting(roleplayId, scene);
     await refreshPlayerVision(roleplayId, sceneId);
+  });
+
+  // Zones de départ : le MJ les trace sur n'importe quelle scène ; les joueurs les voient sur la scène en direct.
+  socket.on('adv:gm:spawn:add', async ({ roleplayId, sceneId, zone }) => {
+    if (!lightingGuard(roleplayId)) return;
+    const result = await adv.addSpawnZone(roleplayId, getAdvUserId(), sceneId, zone);
+    if (!result) return;
+    if (result.refused) { socket.emit('adv:gm:spawnRefused', { sceneId, max: adv.MAX_SPAWN_ZONES }); return; }
+    io.to(sceneRooms(roleplayId, sceneId)).emit('adv:spawn:state', { sceneId: String(sceneId), zones: adv.spawnZones(result.scene) });
+    socket.emit('adv:gm:spawnAdded', { sceneId: String(sceneId), zoneId: result.zone.id });
+  });
+  socket.on('adv:gm:spawn:delete', async ({ roleplayId, sceneId, zoneId }) => {
+    if (!lightingGuard(roleplayId)) return;
+    const scene = await adv.deleteSpawnZone(roleplayId, getAdvUserId(), sceneId, zoneId);
+    if (!scene) return;
+    io.to(sceneRooms(roleplayId, sceneId)).emit('adv:spawn:state', { sceneId: String(sceneId), zones: adv.spawnZones(scene) });
   });
 
   socket.on('adv:gm:token:vision', async ({ roleplayId, sceneId, characterId, vision }) => {
@@ -1767,6 +1786,13 @@ io.on('connection', (socket) => {
     if (!scene) return;
     const dynamic = adv.isDynamic(scene);
     sceneModes.set(String(target), dynamic ? 'dynamic' : 'fog');
+    // Premier dépôt par un joueur : dans une zone de départ, ou sur ce qu'il voit déjà (jamais dans le
+    // noir), et sans rien découvrir du brouillard.
+    const premierDepot = advRole !== 'gm' && kind === 'character' && !(scene.tokenPositions || []).some(p => p.characterId === characterId);
+    if (premierDepot) {
+      const verdict = adv.canPlayerPlaceAt(scene, x, y, { userId: String(getAdvUserId()), characterIds: advCharacterIds });
+      if (!verdict.ok) return socket.emit('adv:token:refused', { characterId, message: verdict.message });
+    }
     // Lumière dynamique : un joueur ne fait pas traverser un mur à son jeton, il s'arrête contre.
     if (dynamic && advRole !== 'gm') ({ x, y } = adv.limitPlayerMove(scene, characterId, x, y));
     const positions = await adv.setTokenPosition(roleplayId, target, characterId, x, y, kind);
@@ -1778,7 +1804,7 @@ io.on('connection', (socket) => {
       if (kind !== 'sprite') await refreshPlayerVision(roleplayId, target);
       return;
     }
-    if (kind === 'character' && Number.isInteger(col) && Number.isInteger(row)) {
+    if (kind === 'character' && !premierDepot && Number.isInteger(col) && Number.isInteger(row)) {
       const fog = await adv.autoRevealFog(roleplayId, target, col, row, FOG_REVEAL_RADIUS);
       if (fog) emitFog(roleplayId, target, fog);
     }
