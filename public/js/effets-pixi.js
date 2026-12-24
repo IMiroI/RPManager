@@ -26,7 +26,10 @@
     const r = lerp((c1 >> 16) & 255, (c2 >> 16) & 255, t), g = lerp((c1 >> 8) & 255, (c2 >> 8) & 255, t), b = lerp(c1 & 255, c2 & 255, t);
     return (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(b);
   }
-  const moinsDeMouvement = () => root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Réglage « Effets sur la carte » de l'utilisateur (js/preferences.js), sinon celui du système.
+  const moinsDeMouvement = () => (root.Preferences
+    ? !root.Preferences.anime('effets')
+    : !!(root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches));
 
   // ─── Gabarits de textures, dessinés une fois en 2D (blanc, teintés ensuite) ───
   let gabarits = null;

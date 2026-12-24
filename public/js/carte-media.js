@@ -5,22 +5,19 @@
 // chaque navigateur pour lui-même (pas de synchronisation). Chacun peut figer l'animation chez lui ;
 // elle est figée d'office si le système demande moins d'animations. Le choix est gardé par navigateur.
 (function (global) {
-  const CLE = 'rm-carte-animation';
   const VIDEO = ['video/webm', 'video/mp4'];
 
   function estVideo(mime) { return VIDEO.includes(mime); }
   function estAnimee(mime) { return estVideo(mime) || mime === 'image/gif'; }
 
+  // Réglage « Cartes animées » du compte (js/preferences.js) : le bouton de la séance et la fenêtre
+  // « Paramètres » changent le même réglage. Sans ce module, le réglage du système.
   function animationVoulue() {
-    try {
-      const v = localStorage.getItem(CLE);
-      if (v === 'lecture') return true;
-      if (v === 'pause') return false;
-    } catch { /* stockage indisponible */ }
+    if (global.Preferences) return global.Preferences.anime('cartes');
     return !(global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches);
   }
   function memoriser(lecture) {
-    try { localStorage.setItem(CLE, lecture ? 'lecture' : 'pause'); } catch { /* stockage indisponible */ }
+    if (global.Preferences) global.Preferences.definir('cartes', lecture);
   }
 
   const attr = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -107,6 +104,16 @@
   }
   // À appeler quand la carte est retirée ou remplacée.
   function rafraichirBoutons() { boutons.forEach(({ bouton, trouver }) => majBouton(bouton, trouver())); }
+  // Le réglage a changé (fenêtre « Paramètres », autre onglet, système) : on l'applique aux cartes affichées.
+  if (global.Preferences) {
+    let precedent = animationVoulue();
+    global.Preferences.ecouter(() => {
+      const lecture = animationVoulue();
+      if (lecture === precedent) return;
+      precedent = lecture;
+      boutons.forEach(({ bouton, trouver }) => { const el = trouver(); appliquer(el); majBouton(bouton, el); });
+    });
+  }
 
   global.CarteMedia = { estVideo, estAnimee, html, dimensions, ratio, demarrer, appliquer, brancherBouton, rafraichirBoutons, animationVoulue };
 })(typeof window !== 'undefined' ? window : globalThis);

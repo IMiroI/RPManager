@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/composants.css">
   <link rel="stylesheet" href="/css/editeur.css">
+  <script src="/js/preferences.js"></script>
 </head>
 <body class="etain corps-editeur">
   <div class="page-editeur" id="page-editeur">
@@ -22,7 +23,7 @@
         <!-- N3 / Q13 : jouer ce qu'on vient de préparer (route existante), si l'aventure est enregistrée -->
         <a class="bouton" id="lien-seance" href="/" hidden>Mener la séance</a>
         <a class="bouton bouton--discret" href="/">Tableau de bord</a>
-        <span class="entete-app__qui" id="user-label"></span>
+        <button type="button" class="bouton bouton--discret entete-app__qui" data-parametres><span id="user-label"></span><span class="lecteur-seul"> : profil et paramètres</span><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-reglages"/></svg></button>
         <button type="button" class="bouton bouton--discret" id="logout-btn"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-deconnexion"/></svg>Déconnexion</button>
       </div>
     </header>

@@ -137,4 +137,82 @@ router.get('/me', (req, res) => {
   res.json({ username: req.session.username });
 });
 
+// ─── Fiche identité VGAMES (onglet « Identité » de la fenêtre « Mon profil ») ───
+// VGAMES sert la fiche (pseudo, niveau, titre, décorations équipées) en image SVG publique,
+// prévue pour être intégrée par les autres jeux : on donne son adresse, et le texte qu'elle contient
+// (titre, pseudo, niveau) pour décrire l'image aux lecteurs d'écran.
+async function texteDeLaCarte(url) {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(3000) });
+    if (!res.ok) return null;
+    const svg = (await res.text()).slice(0, 200000);
+    const morceaux = [...svg.matchAll(/<text\b[^>]*>([^<]*)<\/text>/g)]
+      .map((m) => m[1].replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').trim())
+      .filter(Boolean)
+      .slice(0, 6);
+    return morceaux.length ? morceaux.join(', ') : null;
+  } catch { return null; }
+}
+
+router.get('/identite', requireAuth, async (req, res) => {
+  try {
+    const user = await User.findById(req.session.userId).select('username vgamesId').lean();
+    if (!user) return res.status(404).json({ error: 'Compte introuvable' });
+    const vgamesUrl = (process.env.VGAMES_URL || 'http://localhost:3000').replace(/\/+$/, '');
+    const carteUrl = user.vgamesId ? `${vgamesUrl}/api/identity-card?userId=${encodeURIComponent(user.vgamesId)}` : null;
+    res.json({
+      username: user.username,
+      lieVgames: !!user.vgamesId,
+      carteUrl,
+      description: carteUrl ? await texteDeLaCarte(carteUrl) : null,
+      profilUrl: `${vgamesUrl}/profile/edit`,
+    });
+  } catch (err) {
+    console.error('[identite]', err);
+    res.status(500).json({ error: 'Lecture du profil impossible' });
+  }
+});
+
+// ─── Réglages de l'utilisateur (public/js/preferences.js) ───
+const ANIMATIONS = ['effets', 'cartes', 'interface'];
+function preferencesPubliques(user) {
+  const a = (user && user.preferences && user.preferences.animations) || {};
+  const animations = {};
+  for (const k of ANIMATIONS) animations[k] = typeof a[k] === 'boolean' ? a[k] : null;
+  return { animations };
+}
+
+router.get('/preferences', requireAuth, async (req, res) => {
+  try {
+    const user = await User.findById(req.session.userId).select('preferences').lean();
+    if (!user) return res.status(404).json({ error: 'Compte introuvable' });
+    res.json(preferencesPubliques(user));
+  } catch (err) {
+    console.error('[preferences] lecture', err);
+    res.status(500).json({ error: 'Lecture des réglages impossible' });
+  }
+});
+
+// Corps : { animations: { effets?, cartes?, interface? } }, chaque valeur true, false ou null.
+// Seules les clés envoyées changent.
+router.put('/preferences', requireAuth, async (req, res) => {
+  const a = req.body && req.body.animations;
+  if (!a || typeof a !== 'object' || Array.isArray(a)) return res.status(400).json({ error: 'Réglages invalides' });
+  const set = {};
+  for (const [k, v] of Object.entries(a)) {
+    if (!ANIMATIONS.includes(k)) return res.status(400).json({ error: `Réglage inconnu : ${k}` });
+    if (v !== null && typeof v !== 'boolean') return res.status(400).json({ error: `Valeur invalide pour ${k}` });
+    set[`preferences.animations.${k}`] = v;
+  }
+  if (!Object.keys(set).length) return res.status(400).json({ error: 'Aucun réglage envoyé' });
+  try {
+    const user = await User.findByIdAndUpdate(req.session.userId, { $set: set }, { new: true, runValidators: true }).select('preferences').lean();
+    if (!user) return res.status(404).json({ error: 'Compte introuvable' });
+    res.json(preferencesPubliques(user));
+  } catch (err) {
+    console.error('[preferences] écriture', err);
+    res.status(500).json({ error: 'Enregistrement des réglages impossible' });
+  }
+});
+
 module.exports = { router, requireAuth, readVgamesProfile };

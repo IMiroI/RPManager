@@ -86,7 +86,10 @@
   root.Effets = api;
 
   // ════════════════════ Navigateur ════════════════════
-  const moinsDeMouvement = () => root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Réglage « Effets sur la carte » de l'utilisateur (js/preferences.js), sinon celui du système.
+  const moinsDeMouvement = () => (root.Preferences
+    ? !root.Preferences.anime('effets')
+    : !!(root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches));
   const rgba = (hex, a) => {
     const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
     return `rgba(${r},${g},${b},${a})`;
@@ -521,7 +524,7 @@
           <input type="hidden" data-field="imageVideo" value="${d.imageVideo ? '1' : ''}">
           <span class="effets__image-ligne">
             ${d.imageMediaId ? (d.imageVideo
-              ? `<video class="effets__image-vignette" src="${esc(imageUrl(d.imageMediaId))}" muted loop autoplay playsinline aria-label="Animation de l'effet"></video>`
+              ? `<video class="effets__image-vignette" src="${esc(imageUrl(d.imageMediaId))}" muted loop${moinsDeMouvement() ? '' : ' autoplay'} playsinline aria-label="Animation de l'effet"></video>`
               : `<img class="effets__image-vignette" src="${esc(imageUrl(d.imageMediaId))}" alt="Image de l'effet">`) : ''}
             <button type="button" class="bouton bouton--discret bouton--petit" data-act="image-choose" ${f('image-choisir')}${envoi ? ' aria-disabled="true"' : ''} aria-describedby="${uid}-img-aide${ei ? ` ${uid}-img-err` : ''}">${ic('televerser')}${envoi ? 'Envoi…' : d.imageMediaId ? 'Changer l\'image' : 'Choisir une image'}</button>
             ${d.imageMediaId ? `<button type="button" class="bouton bouton--discret bouton--petit" data-act="image-remove" ${f('image-retirer')}>Retirer l'image</button>` : ''}
@@ -843,7 +846,8 @@
   if (root.addEventListener) {
     root.addEventListener('load', () => {
       const plusTard = root.requestIdleCallback || ((f) => setTimeout(f, 1500));
-      plusTard(() => chargerPixi());
+      // Inutile de charger PixiJS si l'utilisateur a coupé les effets : il le sera au premier aperçu.
+      plusTard(() => { if (!root.Preferences || root.Preferences.anime('effets')) chargerPixi(); });
     }, { once: true });
   }
 

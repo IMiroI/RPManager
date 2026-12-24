@@ -993,7 +993,7 @@ async function nextSceneOrder(roleplayId) {
 // placement, y compris les PNJ et décors cachés dans le brouillard).
 async function listScenes(roleplayId) {
   const scenes = await Scene.find({ roleplay: roleplayId }).sort({ archived: 1, order: 1, createdAt: 1 }).catch(() => []);
-  return scenes.map(s => s.toJSON());
+  return scenes.map(s => ({ ...s.toJSON(), lights: sceneLights(s), exploredByPlayer: exploredByPlayer(s) }));
 }
 
 async function getScene(roleplayId, sceneId) {
@@ -1024,7 +1024,7 @@ async function createScene(roleplayId, ownerId, mapMediaId) {
       lighting: { mode: walls.length ? 'dynamic' : 'fog', explorer: true },
       gridSize: Math.min(60, Math.max(5, Math.round(data.gridColumns) || 20)),
       mapAspect: Number(data.aspect) > 0.05 && Number(data.aspect) < 20 ? Math.round(data.aspect * 10000) / 10000 : 0,
-      lights: Array.isArray(data.lights) ? data.lights : []
+      lights: (Array.isArray(data.lights) ? data.lights : []).map(l => normalizeLight(l, Math.round(data.gridColumns) || 20)).filter(Boolean)
     } : {})
   });
   return scene.toJSON();
@@ -1212,37 +1212,121 @@ const MAX_WALLS = 1500;
 
 function isDynamic(scene) { return scene?.lighting?.mode === 'dynamic'; }
 
+const MAX_LIGHTS = 200;
+const DEFAULT_VISION = 6;
+
+function cleanCells(v, max = 60) {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.round(Math.min(max, Math.max(0, n)) * 10) / 10 : null;
+}
+// Distance saisie par le MJ : un nombre de 0 à 60 cases, sinon null (refusée, jamais ramenée dans les bornes).
+function strictCells(v) {
+  if (v === null || v === '' || typeof v === 'boolean') return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 && n <= 60 ? Math.round(n * 10) / 10 : null;
+}
+
+// Une lumière au format courant { id, x, y, rayon (cases), couleur, ombres }. Accepte aussi le
+// format importé d'Universal VTT (range en % de la largeur de l'image), converti avec la grille.
+function normalizeLight(l, gridSize) {
+  if (!l || typeof l !== 'object') return null;
+  const x = cleanPercent(l.x), y = cleanPercent(l.y);
+  if (x === null || y === null) return null;
+  let rayon = cleanCells(l.rayon);
+  if (rayon === null && Number.isFinite(Number(l.range))) rayon = cleanCells(Number(l.range) * (gridSize || 20) / 100);
+  if (!rayon) return null;
+  const couleur = /^#[0-9a-f]{6}$/i.test(l.couleur || '') ? l.couleur.toLowerCase()
+    : /^#[0-9a-f]{6}$/i.test(l.color || '') ? l.color.toLowerCase() : '#ffd27a';
+  const ombres = l.ombres !== undefined ? l.ombres !== false : l.shadows !== false;
+  return { id: typeof l.id === 'string' && /^l_[0-9a-f]{10}$/.test(l.id) ? l.id : `l_${randomBytes(5).toString('hex')}`, x, y, rayon, couleur, ombres };
+}
+// Lumières de la scène, normalisées. Les anciennes lumières sans id en reçoivent un, stable tant
+// qu'elles ne sont pas réécrites (dérivé de leur position) : la première modification les enregistre.
+function sceneLights(scene) {
+  return (scene?.lights || []).map((l, i) => {
+    const n = normalizeLight(l, scene?.gridSize || 20);
+    if (n && !(typeof l.id === 'string' && /^l_[0-9a-f]{10}$/.test(l.id))) n.id = `l_${(i + 1).toString(16).padStart(10, '0')}`;
+    return n;
+  }).filter(Boolean);
+}
+
+// Options de vision de la scène pour public/js/visibilite.js (nuit, distance par défaut, lumières).
+function visionOptions(scene) {
+  return {
+    nuit: !!scene?.lighting?.night,
+    colonnes: scene?.gridSize || 20,
+    visionDefaut: cleanCells(scene?.lighting?.vision) ?? DEFAULT_VISION,
+    lumieres: sceneLights(scene)
+  };
+}
+
 // État de la lumière d'une scène, tel qu'envoyé au MJ et aux joueurs.
 function toLightingState(scene) {
   return {
     mode: isDynamic(scene) ? 'dynamic' : 'fog',
     explorer: scene?.lighting?.explorer !== false,
+    night: !!scene?.lighting?.night,
+    vision: cleanCells(scene?.lighting?.vision) ?? DEFAULT_VISION,
+    lights: sceneLights(scene),
     walls: (scene?.walls || []).map(w => ({ id: w.id, x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2, type: w.type, open: !!w.open, locked: !!w.locked })),
     explored: scene?.explored || [],
     aspect: scene?.mapAspect || 0
   };
 }
 
-function pcObservers(scene) {
-  return (scene?.tokenPositions || []).filter(p => (p.kind || 'character') === 'character').map(p => ({ x: p.x, y: p.y }));
+function isShared(scene) { return scene?.lighting?.shared !== false; }
+
+// Mémoire d'exploration de chaque joueur, en objet simple (id du joueur → cases).
+function exploredByPlayer(scene) {
+  const m = scene?.exploredByPlayer;
+  if (!m) return {};
+  return m instanceof Map ? Object.fromEntries(m) : { ...m };
+}
+
+// État de la lumière tel que le reçoit un spectateur : le MJ (viewer absent) reçoit aussi la mémoire de
+// chaque joueur, pour son aperçu ; un joueur, en vision séparée, ne reçoit que la sienne.
+// viewer : { userId, characterIds: Set } d'un joueur connecté.
+function lightingStateFor(scene, viewer) {
+  const state = { ...toLightingState(scene), shared: isShared(scene) };
+  if (!viewer) return { ...state, exploredByPlayer: exploredByPlayer(scene) };
+  if (!state.shared) state.explored = exploredByPlayer(scene)[String(viewer.userId)] || [];
+  return state;
+}
+
+// Jetons de personnages joueurs qui servent d'yeux : tous ceux du groupe, ou seulement ceux de ids.
+function pcObservers(scene, ids = null) {
+  return (scene?.tokenPositions || []).filter(p => (p.kind || 'character') === 'character' && (!ids || ids.has(p.characterId)))
+    .map(p => ({ x: p.x, y: p.y, vision: p.vision ?? null }));
+}
+// Personnages par lesquels voit ce spectateur : null = tout le groupe (vision partagée, ou le MJ).
+function observerIds(scene, viewer) {
+  return viewer && !isShared(scene) ? viewer.characterIds : null;
 }
 
 // Jetons tels que les joueurs ont le droit de les recevoir. En lumière dynamique, un PNJ qu'aucun
 // jeton de personnage joueur ne voit n'est pas envoyé du tout : le joueur ne peut pas le retrouver
-// dans le code de la page. Les décors et les personnages joueurs restent toujours visibles.
-function playerTokenPositions(scene) {
+// dans le code de la page. Les décors restent toujours envoyés (le navigateur les cache dans le
+// noir). Les personnages joueurs aussi, sauf en vision séparée : un joueur ne reçoit alors les jetons
+// des autres joueurs que si ses propres personnages les voient.
+function playerTokenPositions(scene, viewer = null) {
   const positions = (scene?.tokenPositions || []).map(p => (typeof p.toObject === 'function' ? p.toObject() : { ...p }));
   if (!isDynamic(scene)) return positions;
-  const observers = pcObservers(scene);
+  const ids = observerIds(scene, viewer);
+  const observers = pcObservers(scene, ids);
   const walls = scene.walls || [];
-  return positions.filter(p => p.kind !== 'npc' || Visibilite.vuParUnDes(observers, p, walls, scene.mapAspect));
+  const options = visionOptions(scene);
+  return positions.filter(p => {
+    const kind = p.kind || 'character';
+    if (kind === 'sprite' || (kind === 'character' && (!ids || ids.has(p.characterId)))) return true;
+    return Visibilite.vuParUnDes(observers, p, walls, scene.mapAspect, options);
+  });
 }
 
-// Le PNJ characterId est-il vu par le groupe sur cette scène ?
-function isNpcVisibleToPlayers(scene, characterId) {
+// Le PNJ characterId est-il vu sur cette scène, par le groupe ou (vision séparée) par ce joueur ?
+function isNpcVisibleToPlayers(scene, characterId, viewer = null) {
   if (!isDynamic(scene)) return true;
   const p = (scene.tokenPositions || []).find(t => t.characterId === characterId);
-  return !!p && Visibilite.vuParUnDes(pcObservers(scene), p, scene.walls || [], scene.mapAspect);
+  return !!p && Visibilite.vuParUnDes(pcObservers(scene, observerIds(scene, viewer)), p, scene.walls || [], scene.mapAspect, visionOptions(scene));
 }
 
 // Déplacement d'un jeton par un joueur : arrêté contre le premier mur, fenêtre ou porte fermée.
@@ -1262,22 +1346,50 @@ async function updateScene(roleplayId, sceneId, filter, update) {
   return Scene.findOneAndUpdate({ ...sceneFilter(roleplayId, sceneId), ...filter }, update, { new: true }).catch(() => null);
 }
 
-// Ajoute aux cases explorées celles que voient maintenant les personnages joueurs. Renvoie la liste
-// complète si elle a changé, sinon null.
+// Ajoute aux cases explorées celles que voient maintenant les personnages joueurs : la mémoire du
+// groupe, et celle de chaque joueur (par les seuls jetons de ses personnages), dans les deux modes
+// pour que le MJ puisse passer de l'un à l'autre sans rien perdre.
+// Renvoie { scene, players: [ids des joueurs dont la mémoire a changé], shared: booléen } si quelque
+// chose a changé, sinon null.
 async function updateExplored(roleplayId, sceneId) {
   const scene = await getScene(roleplayId, sceneId);
   if (!scene || !isDynamic(scene) || scene.lighting.explorer === false) return null;
-  const nouvelles = Visibilite.nouvellesCasesVues(pcObservers(scene), scene.walls || [], scene.mapAspect, new Set(scene.explored || []));
-  if (!nouvelles.length) return null;
-  const updated = await updateScene(roleplayId, sceneId, {}, { $addToSet: { explored: { $each: nouvelles } } });
-  return updated ? updated.explored : null;
+  const walls = scene.walls || [], options = visionOptions(scene);
+  const add = {};
+  const nouvelles = Visibilite.nouvellesCasesVues(pcObservers(scene), walls, scene.mapAspect, new Set(scene.explored || []), options);
+  if (nouvelles.length) add.explored = { $each: nouvelles };
+  // Jetons de personnages regroupés par joueur
+  const pcIds = [...new Set((scene.tokenPositions || []).filter(p => (p.kind || 'character') === 'character').map(p => p.characterId))]
+    .filter(id => /^[0-9a-f]{24}$/.test(id));
+  const players = [];
+  if (pcIds.length) {
+    const owners = await AdventureCharacter.find({ roleplay: roleplayId, _id: { $in: pcIds } }).select('player').lean().catch(() => []);
+    const byPlayer = new Map();
+    for (const c of owners) {
+      const uid = String(c.player);
+      if (!byPlayer.has(uid)) byPlayer.set(uid, new Set());
+      byPlayer.get(uid).add(String(c._id));
+    }
+    const memoire = exploredByPlayer(scene);
+    for (const [uid, ids] of byPlayer) {
+      if (!/^[0-9a-f]{24}$/.test(uid)) continue;
+      const n = Visibilite.nouvellesCasesVues(pcObservers(scene, ids), walls, scene.mapAspect, new Set(memoire[uid] || []), options);
+      if (n.length) { add[`exploredByPlayer.${uid}`] = { $each: n }; players.push(uid); }
+    }
+  }
+  if (!Object.keys(add).length) return null;
+  const updated = await updateScene(roleplayId, sceneId, {}, { $addToSet: add });
+  return updated ? { scene: updated, players, shared: nouvelles.length > 0 } : null;
 }
 
-async function setLighting(roleplayId, ownerId, sceneId, { mode, explorer } = {}) {
+async function setLighting(roleplayId, ownerId, sceneId, { mode, explorer, night, vision, shared } = {}) {
   if (!await getOwnedScene(roleplayId, ownerId, sceneId)) return null;
   const set = {};
   if (mode === 'fog' || mode === 'dynamic') set['lighting.mode'] = mode;
   if (typeof explorer === 'boolean') set['lighting.explorer'] = explorer;
+  if (typeof night === 'boolean') set['lighting.night'] = night;
+  if (typeof shared === 'boolean') set['lighting.shared'] = shared;
+  if (vision !== undefined && strictCells(vision) !== null) set['lighting.vision'] = strictCells(vision);
   if (!Object.keys(set).length) return null;
   return updateScene(roleplayId, sceneId, {}, { $set: set });
 }
@@ -1340,9 +1452,56 @@ async function deleteWalls(roleplayId, ownerId, sceneId, wallIds) {
   return updateScene(roleplayId, sceneId, {}, update);
 }
 
+// ─── Lumières (MJ) : la liste entière est réécrite, normalisée (les lumières importées sans id en
+// reçoivent un). Seul le MJ écrit ce champ : pas de conflit avec les déplacements de jetons.
+async function addLight(roleplayId, ownerId, sceneId, raw) {
+  const scene = await getOwnedScene(roleplayId, ownerId, sceneId);
+  if (!scene) return null;
+  const lights = sceneLights(scene);
+  if (lights.length >= MAX_LIGHTS) return null;
+  const light = normalizeLight({ x: raw?.x, y: raw?.y, rayon: raw?.rayon ?? 4, couleur: raw?.couleur, ombres: raw?.ombres }, scene.gridSize);
+  if (!light) return null;
+  delete light.id;
+  light.id = `l_${randomBytes(5).toString('hex')}`;
+  const updated = await updateScene(roleplayId, sceneId, {}, { $set: { lights: [...lights, light] } });
+  return updated ? { scene: updated, light } : null;
+}
+
+async function updateLight(roleplayId, ownerId, sceneId, lightId, changes = {}) {
+  const scene = await getOwnedScene(roleplayId, ownerId, sceneId);
+  if (!scene) return null;
+  const lights = sceneLights(scene);
+  const l = lights.find(x => x.id === lightId);
+  if (!l) return null;
+  if (changes.rayon !== undefined) { const r = strictCells(changes.rayon); if (r) l.rayon = r; }
+  if (changes.x !== undefined && cleanPercent(changes.x) !== null) l.x = cleanPercent(changes.x);
+  if (changes.y !== undefined && cleanPercent(changes.y) !== null) l.y = cleanPercent(changes.y);
+  if (typeof changes.ombres === 'boolean') l.ombres = changes.ombres;
+  if (/^#[0-9a-f]{6}$/i.test(changes.couleur || '')) l.couleur = changes.couleur.toLowerCase();
+  return updateScene(roleplayId, sceneId, {}, { $set: { lights } });
+}
+
+async function deleteLight(roleplayId, ownerId, sceneId, lightId) {
+  const scene = await getOwnedScene(roleplayId, ownerId, sceneId);
+  if (!scene) return null;
+  const lights = sceneLights(scene);
+  const reste = lights.filter(x => x.id !== lightId);
+  if (reste.length === lights.length) return null;
+  return updateScene(roleplayId, sceneId, {}, { $set: { lights: reste } });
+}
+
+// Distance de vision d'un jeton de personnage joueur sur cette scène (null = celle de la scène).
+async function setTokenVision(roleplayId, ownerId, sceneId, characterId, vision) {
+  if (!await getOwnedScene(roleplayId, ownerId, sceneId) || typeof characterId !== 'string') return null;
+  const v = vision === null || vision === '' ? null : strictCells(vision);
+  if (vision !== null && vision !== '' && v === null) return null;
+  return updateScene(roleplayId, sceneId, { tokenPositions: { $elemMatch: { characterId, kind: 'character' } } },
+    { $set: { 'tokenPositions.$.vision': v } });
+}
+
 async function resetExplored(roleplayId, ownerId, sceneId) {
   if (!await getOwnedScene(roleplayId, ownerId, sceneId)) return null;
-  return updateScene(roleplayId, sceneId, {}, { $set: { explored: [] } });
+  return updateScene(roleplayId, sceneId, {}, { $set: { explored: [], exploredByPlayer: {} } });
 }
 
 // Ratio de l'image signalé par le navigateur du MJ (chargé une fois l'image affichée).
@@ -1432,6 +1591,7 @@ module.exports = {
   syncStatDefinitions, sanitizeTokenColor,
   setFogEnabled, setFogCells, resetFog, autoRevealFog,
   setCharacterKo, setNpcKo,
-  isDynamic, toLightingState, playerTokenPositions, isNpcVisibleToPlayers, limitPlayerMove, updateExplored,
+  isDynamic, toLightingState, lightingStateFor, isShared, playerTokenPositions, isNpcVisibleToPlayers, limitPlayerMove, updateExplored,
+  addLight, updateLight, deleteLight, setTokenVision, MAX_LIGHTS,
   setLighting, addWalls, updateWall, deleteWalls, resetExplored, setSceneAspect, MAX_WALLS
 };

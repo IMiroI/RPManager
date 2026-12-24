@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/css/composants.css">
   <link rel="stylesheet" href="/css/seance-joueur.css">
   <link rel="stylesheet" href="/css/musique.css">
+  <script src="/js/preferences.js"></script>
 </head>
 <body class="etain seance-joueur">
 
@@ -17,7 +18,7 @@
       <a class="entete-app__marque" href="/">RPManager</a>
       <div class="entete-app__droite">
         <a class="bouton bouton--discret" href="/">Tableau de bord</a>
-        <span class="entete-app__qui" id="user-label"></span>
+        <button type="button" class="bouton bouton--discret entete-app__qui" data-parametres><span id="user-label"></span><span class="lecteur-seul"> : profil et paramètres</span><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-reglages"/></svg></button>
         <button type="button" class="bouton bouton--discret" id="logout-btn"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-deconnexion"/></svg>Déconnexion</button>
       </div>
     </header>
@@ -156,7 +157,7 @@
       <main class="scene" aria-label="Table">
         <div class="scene__carte" id="live-map-container">
           <div class="scene__haut">
-            <div class="scene__etiquettes"></div>
+            <div class="scene__etiquettes" id="live-etiquettes"></div>
             <div class="scene__outils">
               <label class="outil-carte" title="Zoom de la carte, pour vous seulement">Zoom
                 <input type="range" id="zoom-slider" min="50" max="300" value="100" oninput="onZoomInput(this.value)">
@@ -1081,8 +1082,11 @@
       socket.on('adv:ping', ({ x, y, color }) => spawnPing('live-ping-layer', x, y, color));
       socket.on('adv:fx', (fx) => {
         if (!carteAffichee) return;
+        const texte = fx.characterName ? `${fx.characterName} lance « ${fx.name} » sur la carte.` : `Un effet « ${fx.name} » apparaît sur la carte.`;
+        // Effets coupés dans les Paramètres : rien n'est dessiné, un court message le remplace.
+        if (!Preferences.anime('effets')) { showToast(texte, 'info', 'animation'); return; }
         Effets.jouer(document.getElementById('live-fx-layer'), fx, geometrieEffets);
-        annoncerCarte(fx.characterName ? `${fx.characterName} lance « ${fx.name} » sur la carte.` : `Un effet « ${fx.name} » apparaît sur la carte.`);
+        annoncerCarte(texte);
       });
 
       socket.on('adv:initiative:state', (initiative) => preserverFocus(() => renderInitiativeList(initiative)));
@@ -1102,8 +1106,12 @@
       // Lumière dynamique : murs, portes, mode, cases explorées de la scène en direct.
       socket.on('adv:lighting:state', (state) => {
         const avant = estDynamique();
+        const nuitAvant = !!(avant && currentLighting && currentLighting.night);
+        const partageAvant = !currentLighting || currentLighting.shared !== false;
         currentLighting = state;
         if (avant !== estDynamique()) annoncerCarte(estDynamique() ? 'Lumière dynamique : vous voyez ce que voient vos personnages.' : 'Lumière dynamique désactivée.');
+        else if (estDynamique() && nuitAvant !== !!state.night) annoncerCarte(state.night ? 'La nuit tombe : vos personnages ne voient plus que de près, et ce qu\'éclairent les lumières.' : 'Le jour se lève.');
+        else if (estDynamique() && partageAvant !== (state.shared !== false)) annoncerCarte(state.shared !== false ? 'Vision partagée : vous voyez ce que voit tout le groupe.' : 'Vision séparée : vous ne voyez plus que par vos propres personnages.');
         preserverFocus(() => { renderFogOverlay(); renderTokens(currentTokenPositions); });
       });
       socket.on('adv:lighting:explored', ({ explored }) => {
@@ -1578,17 +1586,30 @@
       return CarteMedia.ratio(document.getElementById('live-map-display'));
     }
 
+    function visionPartagee() { return !currentLighting || currentLighting.shared !== false; }
+    // Jetons qui servent d'yeux : ceux du groupe, ou en vision séparée ceux de mes personnages.
     function observateurs(positions) {
-      return (positions || currentTokenPositions).filter(p => (p.kind || 'character') === 'character').map(p => {
+      const miens = visionPartagee() ? null : new Set((myCharacters || []).map(c => c.id));
+      return (positions || currentTokenPositions).filter(p => (p.kind || 'character') === 'character' && (!miens || miens.has(p.characterId))).map(p => {
         // Pendant le glisser, mon jeton éclaire depuis là où il est réellement à l'écran.
-        if (draggingToken && draggingToken.characterId === p.characterId && draggingToken.x != null) return { x: draggingToken.x, y: draggingToken.y };
-        return { x: p.x, y: p.y };
+        if (draggingToken && draggingToken.characterId === p.characterId && draggingToken.x != null) return { x: draggingToken.x, y: draggingToken.y, vision: p.vision ?? null };
+        return { x: p.x, y: p.y, vision: p.vision ?? null };
       });
+    }
+    // Options de vision de la scène (nuit, distance par défaut, lumières) pour Visibilite.
+    function optionsVision() {
+      return {
+        nuit: !!currentLighting?.night,
+        colonnes: gridColumns || 20,
+        visionDefaut: currentLighting?.vision ?? 6,
+        lumieres: currentLighting?.lights || []
+      };
     }
 
     function renderLumiere() {
       const canvas = document.getElementById('live-lumiere-layer');
       if (!canvas) return;
+      renderEtiquettesVision();
       if (!estDynamique() || !ratioCarte()) { canvas.hidden = true; return; }
       const content = document.getElementById('live-zoom-content');
       const w = content.clientWidth, h = content.clientHeight;
@@ -1607,8 +1628,18 @@
         explorer: currentLighting.explorer !== false,
         observateurs: observateurs(),
         aspect: ratioCarte(),
+        ...optionsVision(),
         couleur: getComputedStyle(document.documentElement).getPropertyValue('--etain-creux').trim() || '#161615'
       });
+    }
+
+    // Vision séparée sans aucun de mes personnages sur la scène : je ne vois que le grisé déjà exploré.
+    function renderEtiquettesVision() {
+      const el = document.getElementById('live-etiquettes');
+      if (!el) return;
+      const seul = estDynamique() && !visionPartagee() && !observateurs().length;
+      const html = seul ? `<span class="etiquette-carte etiquette-carte--longue"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-cache"/></svg>Aucun de vos personnages n'est sur cette scène${currentLighting.explorer !== false ? ' : vous voyez ce qu\'ils ont déjà exploré' : ''}</span>` : '';
+      if (el.innerHTML !== html) el.innerHTML = html;
     }
 
     let lumierePrevue = false;
@@ -1623,7 +1654,7 @@
       if (!estDynamique()) return false;
       const aspect = ratioCarte();
       if (currentLighting.explorer !== false && Visibilite.dansCaseExploree(p.x, p.y, currentLighting.explored, aspect)) return false;
-      return !Visibilite.vuParUnDes(observateurs(), p, currentLighting.walls || [], aspect);
+      return !Visibilite.vuParUnDes(observateurs(), p, currentLighting.walls || [], aspect, optionsVision());
     }
 
     // Mon jeton s'arrête contre le premier mur, fenêtre ou porte fermée (le serveur fait de même).
@@ -1887,6 +1918,7 @@
       imageEnErreur = false;
       document.getElementById('live-fog-layer').innerHTML = '';
       document.getElementById('live-lumiere-layer').hidden = true;
+      renderEtiquettesVision();
       selectedToken = null;
       updateGridOverlay();
       renderTokens([]);

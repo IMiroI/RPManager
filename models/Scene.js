@@ -18,7 +18,9 @@ const tokenPositionSchema = new mongoose.Schema({
   spriteMediaId: { type: String, default: null },
   x: { type: Number, required: true },
   y: { type: Number, required: true },
-  rotation: { type: Number, default: 0 }
+  rotation: { type: Number, default: 0 },
+  // Distance de vision de ce jeton de nuit, en cases, sur cette scène ; null = celle de la scène.
+  vision: { type: Number, default: null }
 }, { _id: false });
 
 // Brouillard de guerre. Grille FIXE, propre au brouillard et totalement indépendante de la grille
@@ -49,9 +51,16 @@ const wallSchema = new mongoose.Schema({
 // mode fog : brouillard peint à la main (fogSchema) ; dynamic : les joueurs voient ce que voient
 // les jetons de leurs personnages, jusqu'aux murs. explorer : les zones déjà vues restent affichées
 // en grisé (scene.explored).
+// night : de nuit, les jetons ne voient que dans leur distance de vision (vision, en cases de la
+// grille tactique, sauf exception sur le jeton) et les zones éclairées par les lumières.
+// shared : vision partagée, chaque joueur voit ce que voit tout le groupe ; sinon chacun ne voit que
+// par les jetons de ses propres personnages, avec sa propre mémoire des zones explorées.
 const lightingSchema = new mongoose.Schema({
   mode: { type: String, enum: ['fog', 'dynamic'], default: 'fog' },
-  explorer: { type: Boolean, default: true }
+  explorer: { type: Boolean, default: true },
+  night: { type: Boolean, default: false },
+  vision: { type: Number, default: 6, min: 0, max: 60 },
+  shared: { type: Boolean, default: true }
 }, { _id: false });
 
 const sceneSchema = new mongoose.Schema({
@@ -70,11 +79,15 @@ const sceneSchema = new mongoose.Schema({
   walls: { type: [wallSchema], default: [] },
   // Cases de la grille d'exploration (30 colonnes, comme le brouillard) déjà vues par le groupe : "col,row"
   explored: { type: [String], default: [] },
+  // Mêmes cases, vues par les personnages de chaque joueur (id du joueur → cases) : la mémoire de
+  // chacun quand la vision n'est pas partagée. Tenue à jour dans les deux modes.
+  exploredByPlayer: { type: Map, of: [String], default: () => new Map() },
   // Ratio largeur / hauteur de l'image, signalé par le navigateur du MJ : le serveur en a besoin pour
   // calculer les lignes de vue comme les navigateurs (0 = inconnu, compté comme une carte carrée).
   mapAspect: { type: Number, default: 0 },
-  // Sources de lumière importées d'un fichier Universal VTT ({ x, y, range en %, intensity, color,
-  // shadows }) : gardées pour les lumières à venir, sans effet pour l'instant.
+  // Sources de lumière, actives de nuit : { id, x, y en %, rayon en cases, couleur, ombres }.
+  // Les scènes créées avant les lumières peuvent garder le format importé d'Universal VTT
+  // ({ x, y, range en % de la largeur, color, shadows }) : adventuresManager les convertit à la lecture.
   lights: { type: [mongoose.Schema.Types.Mixed], default: [] }
 }, { timestamps: { createdAt: 'createdAt', updatedAt: 'updatedAt' } });
 

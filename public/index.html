@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/composants.css">
   <link rel="stylesheet" href="/css/accueil.css">
+  <script src="/js/preferences.js"></script>
 </head>
 <body class="etain corps-accueil">
   <!-- Tout ce qui devient inerte derrière une modale ; modales et régions d'annonce restent dehors -->
@@ -19,7 +20,7 @@
         <button type="button" class="accueil-nav__lien" data-tab="dash-characters" onclick="switchDashboardTab('dash-characters')">Mes personnages</button>
       </nav>
       <div class="entete-app__droite">
-        <span class="entete-app__qui" id="user-label"></span>
+        <button type="button" class="bouton bouton--discret entete-app__qui" data-parametres><span id="user-label"></span><span class="lecteur-seul"> : profil et paramètres</span><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-reglages"/></svg></button>
         <button type="button" class="bouton bouton--discret" id="logout-btn"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-deconnexion"/></svg>Déconnexion</button>
       </div>
     </header>

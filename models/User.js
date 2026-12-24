@@ -10,6 +10,15 @@ const userSchema = new mongoose.Schema({
   // Lien vers l'utilisateur VGAMES (id Mongo de VGAMES, string) — présent une fois le compte
   // créé via SSO ou lié manuellement via "Lier mon compte VGAMES".
   vgamesId: { type: String, unique: true, sparse: true, index: true },
+  // Réglages de l'utilisateur, suivis sur tous ses appareils. Pour chaque animation :
+  // true (activée), false (coupée) ou null (suivre le réglage « moins d'animations » du système).
+  preferences: {
+    animations: {
+      effets: { type: Boolean, default: null },
+      cartes: { type: Boolean, default: null },
+      interface: { type: Boolean, default: null }
+    }
+  },
   createdAt: { type: Date, default: Date.now }
 });
 

@@ -285,6 +285,8 @@ Sprite local `public/icones.svg` : 44 symboles dessinés pour le produit, grille
 | `i-pause`, `i-precedent`, `i-suivant`, `i-aleatoire`, `i-boucle`, `i-boucle-une` | Commandes du lecteur de musique ; `i-aleatoire` aussi pour « jouer un dossier au hasard » |
 | `i-volume`, `i-muet` | Couper le son pour soi (MJ et joueur) : `i-muet` = `i-volume` barré d’une croix ; `i-volume` marque aussi la piste qui joue |
 | `i-dossier`, `i-chevron` | Dossiers de la bibliothèque musicale (nouveau, ranger, déplier) |
+| `i-lumiere` | Lumières de la scène, de nuit (outil « Lumière » du tiroir Scène, marqueur d'une lumière sur la carte) |
+| `i-reglages` | « Mon profil » (fiche identité VGAMES et réglages de l'utilisateur, à côté de son nom) |
 | `i-deconnexion` | « Déconnexion » |
 | `i-info`, `i-attention`, `i-valide` | Avis d'information, erreur ou connexion perdue, « Enregistré » |
 

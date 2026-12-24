@@ -13,6 +13,12 @@
 //   wall   : bloque la vue et le passage ;
 //   door   : comme un mur quand elle est fermée, comme rien quand elle est ouverte ;
 //   window : laisse voir, mais bloque le passage.
+//
+// Jour et nuit (options.nuit) : de jour, un jeton voit jusqu'aux murs. De nuit, il ne voit que dans
+// sa distance de vision (observateur.vision, sinon options.visionDefaut, en cases de la grille
+// tactique de options.colonnes colonnes), arrêtée par les murs ; une zone éclairée par une lumière
+// (options.lumieres : { x, y en %, rayon en cases, ombres }) est vue au-delà, si le jeton a une ligne
+// de vue dessus. Une lumière sans ombres (ombres === false) traverse les murs.
 (function (racine, fabrique) {
   if (typeof module === 'object' && module.exports) module.exports = fabrique();
   else racine.Visibilite = fabrique();
@@ -72,10 +78,23 @@
   }
 
   // Polygone de ce que voit un observateur placé en (x, y) %, en % de l'image, trié par angle.
-  function polygone(x, y, walls, aspect) {
+  // portee (facultative, dans l'espace de calcul où la hauteur vaut 1) : seul le carré de ce rayon
+  // autour de l'observateur compte, ce qui suffit pour une vision ou une lumière limitée (le
+  // polygone est ensuite coupé par le cercle) et évite de parcourir tous les murs de la carte.
+  function polygone(x, y, walls, aspect, portee) {
     const a = ratio(aspect);
     const o = versEspace(x, y, a);
-    const segs = segments(walls, a, bloqueVue).concat(bords(a));
+    let segs;
+    if (Number.isFinite(portee) && portee > 0) {
+      const x0 = Math.max(0, o.x - portee), x1 = Math.min(a, o.x + portee);
+      const y0 = Math.max(0, o.y - portee), y1 = Math.min(1, o.y + portee);
+      segs = segments(walls, a, bloqueVue).filter(sg =>
+        Math.max(sg.ax, sg.bx) >= x0 && Math.min(sg.ax, sg.bx) <= x1 && Math.max(sg.ay, sg.by) >= y0 && Math.min(sg.ay, sg.by) <= y1);
+      segs.push({ ax: x0, ay: y0, bx: x1, by: y0 }, { ax: x1, ay: y0, bx: x1, by: y1 },
+        { ax: x1, ay: y1, bx: x0, by: y1 }, { ax: x0, ay: y1, bx: x0, by: y0 });
+    } else {
+      segs = segments(walls, a, bloqueVue).concat(bords(a));
+    }
     const angles = [];
     for (const s of segs) {
       for (const [px, py] of [[s.ax, s.ay], [s.bx, s.by]]) {
@@ -109,12 +128,50 @@
     return voitAvec(versEspace(from.x, from.y, a), versEspace(to.x, to.y, a), segments(walls, a, bloqueVue));
   }
 
-  // Un point est-il vu par au moins un des observateurs ?
-  function vuParUnDes(observateurs, cible, walls, aspect) {
+  // Taille d'une case de la grille tactique dans l'espace de calcul (la largeur vaut a).
+  function tailleCase(a, colonnes) {
+    const n = Number(colonnes);
+    return a / (Number.isFinite(n) && n >= 1 ? n : 20);
+  }
+  function cases(v, defaut) {
+    const n = Number(v);
+    if (v !== null && v !== undefined && v !== '' && Number.isFinite(n) && n >= 0) return n;
+    return defaut;
+  }
+
+  // Prépare ce qu'il faut pour savoir si le groupe voit un point : segments, observateurs avec leur
+  // portée (Infinity de jour) et lumières (de nuit seulement).
+  function contexteVision(observateurs, walls, aspect, options) {
+    const o = options || {};
     const a = ratio(aspect);
-    const segs = segments(walls, a, bloqueVue);
-    const c = versEspace(cible.x, cible.y, a);
-    return (observateurs || []).some(o => voitAvec(versEspace(o.x, o.y, a), c, segs));
+    const nuit = !!o.nuit;
+    const tc = tailleCase(a, o.colonnes);
+    const visionDefaut = cases(o.visionDefaut, 6);
+    return {
+      a, nuit, tc,
+      segs: segments(walls, a, bloqueVue),
+      obs: (observateurs || []).map(ob => ({
+        ...versEspace(ob.x, ob.y, a),
+        r: nuit ? cases(ob.vision, visionDefaut) * tc : Infinity
+      })),
+      lum: nuit ? (o.lumieres || []).map(l => ({ ...versEspace(l.x, l.y, a), r: cases(l.rayon, 0) * tc, ombres: l.ombres !== false })).filter(l => l.r > 0) : []
+    };
+  }
+
+  // Point c (dans l'espace de calcul) vu par le groupe : dans la portée d'un observateur qui a une
+  // ligne de vue, ou (de nuit) éclairé par une lumière et vu par un observateur.
+  function pointVuDans(ctx, c) {
+    const distance = (p) => Math.hypot(c.x - p.x, c.y - p.y);
+    for (const ob of ctx.obs) if (distance(ob) <= ob.r + EPS && voitAvec(ob, c, ctx.segs)) return true;
+    if (!ctx.lum.length) return false;
+    const eclaire = ctx.lum.some(l => distance(l) <= l.r + EPS && (!l.ombres || voitAvec(l, c, ctx.segs)));
+    return eclaire && ctx.obs.some(ob => voitAvec(ob, c, ctx.segs));
+  }
+
+  // Un point (en %) est-il vu par au moins un des observateurs ? options : voir l'en-tête (nuit).
+  function vuParUnDes(observateurs, cible, walls, aspect, options) {
+    const ctx = contexteVision(observateurs, walls, aspect, options);
+    return pointVuDans(ctx, versEspace(cible.x, cible.y, ctx.a));
   }
 
   // Déplacement from → to (en %) : s'il traverse un mur, une fenêtre ou une porte fermée, le jeton
@@ -145,13 +202,12 @@
 
   // Cases dont le centre est vu par au moins un observateur, en plus de celles déjà connues.
   // Renvoie la liste des NOUVELLES cases ("col,row").
-  function nouvellesCasesVues(observateurs, walls, aspect, dejaVues) {
-    const a = ratio(aspect);
-    const segs = segments(walls, a, bloqueVue);
-    const obs = (observateurs || []).map(o => versEspace(o.x, o.y, a));
+  function nouvellesCasesVues(observateurs, walls, aspect, dejaVues, options) {
+    const ctx = contexteVision(observateurs, walls, aspect, options);
+    const a = ctx.a;
     const connues = dejaVues instanceof Set ? dejaVues : new Set(dejaVues || []);
     const nouvelles = [];
-    if (!obs.length) return nouvelles;
+    if (!ctx.obs.length) return nouvelles;
     const taille = a / COLONNES;
     const nbLignes = lignes(a);
     for (let r = 0; r < nbLignes; r++) {
@@ -159,7 +215,7 @@
         const cle = `${c},${r}`;
         if (connues.has(cle)) continue;
         const centre = { x: (c + 0.5) * taille, y: Math.min(1, (r + 0.5) * taille) };
-        if (obs.some(o => voitAvec(o, centre, segs))) nouvelles.push(cle);
+        if (pointVuDans(ctx, centre)) nouvelles.push(cle);
       }
     }
     return nouvelles;
@@ -168,8 +224,10 @@
   // Navigateur seulement : dessine sur un canvas de w × h px (la taille de la carte à l'écran) ce que
   // les observateurs ne voient pas. Le noir est opaque, les cases explorées sont grisées (on y voit
   // la carte, assombrie), et le champ de vision des observateurs est entièrement découvert.
-  //   options : { walls, explored, explorer, observateurs, aspect, couleur, opacite, opaciteExploree }
-  // opacite < 1 donne l'aperçu du MJ, qui voit la carte à travers.
+  //   options : { walls, explored, explorer, observateurs, aspect, couleur, opacite, opaciteExploree,
+  //               nuit, colonnes, visionDefaut, lumieres }
+  // opacite < 1 donne l'aperçu du MJ, qui voit la carte à travers. De nuit, la vision de chaque jeton
+  // et chaque lumière s'éteignent en fondu sur leur dernière case.
   function dessiner(ctx, w, h, o) {
     ctx.save();
     ctx.globalCompositeOperation = 'source-over';
@@ -189,13 +247,63 @@
       ctx.fill();
     }
     ctx.globalAlpha = 1;
-    for (const obs of o.observateurs || []) {
-      const poly = polygone(obs.x, obs.y, o.walls, o.aspect);
-      if (poly.length < 3) continue;
+    const trace = (poly) => {
       ctx.beginPath();
       poly.forEach((p, i) => { const px = (p.x / 100) * w, py = (p.y / 100) * h; if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); });
       ctx.closePath();
+    };
+    if (!o.nuit) {
+      for (const obs of o.observateurs || []) {
+        const poly = polygone(obs.x, obs.y, o.walls, o.aspect);
+        if (poly.length < 3) continue;
+        trace(poly);
+        ctx.fill();
+      }
+      ctx.restore();
+      return;
+    }
+    // Nuit : vision limitée de chaque jeton, et zones éclairées que ce jeton voit.
+    const a = ratio(o.aspect);
+    const tc = tailleCase(a, o.colonnes);
+    const pxParUnite = h; // l'espace de calcul a une hauteur de 1
+    const casePx = tc * pxParUnite;
+    const visionDefaut = cases(o.visionDefaut, 6);
+    const disque = (x, y, rayonPx) => {
+      const cx = (x / 100) * w, cy = (y / 100) * h;
+      const fondu = Math.min(casePx, rayonPx * 0.5);
+      const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, rayonPx);
+      g.addColorStop(0, 'rgba(0,0,0,1)');
+      g.addColorStop(Math.max(0, (rayonPx - fondu) / rayonPx), 'rgba(0,0,0,1)');
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(cx, cy, rayonPx, 0, Math.PI * 2);
       ctx.fill();
+    };
+    const lumieres = (o.lumieres || []).map(l => {
+      const r = cases(l.rayon, 0) * tc;
+      if (!(r > 0)) return null;
+      return { l, r, poly: l.ombres === false ? null : polygone(l.x, l.y, o.walls, o.aspect, r) };
+    }).filter(Boolean);
+    for (const obs of o.observateurs || []) {
+      const r = cases(obs.vision, visionDefaut) * tc;
+      const poly = polygone(obs.x, obs.y, o.walls, o.aspect, lumieres.length ? undefined : r);
+      if (poly.length < 3) continue;
+      ctx.save();
+      trace(poly);
+      ctx.clip();
+      if (r > 0) disque(obs.x, obs.y, r * pxParUnite);
+      for (const L of lumieres) {
+        ctx.save();
+        if (L.poly) {
+          if (L.poly.length < 3) { ctx.restore(); continue; }
+          trace(L.poly);
+          ctx.clip();
+        }
+        disque(L.l.x, L.l.y, L.r * pxParUnite);
+        ctx.restore();
+      }
+      ctx.restore();
     }
     ctx.restore();
   }
@@ -211,7 +319,7 @@
   return {
     dessiner, dansCaseExploree,
     TYPES, COLONNES, bloqueVue, bloquePassage, ratio,
-    polygone, voit, vuParUnDes, limiterDeplacement,
+    polygone, voit, vuParUnDes, limiterDeplacement, contexteVision,
     lignes, centreCase, nouvellesCasesVues
   };
 });

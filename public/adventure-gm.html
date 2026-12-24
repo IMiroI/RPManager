@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/css/composants.css">
   <link rel="stylesheet" href="/css/seance-mj.css">
   <link rel="stylesheet" href="/css/musique.css">
+  <script src="/js/preferences.js"></script>
 </head>
 <body class="etain seance-mj">
   <div class="page-seance" id="page-seance">
@@ -36,6 +37,7 @@
         </div>
       </div>
       <div class="entete-seance__droite">
+        <button type="button" class="bouton bouton--discret" data-parametres><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-reglages"/></svg>Mon profil</button>
         <span class="etat-seance" id="seance-badge" data-etat="chargement" role="status">Chargement…</span>
         <!-- Sous 1024 px CSS (zoom 200 %) seulement : la colonne devient un tiroir à droite -->
         <button type="button" class="bouton seulement-etroit" id="btn-colonne" aria-expanded="false" aria-controls="gm-sidebar-tabs" onclick="basculerColonne()">Initiative et journal</button>
@@ -61,7 +63,7 @@
         <div class="coulisses__separateur" role="presentation"></div>
         <button type="button" class="coulisses__outil" id="rail-musique" data-drawer="musique" aria-expanded="false" aria-controls="drawer-musique" onclick="basculerTiroir('musique')" data-exige="etat"><svg class="icone icone--rail" aria-hidden="true"><use href="/icones.svg#i-musique"/></svg>Musique<span class="coulisses__signal" id="signal-musique" hidden></span><span class="lecteur-seul" id="signal-musique-texte" hidden>, une musique joue</span></button>
         <button type="button" class="coulisses__outil" id="rail-brouillard" data-drawer="brouillard" aria-expanded="false" aria-controls="drawer-brouillard" onclick="basculerTiroir('brouillard')" data-exige="etat"><svg class="icone icone--rail" aria-hidden="true"><use href="/icones.svg#i-brouillard"/></svg>Brouillard<span class="coulisses__signal" id="signal-brouillard" hidden></span><span class="lecteur-seul" id="signal-brouillard-texte" hidden></span></button>
-        <button type="button" class="coulisses__outil" id="rail-murs" data-drawer="murs" aria-expanded="false" aria-controls="drawer-murs" onclick="basculerTiroir('murs')" data-exige="etat"><svg class="icone icone--rail" aria-hidden="true"><use href="/icones.svg#i-murs"/></svg>Murs<span class="coulisses__signal" id="signal-murs" hidden></span><span class="lecteur-seul" id="signal-murs-texte" hidden></span></button>
+        <button type="button" class="coulisses__outil" id="rail-murs" data-drawer="murs" aria-expanded="false" aria-controls="drawer-murs" onclick="basculerTiroir('murs')" data-exige="etat"><svg class="icone icone--rail" aria-hidden="true"><use href="/icones.svg#i-murs"/></svg>Scène<span class="coulisses__signal" id="signal-murs" hidden></span><span class="lecteur-seul" id="signal-murs-texte" hidden></span></button>
       </section>
 
       <!-- G3 : tiroirs (un seul ouvert à la fois). Ils passent PAR-DESSUS la carte (Q1 révisé) :
@@ -199,14 +201,30 @@
       <!-- Lumière dynamique : murs, portes, fenêtres ; les joueurs voient ce que voient leurs jetons. -->
       <aside class="tiroir" id="drawer-murs" aria-labelledby="titre-tiroir-murs" hidden>
         <div class="tiroir__tete">
-          <div><h2 class="tiroir__titre" id="titre-tiroir-murs" tabindex="-1">Murs et lumière</h2><div class="tiroir__contexte" id="contexte-murs">Sur la scène affichée</div></div>
-          <button type="button" class="bouton bouton--discret bouton--icone tiroir__fermer" aria-label="Fermer le tiroir Murs" onclick="fermerTiroir(true)"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-fermer"/></svg></button>
+          <div><h2 class="tiroir__titre" id="titre-tiroir-murs" tabindex="-1">Scène</h2><div class="tiroir__contexte" id="contexte-murs">Sur la scène affichée</div></div>
+          <button type="button" class="bouton bouton--discret bouton--icone tiroir__fermer" aria-label="Fermer le tiroir Scène" onclick="fermerTiroir(true)"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-fermer"/></svg></button>
         </div>
         <div class="tiroir__corps">
           <p class="tiroir__fermee" id="expl-murs" hidden><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-info"/></svg><span id="expl-murs-texte"></span></p>
           <button type="button" class="interrupteur" role="switch" id="lumiere-dynamique-switch" aria-checked="false" data-exige="carte" data-explication="expl-murs"
                   onclick="changerModeLumiere(this.getAttribute('aria-checked') !== 'true')"><span class="interrupteur__piste" aria-hidden="true"></span>Lumière dynamique sur cette scène</button>
-          <p class="texte-aide tiroir-section">Les joueurs voient ce que voient les jetons de leurs personnages, jusqu'aux murs. Les PNJ que personne ne voit ne leur sont pas envoyés, et leurs jetons s'arrêtent contre les murs. Vous voyez toujours toute la carte.</p>
+          <p class="texte-aide tiroir-section">Les joueurs voient ce que voient leurs jetons, jusqu'aux murs.</p>
+          <div class="tiroir-section">
+            <h3 class="tiroir-section__titre">Jour et nuit</h3>
+            <button type="button" class="interrupteur" role="switch" id="lumiere-nuit-switch" aria-checked="false" aria-describedby="aide-nuit" data-exige="carte" data-explication="expl-murs"
+                    onclick="changerNuit(this.getAttribute('aria-checked') !== 'true')"><span class="interrupteur__piste" aria-hidden="true"></span>Nuit</button>
+            <p class="texte-aide" id="aide-nuit">De nuit : vision limitée, plus les zones éclairées.</p>
+            <label class="libelle" for="vision-scene">Vision de nuit (cases)</label>
+            <input type="number" class="champ" id="vision-scene" min="0" max="60" step="0.5" inputmode="decimal" data-exige="carte" data-explication="expl-murs" onchange="changerVisionScene(this)">
+            <p class="champ-erreur" id="vision-scene-erreur" hidden></p>
+            <div id="vision-jetons"></div>
+          </div>
+          <div class="tiroir-section">
+            <h3 class="tiroir-section__titre">Lumières</h3>
+            <button type="button" class="bouton" id="outil-lumiere" aria-pressed="false" data-exige="carte" data-explication="expl-murs" onclick="choisirOutilMurs('light')"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-lumiere"/></svg>Poser une lumière</button>
+            <p class="texte-aide">Clic sur la carte pour poser, glisser pour déplacer.</p>
+            <div id="lumiere-selectionnee"></div>
+          </div>
           <div class="tiroir-section">
             <h3 class="tiroir-section__titre">Tracer</h3>
             <div class="bascules bascules--pile">
@@ -214,11 +232,10 @@
               <button type="button" class="bouton" id="outil-porte" aria-pressed="false" data-exige="carte" data-explication="expl-murs" onclick="choisirOutilMurs('door')"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-porte"/></svg>Porte</button>
               <button type="button" class="bouton" id="outil-fenetre" aria-pressed="false" data-exige="carte" data-explication="expl-murs" onclick="choisirOutilMurs('window')"><svg class="icone" aria-hidden="true"><use href="/icones.svg#i-visible"/></svg>Fenêtre</button>
             </div>
-            <p class="texte-aide" id="aide-trace-murs">Choisissez un type, puis cliquez sur la carte pour poser les points : les segments s'enchaînent. Double-clic ou Échap pour finir. Les points s'aimantent aux coins de la grille et aux murs existants ; maintenez Alt pour un tracé libre.</p>
-            <p class="texte-aide">Une fenêtre laisse voir mais bloque le passage. Une porte bloque tout tant qu'elle est fermée.</p>
+            <p class="texte-aide" id="aide-trace-murs">Clic pour chaque point, double-clic ou Échap pour finir. Alt : tracé libre.</p>
             <div class="bascules">
-              <button type="button" class="bouton bouton--petit" data-exige="carte" data-explication="expl-murs" onclick="annulerDernierMur()"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-retirer"/></svg>Retirer le dernier segment</button>
-              <button type="button" class="bouton bouton--petit" data-exige="carte" data-explication="expl-murs" onclick="effacerTousLesMurs()"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-supprimer"/></svg>Effacer tous les murs</button>
+              <button type="button" class="bouton bouton--petit" data-exige="carte" data-explication="expl-murs" onclick="annulerDernierMur()"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-retirer"/></svg>Retirer le dernier</button>
+              <button type="button" class="bouton bouton--petit" data-exige="carte" data-explication="expl-murs" onclick="effacerTousLesMurs()"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-supprimer"/></svg>Effacer les murs</button>
             </div>
           </div>
           <div class="tiroir-section" id="mur-selectionne"></div>
@@ -226,9 +243,16 @@
             <h3 class="tiroir-section__titre">Ce que voient les joueurs</h3>
             <button type="button" class="interrupteur" role="switch" id="voir-comme-joueurs-switch" aria-checked="false" data-exige="carte" data-explication="expl-murs"
                     onclick="basculerVueJoueurs()"><span class="interrupteur__piste" aria-hidden="true"></span>Voir comme les joueurs</button>
+            <div id="apercu-joueur-bloc" hidden>
+              <label class="libelle" for="apercu-joueur">Voir comme</label>
+              <select class="champ" id="apercu-joueur" data-exige="carte" onchange="choisirApercuJoueur(this.value)"></select>
+            </div>
             <button type="button" class="interrupteur" role="switch" id="lumiere-explorer-switch" aria-checked="true" data-exige="carte" data-explication="expl-murs"
                     onclick="changerExploration(this.getAttribute('aria-checked') !== 'true')"><span class="interrupteur__piste" aria-hidden="true"></span>Garder les zones explorées</button>
-            <p class="texte-aide">Les zones déjà vues restent visibles en grisé, sans les PNJ.</p>
+            <p class="texte-aide">En grisé, sans les PNJ.</p>
+            <button type="button" class="interrupteur" role="switch" id="vision-partagee-switch" aria-checked="true" data-exige="carte" data-explication="expl-murs" aria-describedby="vision-partagee-aide"
+                    onclick="changerPartageVision(this.getAttribute('aria-checked') !== 'true')"><span class="interrupteur__piste" aria-hidden="true"></span>Partager la vision entre joueurs</button>
+            <p class="texte-aide" id="vision-partagee-aide">Coupé : chacun ne voit que par ses personnages.</p>
             <button type="button" class="bouton bouton--petit" data-exige="carte" data-explication="expl-murs" onclick="oublierExploration()"><svg class="icone icone--petite" aria-hidden="true"><use href="/icones.svg#i-cache"/></svg>Oublier les zones explorées</button>
           </div>
         </div>
@@ -715,10 +739,13 @@
     });
 
     // Lumière dynamique d'une scène (murs, portes, mode, exploration) : cache tenu à jour pour chaque scène.
-    socket.on('adv:lighting:state', ({ sceneId, mode, explorer, walls, explored, aspect }) => {
+    socket.on('adv:lighting:state', ({ sceneId, mode, explorer, night, vision, shared, lights, walls, explored, exploredByPlayer, aspect }) => {
       const scene = sceneParId(sceneId);
       if (!scene) return;
-      scene.lighting = { mode, explorer };
+      scene.lighting = { mode, explorer, night: !!night, vision, shared: shared !== false };
+      scene.exploredByPlayer = exploredByPlayer || {};
+      scene.lights = lights || [];
+      if (lumiereSelectionnee && !scene.lights.some(l => l.id === lumiereSelectionnee)) lumiereSelectionnee = null;
       scene.walls = walls || [];
       scene.explored = explored || [];
       if (aspect) scene.mapAspect = aspect;
@@ -731,13 +758,27 @@
         renderRail();
       });
     });
-    socket.on('adv:lighting:explored', ({ sceneId, explored }) => {
+    socket.on('adv:lighting:explored', ({ sceneId, explored, exploredByPlayer }) => {
       const scene = sceneParId(sceneId);
       if (!scene) return;
       scene.explored = explored || [];
+      if (exploredByPlayer) scene.exploredByPlayer = exploredByPlayer;
       if (sceneId === currentSceneId) renderLumiereMj();
     });
-    socket.on('adv:gm:doorLocked', () => showToast('Porte verrouillée : déverrouillez-la dans le tiroir Murs pour l\'ouvrir.', 'info'));
+    socket.on('adv:gm:lightsRefused', ({ max }) => showToast(`Lumière refusée : une scène compte au plus ${max} lumières.`, 'error'));
+    socket.on('adv:gm:lightAdded', ({ sceneId, lightId }) => {
+      if (sceneId !== currentSceneId) return;
+      lumiereSelectionnee = lightId;
+      rafraichirMurs();
+    });
+    // Distance de vision d'un jeton changée (aussi depuis un autre onglet du MJ).
+    socket.on('adv:token:vision', ({ sceneId, characterId, vision }) => {
+      const scene = sceneParId(sceneId);
+      const maj = (liste) => { const p = (liste || []).find(t => t.characterId === characterId); if (p) p.vision = vision; };
+      if (scene) maj(scene.tokenPositions);
+      if (sceneId === currentSceneId) { maj(currentTokenPositions); rafraichirMurs(); renderTokens(currentTokenPositions); }
+    });
+    socket.on('adv:gm:doorLocked', () => showToast('Porte verrouillée : déverrouillez-la dans le tiroir Scène pour l\'ouvrir.', 'info'));
     socket.on('adv:gm:wallsRefused', ({ max }) => showToast(`Segment refusé : une scène compte au plus ${max} segments.`, 'error'));
 
     // Placement d'une scène qui n'est pas l'onglet affiché (ex. un joueur bouge son jeton sur la scène
@@ -1240,15 +1281,46 @@
     let survolMurs = null;     // position du pointeur pendant le tracé, pour l'aperçu du segment
     let murSelectionne = null; // id du segment sélectionné (tiroir Murs ouvert)
     let voirCommeJoueurs = false;
+    let apercuJoueur = ''; // vision séparée : id du joueur dont le MJ voit l'aperçu ('' = tout le groupe)
+    let lumiereSelectionnee = null; // id de la lumière sélectionnée
     const AIMANT_PX = 12;
+    const RAYON_LUMIERE_DEFAUT = 4;
 
     function estDynamique(scene = sceneActive()) { return scene?.lighting?.mode === 'dynamic'; }
     function mursActifs() { return sceneActive()?.walls || []; }
     function ratioCarte() {
       return CarteMedia.ratio(document.getElementById('gm-stage-image'));
     }
-    function positionsPj() {
-      return (currentTokenPositions || []).filter(p => (p.kind || 'character') === 'character').map(p => ({ x: p.x, y: p.y }));
+    // ids : seulement ces personnages (Set), sinon tout le groupe.
+    function positionsPj(ids = null) {
+      return (currentTokenPositions || []).filter(p => (p.kind || 'character') === 'character' && (!ids || ids.has(p.characterId)))
+        .map(p => ({ x: p.x, y: p.y, vision: p.vision ?? null }));
+    }
+    function visionPartagee(scene = sceneActive()) { return scene?.lighting?.shared !== false; }
+    // Joueurs qui ont au moins un personnage dans l'aventure, pour l'aperçu en vision séparée.
+    function joueursAvecPersonnages() {
+      const parId = new Map();
+      for (const c of gmState?.characters || []) {
+        if (!c.playerId) continue;
+        if (!parId.has(c.playerId)) parId.set(c.playerId, { id: c.playerId, nom: c.playerUsername || 'Joueur', ids: new Set() });
+        parId.get(c.playerId).ids.add(c.id);
+      }
+      return [...parId.values()].sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+    }
+    // Joueur de l'aperçu (vision séparée), ou null pour tout le groupe.
+    function joueurApercu() {
+      if (visionPartagee() || !apercuJoueur) return null;
+      return joueursAvecPersonnages().find(j => j.id === apercuJoueur) || null;
+    }
+    function lumieresActives() { return sceneActive()?.lights || []; }
+    // Options de vision de la scène pour Visibilite (nuit, distance par défaut, lumières).
+    function optionsVision(scene = sceneActive()) {
+      return {
+        nuit: !!scene?.lighting?.night,
+        colonnes: scene?.gridSize || 20,
+        visionDefaut: scene?.lighting?.vision ?? 6,
+        lumieres: scene?.lights || []
+      };
     }
 
     // Le serveur calcule les lignes de vue avec le ratio de l'image : le navigateur du MJ le lui donne.
@@ -1269,7 +1341,7 @@
       if (!r) return false;
       const scene = sceneActive();
       if (kind === 'sprite' && scene.lighting?.explorer !== false && Visibilite.dansCaseExploree(p.x, p.y, scene.explored, r)) return false;
-      return !Visibilite.vuParUnDes(positionsPj(), p, mursActifs(), r);
+      return !Visibilite.vuParUnDes(positionsPj(), p, mursActifs(), r, optionsVision(scene));
     }
 
     function renderLumiereMj() {
@@ -1288,9 +1360,10 @@
       const ctx = canvas.getContext('2d');
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       const scene = sceneActive();
+      const joueur = joueurApercu();
       Visibilite.dessiner(ctx, w, h, {
-        walls: mursActifs(), explored: scene.explored || [], explorer: scene.lighting?.explorer !== false,
-        observateurs: positionsPj(), aspect: ratioCarte(),
+        walls: mursActifs(), explored: joueur ? (scene.exploredByPlayer?.[joueur.id] || []) : (scene.explored || []), explorer: scene.lighting?.explorer !== false,
+        observateurs: positionsPj(joueur ? joueur.ids : null), aspect: ratioCarte(), ...optionsVision(scene),
         couleur: getComputedStyle(document.documentElement).getPropertyValue('--etain-creux').trim() || '#161615',
         opacite: 0.72, opaciteExploree: 0.45
       });
@@ -1312,6 +1385,14 @@
         const ligne = `x1="${w.x1}" y1="${w.y1}" x2="${w.x2}" y2="${w.y2}"`;
         return `<line class="mur__fond" ${ligne}/><line class="${classes}" ${ligne}/><line class="mur__cible" data-mur-id="${w.id}" ${ligne}/>`;
       }).join('');
+      // Lumières : rayon en pointillé (ellipse : la couche s'étire au format de la carte).
+      const scene = sceneActive();
+      const asp = ratioCarte() || scene?.mapAspect || 1;
+      const colonnes = scene?.gridSize || 20;
+      html += lumieresActives().map(l => {
+        const rx = (l.rayon * 100) / colonnes, ry = rx * asp;
+        return `<ellipse class="lumiere__rayon${l.id === lumiereSelectionnee ? ' est-selectionnee' : ''}" cx="${l.x}" cy="${l.y}" rx="${rx}" ry="${ry}"/>`;
+      }).join('');
       if (outilMurs && traceMurs && survolMurs) {
         html += `<line class="mur mur--${outilMurs} mur--apercu" x1="${traceMurs.x}" y1="${traceMurs.y}" x2="${survolMurs.x}" y2="${survolMurs.y}"/>`;
       }
@@ -1327,7 +1408,9 @@
         return `<button type="button" class="porte${w.open ? ' est-ouverte' : ''}${w.locked ? ' est-verrouillee' : ''}" data-focus-id="porte-${w.id}"
           style="left:${(w.x1 + w.x2) / 2}%;top:${(w.y1 + w.y2) / 2}%" aria-label="Porte ${n}, ${etat}${action}" title="Porte ${n}, ${etat}"
           onclick="basculerPorte('${w.id}')">${ic(w.locked ? 'prive' : 'porte', 'icone--petite')}</button>`;
-      }).join('');
+      }).join('') + lumieresActives().map((l, i) => `<button type="button" class="porte lumiere${l.id === lumiereSelectionnee ? ' est-selectionnee' : ''}" data-lumiere-id="${l.id}" data-focus-id="lumiere-${l.id}"
+          style="left:${l.x}%;top:${l.y}%" aria-label="Lumière ${i + 1}, rayon ${String(l.rayon).replace('.', ',')} cases${l.id === lumiereSelectionnee ? ', sélectionnée : flèches pour la déplacer' : ' : sélectionner'}" aria-pressed="${l.id === lumiereSelectionnee}"
+          title="Lumière ${i + 1} (${String(l.rayon).replace('.', ',')} cases)">${ic('lumiere', 'icone--petite')}</button>`).join('');
     }
 
     function renderMursDrawer() {
@@ -1339,9 +1422,16 @@
       document.getElementById('lumiere-dynamique-switch').setAttribute('aria-checked', String(estDynamique()));
       document.getElementById('lumiere-explorer-switch').setAttribute('aria-checked', String(scene?.lighting?.explorer !== false));
       document.getElementById('voir-comme-joueurs-switch').setAttribute('aria-checked', String(voirCommeJoueurs));
-      for (const [type, id] of [['wall', 'outil-mur'], ['door', 'outil-porte'], ['window', 'outil-fenetre']]) {
+      document.getElementById('vision-partagee-switch').setAttribute('aria-checked', String(visionPartagee(scene)));
+      renderApercuJoueur(scene);
+      for (const [type, id] of [['wall', 'outil-mur'], ['door', 'outil-porte'], ['window', 'outil-fenetre'], ['light', 'outil-lumiere']]) {
         document.getElementById(id).setAttribute('aria-pressed', String(outilMurs === type));
       }
+      document.getElementById('lumiere-nuit-switch').setAttribute('aria-checked', String(!!scene?.lighting?.night));
+      const champVision = document.getElementById('vision-scene');
+      if (document.activeElement !== champVision) champVision.value = scene ? String(scene.lighting?.vision ?? 6) : '';
+      renderVisionJetons();
+      renderLumiereSelectionnee();
       if (!currentMediaId && outilMurs) choisirOutilMurs(null); // plus de carte : le tracé s'arrête
       renderMurSelectionne();
     }
@@ -1351,7 +1441,7 @@
       const murs = mursActifs();
       const w = murs.find(m => m.id === murSelectionne);
       if (!w) {
-        el.innerHTML = `<p class="texte-aide">${murs.length ? `${murs.length} segment${murs.length > 1 ? 's' : ''} sur cette scène. Cliquez sur un segment de la carte pour le modifier.` : 'Aucun mur sur cette scène.'}</p>`;
+        el.innerHTML = `<p class="texte-aide">${murs.length ? `${murs.length} segment${murs.length > 1 ? 's' : ''} : cliquez-en un pour le modifier.` : 'Aucun mur.'}</p>`;
         return;
       }
       const types = Object.entries(NOMS_MURS).map(([type, nom]) => `<button type="button" class="bouton bouton--petit" aria-pressed="${w.type === type}" data-focus-id="mur-type-${type}" onclick="modifierMur('${w.id}', { type: '${type}' })">${nom}</button>`).join('');
@@ -1369,6 +1459,44 @@
         </div>`;
     }
 
+    // Vision par jeton : un champ par personnage joueur posé sur la scène ; vide = valeur de la scène.
+    function renderVisionJetons() {
+      const el = document.getElementById('vision-jetons');
+      const scene = sceneActive();
+      const pj = (currentTokenPositions || []).filter(p => (p.kind || 'character') === 'character');
+      if (!scene || !pj.length) { el.innerHTML = ''; return; }
+      const defaut = String(scene.lighting?.vision ?? 6).replace('.', ',');
+      el.innerHTML = `<h4 class="libelle">Vision propre à un jeton</h4>
+        <ul class="vision-jetons">${pj.map(p => {
+          const ent = findTokenEntity(p.characterId, 'character');
+          const nom = esc(ent?.name || 'Personnage');
+          const v = p.vision ?? '';
+          return `<li class="vision-jetons__ligne"><label for="vision-${p.characterId}">${nom}</label>
+            <input type="number" class="champ" id="vision-${p.characterId}" data-focus-id="vision-${p.characterId}" min="0" max="60" step="0.5" inputmode="decimal"
+              value="${v}" placeholder="${defaut}" aria-describedby="vision-jetons-aide" onchange="changerVisionJeton('${p.characterId}', this)"></li>`;
+        }).join('')}</ul>
+        <p class="texte-aide" id="vision-jetons-aide">Vide : vision de la scène (${defaut} cases).</p>`;
+    }
+
+    function renderLumiereSelectionnee() {
+      const el = document.getElementById('lumiere-selectionnee');
+      const lumieres = lumieresActives();
+      const l = lumieres.find(x => x.id === lumiereSelectionnee);
+      if (!l) {
+        el.innerHTML = `<p class="texte-aide">${lumieres.length ? `${lumieres.length} lumière${lumieres.length > 1 ? 's' : ''} : cliquez un marqueur pour la régler.` : 'Aucune lumière.'}</p>`;
+        return;
+      }
+      el.innerHTML = `
+        <h4 class="libelle">Lumière sélectionnée</h4>
+        <label class="libelle" for="lumiere-rayon">Rayon (cases)</label>
+        <input type="number" class="champ" id="lumiere-rayon" data-focus-id="lumiere-rayon" min="0.5" max="60" step="0.5" inputmode="decimal" value="${l.rayon}" onchange="changerRayonLumiere(this)">
+        <button type="button" class="interrupteur" role="switch" aria-checked="${l.ombres !== false}" data-focus-id="lumiere-ombres" onclick="modifierLumiere('${l.id}', { ombres: ${l.ombres === false} })"><span class="interrupteur__piste" aria-hidden="true"></span>Arrêtée par les murs</button>
+        <div class="bascules">
+          <button type="button" class="bouton bouton--petit" data-focus-id="lumiere-supprimer" onclick="supprimerLumiere()">${ic('supprimer', 'icone--petite')}Supprimer</button>
+          <button type="button" class="bouton bouton--discret bouton--petit" data-focus-id="lumiere-deselectionner" onclick="selectionnerLumiere(null)">Désélectionner</button>
+        </div>`;
+    }
+
     function rafraichirMurs() {
       preserverFocus(() => { renderMursDrawer(); renderLumiereMj(); renderEtiquettesCarte(); renderRail(); });
     }
@@ -1382,6 +1510,113 @@
       if (!currentSceneId) return;
       socket.emit('adv:gm:lighting:set', { roleplayId, sceneId: currentSceneId, explorer: !!garder });
     }
+    function changerNuit(nuit) {
+      if (!currentSceneId) return;
+      signalerRatioCarte();
+      socket.emit('adv:gm:lighting:set', { roleplayId, sceneId: currentSceneId, night: !!nuit });
+      annoncerCarte(nuit ? 'Nuit sur cette scène.' : 'Jour sur cette scène.');
+    }
+    function lireCases(champ, vide) {
+      const brut = champ.value.trim().replace(',', '.');
+      if (brut === '' && vide) return { valeur: null };
+      const n = Number(brut);
+      if (!Number.isFinite(n) || n < 0 || n > 60) return { erreur: 'Entre 0 et 60 cases.' };
+      return { valeur: Math.round(n * 2) / 2 };
+    }
+    function changerVisionScene(champ) {
+      const err = document.getElementById('vision-scene-erreur');
+      const r = lireCases(champ, false);
+      champ.setAttribute('aria-invalid', String(!!r.erreur));
+      err.textContent = r.erreur || '';
+      err.hidden = !r.erreur;
+      if (r.erreur) { champ.setAttribute('aria-describedby', 'vision-scene-erreur'); return; }
+      champ.removeAttribute('aria-describedby');
+      if (!currentSceneId) return;
+      socket.emit('adv:gm:lighting:set', { roleplayId, sceneId: currentSceneId, vision: r.valeur });
+    }
+    function changerVisionJeton(characterId, champ) {
+      const r = lireCases(champ, true);
+      champ.setAttribute('aria-invalid', String(!!r.erreur));
+      if (r.erreur) { showToast(`Vision refusée : ${r.erreur}`, 'error'); return; }
+      if (!currentSceneId) return;
+      socket.emit('adv:gm:token:vision', { roleplayId, sceneId: currentSceneId, characterId, vision: r.valeur });
+    }
+
+    // ─── Lumières ───
+    function selectionnerLumiere(id) {
+      lumiereSelectionnee = id;
+      if (id) murSelectionne = null;
+      rafraichirMurs();
+    }
+    function modifierLumiere(id, changes) {
+      if (!currentSceneId) return;
+      socket.emit('adv:gm:lights:update', { roleplayId, sceneId: currentSceneId, lightId: id, changes });
+    }
+    function changerRayonLumiere(champ) {
+      const r = lireCases(champ, false);
+      if (r.erreur || !r.valeur) { champ.setAttribute('aria-invalid', 'true'); showToast('Rayon refusé : entre 0,5 et 60 cases.', 'error'); return; }
+      champ.setAttribute('aria-invalid', 'false');
+      if (lumiereSelectionnee) modifierLumiere(lumiereSelectionnee, { rayon: r.valeur });
+    }
+    function supprimerLumiere() {
+      if (!lumiereSelectionnee || !currentSceneId) return;
+      socket.emit('adv:gm:lights:delete', { roleplayId, sceneId: currentSceneId, lightId: lumiereSelectionnee });
+      lumiereSelectionnee = null;
+      annoncerCarte('Lumière supprimée.');
+      document.getElementById('outil-lumiere').focus({ preventScroll: true });
+    }
+    // Marqueurs : clic = sélection, glisser = déplacement, flèches = déplacement d'une demi-case.
+    let lumiereGlissee = null;
+    document.getElementById('gm-portes-layer').addEventListener('pointerdown', (e) => {
+      const m = e.target.closest('[data-lumiere-id]');
+      if (!m || e.button !== 0 || outilMurs) return;
+      e.preventDefault();
+      e.stopPropagation();
+      m.setPointerCapture(e.pointerId);
+      lumiereGlissee = { id: m.dataset.lumiereId, el: m, depart: { x: e.clientX, y: e.clientY }, bouge: false, pos: null };
+    });
+    document.getElementById('gm-portes-layer').addEventListener('pointermove', (e) => {
+      if (!lumiereGlissee) return;
+      if (!lumiereGlissee.bouge && Math.hypot(e.clientX - lumiereGlissee.depart.x, e.clientY - lumiereGlissee.depart.y) < 4) return;
+      lumiereGlissee.bouge = true;
+      const p = computePercentFromEvent(e);
+      lumiereGlissee.pos = p;
+      lumiereGlissee.el.style.left = p.x + '%';
+      lumiereGlissee.el.style.top = p.y + '%';
+    });
+    document.getElementById('gm-portes-layer').addEventListener('pointerup', () => {
+      if (!lumiereGlissee) return;
+      const g = lumiereGlissee;
+      lumiereGlissee = null;
+      if (g.bouge && g.pos) {
+        const l = lumieresActives().find(x => x.id === g.id);
+        if (l) { l.x = g.pos.x; l.y = g.pos.y; }
+        lumiereSelectionnee = g.id;
+        modifierLumiere(g.id, { x: g.pos.x, y: g.pos.y });
+        rafraichirMurs();
+      } else {
+        selectionnerLumiere(lumiereSelectionnee === g.id ? null : g.id);
+      }
+    });
+    document.getElementById('gm-portes-layer').addEventListener('keydown', (e) => {
+      const m = e.target.closest('[data-lumiere-id]');
+      if (!m) return;
+      const pas = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectionnerLumiere(lumiereSelectionnee === m.dataset.lumiereId ? null : m.dataset.lumiereId); return; }
+      if (!pas) return;
+      e.preventDefault();
+      const l = lumieresActives().find(x => x.id === m.dataset.lumiereId);
+      if (!l) return;
+      const scene = sceneActive();
+      const demiCase = 50 / (scene?.gridSize || 20); // en % de la largeur
+      const asp = ratioCarte() || scene?.mapAspect || 1;
+      l.x = Math.min(100, Math.max(0, l.x + pas[0] * demiCase));
+      l.y = Math.min(100, Math.max(0, l.y + pas[1] * demiCase * asp));
+      lumiereSelectionnee = l.id;
+      modifierLumiere(l.id, { x: l.x, y: l.y });
+      rafraichirMurs();
+    });
+
     function oublierExploration() {
       if (!currentSceneId) return;
       socket.emit('adv:gm:explored:reset', { roleplayId, sceneId: currentSceneId });
@@ -1391,14 +1626,40 @@
       voirCommeJoueurs = !voirCommeJoueurs;
       rafraichirMurs();
     }
+    function changerPartageVision(partagee) {
+      if (!currentSceneId) return;
+      socket.emit('adv:gm:lighting:set', { roleplayId, sceneId: currentSceneId, shared: !!partagee });
+      annoncerCarte(partagee ? 'Vision partagée : les joueurs voient ce que voit le groupe.' : 'Vision séparée : chaque joueur ne voit que par ses personnages.');
+    }
+    // Liste « Voir comme » : affichée en vision séparée, quand l'aperçu joueurs est actif.
+    function renderApercuJoueur(scene) {
+      const bloc = document.getElementById('apercu-joueur-bloc');
+      const visible = !!scene && voirCommeJoueurs && !visionPartagee(scene);
+      bloc.hidden = !visible;
+      if (!visible) return;
+      const joueurs = joueursAvecPersonnages();
+      if (apercuJoueur && !joueurs.some(j => j.id === apercuJoueur)) apercuJoueur = '';
+      const select = document.getElementById('apercu-joueur');
+      const options = [['', 'Tout le groupe'], ...joueurs.map(j => [j.id, j.nom])];
+      const html = options.map(([v, nom]) => `<option value="${v}"${v === apercuJoueur ? ' selected' : ''}>${esc(nom)}</option>`).join('');
+      if (select.dataset.cle !== html) { select.innerHTML = html; select.dataset.cle = html; }
+      select.value = apercuJoueur;
+    }
+    function choisirApercuJoueur(id) {
+      apercuJoueur = id || '';
+      renderLumiereMj();
+      const j = joueurApercu();
+      annoncerCarte(j ? `Aperçu : ce que voit ${j.nom}.` : 'Aperçu : ce que voit tout le groupe.');
+    }
 
     function choisirOutilMurs(type) {
       outilMurs = (type && outilMurs !== type) ? type : null;
       traceMurs = null;
       survolMurs = null;
-      if (outilMurs) { murSelectionne = null; if (fogPaintMode) toggleFogPaint(fogPaintMode); }
+      if (outilMurs) { murSelectionne = null; lumiereSelectionnee = null; if (fogPaintMode) toggleFogPaint(fogPaintMode); }
       rafraichirMurs();
-      annoncerCarte(outilMurs ? `Tracé : ${NOMS_MURS[outilMurs].toLowerCase()}. Cliquez sur la carte pour poser les points, Échap pour finir.` : 'Tracé arrêté.');
+      if (outilMurs === 'light') annoncerCarte('Pose de lumières : cliquez sur la carte, Échap pour arrêter.');
+      else annoncerCarte(outilMurs ? `Tracé : ${NOMS_MURS[outilMurs].toLowerCase()}. Cliquez sur la carte pour poser les points, Échap pour finir.` : 'Tracé arrêté.');
     }
 
     function terminerTrace() {
@@ -1431,6 +1692,13 @@
       if (!outilMurs || e.button !== 0 || !currentSceneId) return;
       e.preventDefault();
       gmStageScrollEl.focus({ preventScroll: true });
+      if (outilMurs === 'light') {
+        const p = computePercentFromEvent(e);
+        signalerRatioCarte();
+        socket.emit('adv:gm:lights:add', { roleplayId, sceneId: currentSceneId, light: { x: p.x, y: p.y, rayon: RAYON_LUMIERE_DEFAUT } });
+        annoncerCarte(`Lumière posée, rayon ${RAYON_LUMIERE_DEFAUT} cases.`);
+        return;
+      }
       const pt = aimanter(computePercentFromEvent(e), e.altKey);
       if (traceMurs && (Math.abs(traceMurs.x - pt.x) > 0.01 || Math.abs(traceMurs.y - pt.y) > 0.01)) {
         socket.emit('adv:gm:walls:add', { roleplayId, sceneId: currentSceneId, segments: [{ x1: traceMurs.x, y1: traceMurs.y, x2: pt.x, y2: pt.y, type: outilMurs }] });
@@ -1441,7 +1709,7 @@
     }
     let survolPrevu = false;
     function onMursPointerMove(e) {
-      if (!outilMurs || !traceMurs) return;
+      if (!outilMurs || outilMurs === 'light' || !traceMurs) return;
       survolMurs = aimanter(computePercentFromEvent(e), e.altKey);
       if (survolPrevu) return;
       survolPrevu = true;
@@ -1456,7 +1724,7 @@
       if (document.querySelector('.modal-overlay.open')) return;
       e.preventDefault();
       e.stopPropagation();
-      if (!terminerTrace()) choisirOutilMurs(null);
+      if (outilMurs === 'light' || !terminerTrace()) choisirOutilMurs(null);
       else annoncerCarte('Tracé terminé. Échap à nouveau pour arrêter l\'outil.');
     }, true);
 
@@ -1471,6 +1739,7 @@
 
     function selectionnerMur(id) {
       murSelectionne = id;
+      if (id) lumiereSelectionnee = null;
       rafraichirMurs();
       if (id) {
         const w = mursActifs().find(m => m.id === id);
@@ -1625,11 +1894,14 @@
     // Effet visuel : seulement sur la scène où il a été lancé.
     socket.on('adv:fx', (fx) => {
       if (fx.sceneId !== currentSceneId) return;
+      const texte = `${fx.characterName} lance « ${fx.name} » sur la carte.`;
+      // Effets coupés dans les Paramètres : rien n'est dessiné, un court message le remplace.
+      if (!Preferences.anime('effets')) { showToast(texte, 'info', 'animation'); return; }
       Effets.jouer(document.getElementById('gm-fx-layer'), fx, () => {
         const r = document.getElementById('gm-zoom-content').getBoundingClientRect();
         return { w: r.width, h: r.height, cellPx };
       });
-      annoncerCarte(`${fx.characterName} lance « ${fx.name} » sur la carte.`);
+      annoncerCarte(texte);
     });
 
     // Un ping ne s'affiche que sur la scène où il a été fait.
@@ -1730,7 +2002,7 @@
         }
       }
       if (outilMurs) {
-        html += `<span class="etiquette-carte">${ic(outilMurs === 'door' ? 'porte' : 'murs')}Tracé : ${NOMS_MURS[outilMurs].toLowerCase()}
+        html += `<span class="etiquette-carte">${outilMurs === 'light' ? `${ic('lumiere')}Pose de lumières` : `${ic(outilMurs === 'door' ? 'porte' : 'murs')}Tracé : ${NOMS_MURS[outilMurs].toLowerCase()}`}
           <button type="button" class="bouton bouton--petit" data-focus-id="trace-arreter" onclick="choisirOutilMurs(null)">Arrêter</button></span>`;
       }
       if (fogPaintMode) {
@@ -2360,7 +2632,7 @@
       document.getElementById('signal-murs').hidden = !murs;
       const texteMurs = document.getElementById('signal-murs-texte');
       texteMurs.hidden = !murs;
-      texteMurs.textContent = outilMurs ? ', tracé en cours' : ', lumière dynamique active';
+      texteMurs.textContent = outilMurs === 'light' ? ', pose de lumières' : outilMurs ? ', tracé en cours' : ', lumière dynamique active';
     }
 
     // ─── Tiroir Chapitre : cliquer CONSULTE ; « Montrer aux joueurs » PUBLIE (autorisé n° 3) ────
