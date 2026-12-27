@@ -23,6 +23,7 @@ const { router: adventuresRouter, hooks: adventuresHooks } = require('./adventur
 const DiceFormula = require('./public/js/dice-formula');
 const { router: musicRouter } = require('./musicRoutes');
 const musicLibrary = require('./musicLibrary');
+const { SUCCES, crediterSucces, estReussiteCritique } = require('./vgamesXp');
 const adv = require('./adventuresManager');
 const adventureEngine = require('./adventureEngine');
 const Roleplay = require('./models/Roleplay');
@@ -169,6 +170,7 @@ app.post('/api/roleplays', requireAuth, async (req, res) => {
   try {
     const data = await rp.createRoleplay(req.body, req.session.userId);
     res.status(201).json(data);
+    if (data.type === 'aventure') crediterSucces(req.session.userId, SUCCES.premiereCampagne);
   } catch (e) {
     console.error('Erreur:', e);
     res.status(400).json({ error: 'Données invalides' });
@@ -1430,6 +1432,8 @@ io.on('connection', (socket) => {
     }
 
     if (!seance) return;
+    // Seulement en séance, et seulement un jet lancé par le joueur lui-même.
+    if (isOwner && !isNpc && estReussiteCritique(jets)) crediterSucces(author.player, SUCCES.coupCritique);
     const entry = adventureEngine.addJournalEntry(seance, {
       kind: 'skill', visibility, ...(visibility === 'private' ? { counterpartCharacterId: characterId } : {}),
       authorName: author.name, authorIcon: author.icon || '', authorTokenMediaId: author.tokenMediaId || null,

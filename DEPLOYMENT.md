@@ -34,6 +34,15 @@ pnpm start
 # → http://localhost:3003
 ```
 
+## Succès VGAMES
+
+RoleMaster crédite deux succès sur le compte VGAMES relié au joueur (`vgamesXp.js`) : « Bâtisseur de
+Mondes » (première aventure créée) et « Coup Fatal » (réussite critique sur une compétence, en séance).
+
+- `GAMES_API_SECRET` dans `.env` / `rolemaster.env` : même valeur que dans l'environnement de VGAMES.
+  Sans elle, RoleMaster fonctionne normalement mais ne transmet aucun succès.
+- `VGAMES_URL` : adresse de VGAMES.
+
 ## Bibliothèque musicale et YouTube
 
 Chaque MJ dispose d'une bibliothèque musicale personnelle (dossiers, renommage, imports), conservée d'une
